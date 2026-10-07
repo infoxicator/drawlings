@@ -157,4 +157,4 @@ for type,t in TYPES.items():
  bpy.ops.export_scene.gltf(filepath=str(ROOT/'public/models'/f'{type}.glb'),export_format=binary,use_selection=True,export_yup=True,export_apply=True)
  root.location=(list(TYPES).index(type)*4-4,0,0)
 bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'public/models/little-ocean.blend'))
-print('FISH_EXPORT_OK: five sculpted silhouettes; exact planar UVs, thin curved fins, lateral dolphin flukes, sculpted lip contours and mouth recesses; smooth fin membranes.')
+print('FISH_EXPORT_OK: four sculpted silhouettes; exact planar UVs, thin curved fins, lateral dolphin flukes, sculpted lip contours and mouth recesses; smooth fin membranes.')
