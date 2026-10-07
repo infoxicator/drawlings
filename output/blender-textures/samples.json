@@ -1,0 +1,58 @@
+[
+  {
+    "id": "sample-1",
+    "type": "angel",
+    "name": "Bubbles",
+    "artist": "Leo",
+    "palette": 1
+  },
+  {
+    "id": "sample-2",
+    "type": "tropical",
+    "name": "Sunny",
+    "artist": "Mia",
+    "palette": 0
+  },
+  {
+    "id": "sample-3",
+    "type": "puffer",
+    "name": "Peaches",
+    "artist": "Mia",
+    "palette": 2
+  },
+  {
+    "id": "sample-4",
+    "type": "tropical",
+    "name": "Luna",
+    "artist": "Leo",
+    "palette": 3
+  },
+  {
+    "id": "sample-5",
+    "type": "angel",
+    "name": "Clementine",
+    "artist": "Mia",
+    "palette": 4
+  },
+  {
+    "id": "sample-6",
+    "type": "puffer",
+    "name": "Pickle",
+    "artist": "Leo",
+    "palette": 5
+  },
+  {
+    "id": "sample-7",
+    "type": "dolphin",
+    "name": "Lea",
+    "artist": "Lea",
+    "palette": 1
+  },
+  {
+    "id": "sample-8",
+    "type": "jellyfish",
+    "name": "Jellybean",
+    "artist": "Leo",
+    "palette": 0
+  }
+]

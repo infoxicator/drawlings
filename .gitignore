@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.playwright/
+playwright-report/
+test-results/
+tmp/
+*.blend1
+.DS_Store
+.vercel/
+.env*
+!.env.example
+__pycache__/
+*.py[cod]
+output/verification/
