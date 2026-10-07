@@ -7,7 +7,11 @@ const baseURL=process.env.BASE_URL||'http://localhost:4173';
 const errors = [], failed = [];
 page.on('pageerror', error => errors.push(error.message));
 page.on('response', response => {
-  if (response.url().startsWith(baseURL) && !response.ok()) failed.push(response.url());
+  // A 304 reuses the browser's cached asset; only HTTP errors are failures.
+  if (response.url().startsWith(baseURL) && response.status() >= 400) failed.push({url:response.url(),status:response.status()});
+});
+page.on('requestfailed', request => {
+  if(request.url().startsWith(baseURL)) failed.push({url:request.url(),error:request.failure()?.errorText});
 });
 try {
   await page.goto(baseURL);
@@ -33,7 +37,7 @@ try {
   await page.getByRole('button', { name: 'Your creations' }).click();
   await expect(page.getByRole('button', { name: /Mia Production/ })).toBeVisible();
   if (errors.length || failed.length) throw new Error(JSON.stringify({ errors, failed }));
-  fs.writeFileSync('output/verification/production-result.json', JSON.stringify({ passed: true, checks: ['3D scene loads', 'perspective photo upload', 'textured 3D preview', 'release into aquarium', 'reload persistence'], browserErrors: errors, failedLocalResponses: failed }, null, 2));
+  fs.writeFileSync('output/verification/production-result.json', JSON.stringify({ passed: true, url:baseURL, checks: ['3D scene loads', 'perspective photo upload', 'automatic QR identification', 'textured 3D preview', 'release into aquarium', 'reload persistence'], browserErrors: errors, failedLocalResponses: failed }, null, 2));
   console.log('PRODUCTION_OK: rendered scene, photo upload, 3D preview, release, persistence; no browser errors or failed local requests.');
 } finally {
   await browser.close();
