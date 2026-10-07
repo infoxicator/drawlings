@@ -3,19 +3,20 @@ import fs from 'node:fs';
 
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-webgl'] });
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+const baseURL=process.env.BASE_URL||'http://localhost:4173';
 const errors = [], failed = [];
 page.on('pageerror', error => errors.push(error.message));
 page.on('response', response => {
-  if (response.url().startsWith('http://localhost:4173') && !response.ok()) failed.push(response.url());
+  if (response.url().startsWith(baseURL) && !response.ok()) failed.push(response.url());
 });
 try {
-  await page.goto('http://localhost:4173');
+  await page.goto(baseURL);
   const ocean = page.locator('.ocean-canvas').first();
   await expect(ocean).toHaveAttribute('data-ready', 'true', { timeout: 30000 });
   await expect(ocean).toHaveAttribute('data-fish-count', '8');
   await page.getByRole('button', { name: 'Bring a fish to life', exact: true }).click();
-  await page.getByRole('button', { name: 'Next: add your colours' }).click();
   await page.getByLabel('Upload coloured fish template').setInputFiles('output/verification/tropical-photograph.png');
+  await expect(page.getByText('Tropical fish recognised')).toBeVisible();
   await expect(page.getByText('Page corners found. Check the alignment.')).toBeVisible();
   await page.getByRole('button', { name: 'Preview my fish' }).click();
   await expect(page.locator('.fish-preview')).toHaveAttribute('data-ready', 'true', { timeout: 30000 });

@@ -1,7 +1,7 @@
 [
   {
     "id": "sample-1",
-    "type": "angel",
+    "type": "tropical",
     "name": "Bubbles",
     "artist": "Leo",
     "palette": 1
@@ -29,7 +29,7 @@
   },
   {
     "id": "sample-5",
-    "type": "angel",
+    "type": "tropical",
     "name": "Clementine",
     "artist": "Mia",
     "palette": 4

@@ -1,5 +1,6 @@
 // The printable silhouette, Blender surface and scanned artwork share one coordinate system.
-export const TEMPLATE_VERSION = 3;
+import {TEMPLATE_VERSION,templateCodeSVG} from './templateCodes.js';
+export {TEMPLATE_VERSION} from './templateCodes.js';
 export const toPaper = ([x,y]) => [500+x*1000/3.3,320-y*1000/3.3];
 function curve(start,segments,steps=28){
  const out=[start];let p=start;
@@ -18,7 +19,6 @@ const reefAnal=curve([.58,-.25],[[.28,-.59,.18,-.89,.08,-1.01],[-.15,-.94,-.45,-
 const pectoral=curve([.49,.02],[[.29,-.03,.08,-.22,-.02,-.40],[.25,-.40,.49,-.18,.49,.02]]);
 export const TYPES={
  tropical:{label:'Tropical fish',subtitle:'A colourful little explorer',width:1.04,height:.86,depth:.32,mouth:{x:1.025,y:.515,width:.095,height:.017,projection:.047},outline:reefBody,eye:[.64,.40,.165],fins:[reefTail,reefDorsal,reefAnal,pectoral],pectoralIndex:3},
- angel:{label:'Angelfish',subtitle:'The dreamer of the deep',width:1.04,height:.9,depth:.285,mouth:{x:.923,y:.536,width:.09,height:.018,projection:.032},outline:reefBody.map(([x,y])=>[x*.90,y*1.04]),eye:[.58,.42,.17],fins:[reefTail.map(([x,y])=>[x*.94,y]),reefDorsal,reefAnal,pectoral],pectoralIndex:3},
  puffer:{label:'Pufferfish',subtitle:'Small fish, big personality',width:.89,height:.77,depth:.48,mouth:{x:.90,y:.015,width:.10,height:.023,projection:.055},outline:curve([.973,.02],[[.982,.12,.80,.34,.69,.49],[.48,.85,-.12,.86,-.51,.58],[-.88,.27,-.86,-.36,-.47,-.60],[-.09,-.82,.56,-.73,.76,-.36],[.84,-.24,.975,-.09,.973,.02]]),eye:[.56,.30,.12],fins:[curve([-.67,.1],[[-.89,.12,-1.19,.43,-1.34,.41],[-1.24,.07,-1.24,-.22,-1.33,-.43],[-1.10,-.42,-.82,-.17,-.67,-.1],[-.64,-.02,-.64,.03,-.67,.1]]),curve([.27,.63],[[.24,.81,.05,.92,-.11,.91],[-.21,.91,-.35,.79,-.40,.68],[-.10,.72,.08,.71,.27,.63]]),curve([.24,-.58],[[.12,-.79,-.01,-.91,-.18,-.86],[-.26,-.82,-.28,-.70,-.30,-.63],[-.10,-.69,.12,-.67,.24,-.58]]),pectoral],pectoralIndex:3},
  dolphin:{label:'Dolphin',subtitle:'A playful ocean acrobat',width:1.55,height:.49,depth:.31,eye:[1.02,.15,.045],outline:curve([-1.26,-.035],[
  [-.87,.05,-.65,.15,-.40,.25],[-.11,.36,.23,.44,.58,.41],
@@ -33,6 +33,12 @@ export const TYPES={
  ],pectoralIndex:2},
  jellyfish:{label:'Jellyfish',subtitle:'A little floating daydream',width:.72,height:.66,depth:.61,fins:[],tentacles:[]}
 };
+// Flip the shared reef silhouette vertically; the new paper UVs keep new handwriting upright.
+const reef=TYPES.tropical;
+reef.outline=reef.outline.map(([x,y])=>[x,-y]);
+reef.fins=reef.fins.map(fin=>fin.map(([x,y])=>[x,-y]));
+reef.eye=[reef.eye[0],-reef.eye[1],reef.eye[2]];
+reef.mouth={...reef.mouth,y:-reef.mouth.y};
 for(let k=0;k<7;k++){
  const points=[];const x=(k-3)*.16;
  for(let j=0;j<30;j++){const t=j/29;points.push([x+Math.sin(t*7+k)*.055,.12-t*(.94+(k%3)*.045)]);}
@@ -63,7 +69,7 @@ export function outlineSVG(type,fill='white',stroke='#32454a'){
  const t=TYPES[type],fin=(f,i)=>`<polygon points="${paperPoints(f)}" fill="${fill}" stroke="${stroke}" stroke-width="1.6" stroke-linejoin="round"/>`;
  return t.fins.filter((_,i)=>i!==t.pectoralIndex).map(fin).join('')+`<polygon points="${paperPoints(bodyOutline(type))}" fill="${fill}" stroke="${stroke}" stroke-width="2"/>`+(t.pectoralIndex!==undefined?fin(t.fins[t.pectoralIndex],t.pectoralIndex):'')+faceSVG(type,stroke);
 }
-export function templateSVG(type){return `<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="860" viewBox="0 0 1120 860"><rect width="1120" height="860" fill="white"/><text x="60" y="52" font-family="sans-serif" font-size="24" font-weight="bold" fill="#18383c">little ocean / ${TYPES[type].label.toLowerCase()}</text><text x="60" y="83" font-family="sans-serif" font-size="15" fill="#52686b">Make it yours. Add colours, patterns, a name, a little bit of you.</text><g transform="translate(60,110)"><rect x="1" y="1" width="998" height="638" rx="8" fill="none" stroke="#bdc9cb" stroke-dasharray="5 5"/>${outlineSVG(type)}${[[0,0],[976,0],[976,616],[0,616]].map(([x,y])=>`<rect x="${x}" y="${y}" width="24" height="24" fill="#142b30"/>`).join('')}</g><text x="60" y="789" font-family="sans-serif" font-size="15" fill="#52686b">1. Colour your fish   2. Photograph the whole dotted box   3. Upload &amp; watch it swim</text><text x="60" y="821" font-family="sans-serif" font-size="13" fill="#52686b">Use the four black corners to align your photo. Print landscape, fit to page. Template: ${type} v${TEMPLATE_VERSION}</text></svg>`;}
+export function templateSVG(type){return `<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="860" viewBox="0 0 1120 860"><rect width="1120" height="860" fill="white"/><text x="60" y="52" font-family="sans-serif" font-size="24" font-weight="bold" fill="#18383c">little ocean / ${TYPES[type].label.toLowerCase()}</text><text x="60" y="83" font-family="sans-serif" font-size="15" fill="#52686b">Make it yours. Add colours, patterns, a name, a little bit of you.</text>${templateCodeSVG(type,888,5)}${templateCodeSVG(type,994,755)}<g transform="translate(60,110)"><rect x="1" y="1" width="998" height="638" rx="8" fill="none" stroke="#bdc9cb" stroke-dasharray="5 5"/>${outlineSVG(type)}${[[0,0],[976,0],[976,616],[0,616]].map(([x,y])=>`<rect x="${x}" y="${y}" width="24" height="24" fill="#142b30"/>`).join('')}</g><text x="60" y="789" font-family="sans-serif" font-size="15" fill="#52686b">1. Colour your fish   2. Photograph the whole sheet   3. Upload &amp; watch it swim</text><text x="60" y="821" font-family="sans-serif" font-size="13" fill="#52686b">Use the four black corners to align your photo. Print landscape, fit to page. Template: ${type} v${TEMPLATE_VERSION}</text><text x="60" y="844" font-family="sans-serif" font-size="12" fill="#52686b">Keep a QR code visible. We’ll recognise your ocean friend automatically.</text></svg>`;}
 export function seededRandom(seed=1){return()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};}
 function canvasPath(g,points){g.beginPath();points.forEach((p,i)=>{const [x,y]=toPaper(p);i?g.lineTo(x,y):g.moveTo(x,y);});g.closePath();}
 function heart(g,x,y,size,colour){g.fillStyle=colour;g.beginPath();g.moveTo(x,y+size*.3);g.bezierCurveTo(x-size*1.2,y-size*.5,x-size*.3,y-size*.8,x,y-size*.3);g.bezierCurveTo(x+size*.4,y-size*.9,x+size*1.1,y-size*.35,x,y+size*.75);g.fill();}
@@ -100,7 +106,7 @@ export function demoCanvas(type,palette=0,name=''){
  const base=g.getImageData(0,0,1000,640);for(let i=0;i<base.data.length;i+=4){const grain=r();const mix=grain>.87?(grain-.87)*1.9:0,shade=.94+r()*.085;for(let k=0;k<3;k++)base.data[i+k]=Math.min(255,base.data[i+k]*shade*(1-mix)+249*mix);}g.putImageData(base,0,0);
  for(let i=0;i<4800;i++){const x=r()*1000,y=r()*640;g.strokeStyle=i%3?'#fffcee':colors[0];g.globalAlpha=.025+r()*.095;g.lineWidth=.4+r()*1.3;const angle=-Math.PI*.5+(r()-.5)*.8+Math.sin(x*.014)*.4,length=4+r()*16;g.beginPath();g.moveTo(x,y);g.lineTo(x+Math.cos(angle)*length,y+Math.sin(angle)*length);g.stroke();}g.globalAlpha=1;
  drawFace(g,type);
- if(name&&type!=='dolphin'&&type!=='angel'){g.save();g.globalAlpha=.6;g.font='26px "Chalkboard SE", "Comic Sans MS", cursive';g.fillStyle='#34545e';g.translate(390,type==='jellyfish'?220:390);g.rotate(-.08);g.fillText(name,0,0);g.restore();}
+ if(name&&type!=='dolphin'){g.save();g.globalAlpha=.6;g.font='26px "Chalkboard SE", "Comic Sans MS", cursive';g.fillStyle='#34545e';g.translate(390,type==='jellyfish'?220:390);g.rotate(-.08);g.fillText(name,0,0);g.restore();}
  return c;
 }
-export function createSamples(){return [{id:'sample-1',type:'angel',name:'Bubbles',artist:'Leo',palette:1},{id:'sample-2',type:'tropical',name:'Sunny',artist:'Mia',palette:0},{id:'sample-3',type:'puffer',name:'Peaches',artist:'Mia',palette:2},{id:'sample-4',type:'tropical',name:'Luna',artist:'Leo',palette:3},{id:'sample-5',type:'angel',name:'Clementine',artist:'Mia',palette:4},{id:'sample-6',type:'puffer',name:'Pickle',artist:'Leo',palette:5},{id:'sample-7',type:'dolphin',name:'Lea',artist:'Lea',palette:1},{id:'sample-8',type:'jellyfish',name:'Jellybean',artist:'Leo',palette:0}];}
+export function createSamples(){return [{id:'sample-1',type:'tropical',name:'Bubbles',artist:'Leo',palette:1},{id:'sample-2',type:'tropical',name:'Sunny',artist:'Mia',palette:0},{id:'sample-3',type:'puffer',name:'Peaches',artist:'Mia',palette:2},{id:'sample-4',type:'tropical',name:'Luna',artist:'Leo',palette:3},{id:'sample-5',type:'tropical',name:'Clementine',artist:'Mia',palette:4},{id:'sample-6',type:'puffer',name:'Pickle',artist:'Leo',palette:5},{id:'sample-7',type:'dolphin',name:'Lea',artist:'Lea',palette:1},{id:'sample-8',type:'jellyfish',name:'Jellybean',artist:'Leo',palette:0}];}

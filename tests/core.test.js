@@ -27,3 +27,9 @@ for(const type of Object.keys(TYPES)){
   }
  });
 }
+
+test('one reef species has the vertically flipped silhouette and mouth',()=>{
+ assert.deepEqual(Object.keys(TYPES),['tropical','puffer','dolphin','jellyfish']);
+ assert.ok(TYPES.tropical.mouth.y<0);
+ assert.ok(Math.max(...TYPES.tropical.fins[2].map(p=>p[1]))>.95);
+});

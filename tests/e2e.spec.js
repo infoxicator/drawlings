@@ -24,9 +24,8 @@ async function photo(page,type,tilted=false){
 async function waitOcean(page,count=8){await page.waitForFunction(n=>window.__littleOcean?.ready&&window.__littleOcean.fishObjects.length===n&&window.__littleOcean.reefLoaded,count);}
 async function upload(page,type,filename,name){
  await page.getByRole('button',{name:'Bring a fish to life',exact:true}).click();
- await page.getByRole('button',{name:new RegExp(`^${TYPES[type].label}`)}).click();
- await page.getByRole('button',{name:'Next: add your colours'}).click();
  await page.getByLabel('Upload coloured fish template').setInputFiles(filename);
+ await expect(page.getByText(`${TYPES[type].label} recognised`)).toBeVisible();
  await expect(page.getByText('Page corners found. Check the alignment.')).toBeVisible();
  await page.getByRole('button',{name:'Preview my fish'}).click();
  await expect(page.getByRole('button',{name:'Let my fish swim'})).toBeEnabled();
@@ -61,7 +60,7 @@ test('a tilted coloured photo preserves handwriting on a 3D fish, swims, feeds, 
  await page.getByRole('button',{name:/^My fish/}).click();await page.getByRole('button',{name:'Your creations'}).click();await page.getByRole('button',{name:/Mia Rainbow/}).click();await expect(page.getByRole('heading',{name:'Hello, Mia Rainbow!'})).toBeVisible();await page.getByRole('button',{name:'Remove fish',exact:true}).click();await page.locator('.delete-confirm').getByRole('button',{name:'Remove fish',exact:true}).click();await expect(page.getByText('Your first masterpiece is waiting.')).toBeVisible();await page.reload();await waitOcean(page,8);
  expect(errors).toEqual([]);
 });
-for(const type of ['angel','puffer','dolphin','jellyfish']){
+for(const type of ['puffer','dolphin','jellyfish']){
  test(`${type} colouring sheet uploads, maps its colours and handwriting, and joins the swimming aquarium`,async({page})=>{
   await page.goto('/');await waitOcean(page);const fixture=await photo(page,type);const name=`Mia ${TYPES[type].label}`;await upload(page,type,fixture.filename,name);
   const check=await textureCheck(page,name);expect(check.type).toBe(type);expect(check.redPixels).toBeGreaterThan(3000);expect(check.writing[0]).toBeGreaterThan(150);expect(check.writing[1]).toBeLessThan(110);
@@ -70,9 +69,9 @@ for(const type of ['angel','puffer','dolphin','jellyfish']){
 }
 test('digital drawing, printable downloads, controls and phone layout work',async({page})=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/');await waitOcean(page);
- await page.getByRole('button',{name:'Colouring sheets',exact:true}).click();await expect(page.locator('.template-card')).toHaveCount(5);
+ await page.getByRole('button',{name:'Colouring sheets',exact:true}).click();await expect(page.locator('.template-card')).toHaveCount(4);
  const downloadPromise=page.waitForEvent('download');await page.getByRole('link',{name:'Download all sheets'}).click();const download=await downloadPromise;expect(download.suggestedFilename()).toContain('.pdf');
- await page.getByRole('button',{name:'My fish',exact:false}).click();await page.getByRole('button',{name:'Your creations'}).click();await page.getByRole('button',{name:'Create your first fish'}).click();await page.getByRole('button',{name:'Next: add your colours'}).click();await page.getByRole('button',{name:/Draw right here/}).click();
+ await page.getByRole('button',{name:'My fish',exact:false}).click();await page.getByRole('button',{name:'Your creations'}).click();await page.getByRole('button',{name:'Create your first fish'}).click();await page.getByRole('button',{name:/Draw right here/}).click();await page.getByRole('button',{name:'Start colouring'}).click();
  const canvas=page.getByLabel('Draw colours and handwriting on your fish'),box=await canvas.boundingBox();await page.mouse.move(box.x+box.width*.3,box.y+box.height*.45);await page.mouse.down();await page.mouse.move(box.x+box.width*.64,box.y+box.height*.45,{steps:20});await page.mouse.up();await expect(page.getByRole('button',{name:'Undo stroke'})).toBeEnabled();await page.getByRole('button',{name:'See my fish in 3D'}).click();await expect(page.getByRole('button',{name:'Let my fish swim'})).toBeEnabled();await page.getByLabel('What’s your fish called?').fill('Pink Pencil');await page.getByRole('button',{name:'Let my fish swim'}).click();await waitOcean(page,9);
  const pixel=await page.evaluate(()=>{const f=window.__littleOcean.fishObjects.find(f=>f.fish.name==='Pink Pencil');const c=document.createElement('canvas');c.width=1000;c.height=640;const g=c.getContext('2d');g.drawImage(f.texture.image,0,0);return Array.from(g.getImageData(470,288,1,1).data);});expect(pixel[0]).toBeGreaterThan(200);expect(pixel[1]).toBeLessThan(150);
  await page.setViewportSize({width:390,height:844});await page.reload();await waitOcean(page,9);await page.screenshot({path:path.join(output,'phone-aquarium.png'),fullPage:true});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
@@ -83,7 +82,7 @@ test('digital drawing, printable downloads, controls and phone layout work',asyn
 
 test('photo errors, draggable alignment corners and rotation recover correctly',async({page})=>{
  await page.goto('/');await waitOcean(page);const fixture=await photo(page,'tropical');
- await page.getByRole('button',{name:'Bring a fish to life',exact:true}).click();await page.getByRole('button',{name:'Next: add your colours'}).click();
+ await page.getByRole('button',{name:'Bring a fish to life',exact:true}).click();
  await page.getByLabel('Upload coloured fish template').setInputFiles({name:'not-a-photo.jpg',mimeType:'image/jpeg',buffer:Buffer.from('invalid image')});await expect(page.getByRole('alert')).toContainText('We couldn’t read that photo');
  await page.getByLabel('Upload coloured fish template').setInputFiles(fixture.filename);await expect(page.getByRole('alert')).toHaveCount(0);
  const topLeft=page.getByRole('button',{name:'Top left alignment corner'});const before=await topLeft.getAttribute('style');await topLeft.focus();await page.keyboard.press('ArrowRight');expect(await topLeft.getAttribute('style')).not.toBe(before);
@@ -91,4 +90,67 @@ test('photo errors, draggable alignment corners and rotation recover correctly',
  await page.getByRole('button',{name:'Full page',exact:true}).click();await expect(page.getByRole('button',{name:'Preview my fish'})).toBeEnabled();
  for(let i=0;i<4;i++){const old=await page.locator('.scan-image img').getAttribute('src');await page.getByRole('button',{name:'Rotate',exact:true}).click();await expect.poll(()=>page.locator('.scan-image img').getAttribute('src')).not.toBe(old);}
  await page.getByRole('button',{name:'Preview my fish'}).click();await expect(page.getByRole('button',{name:'Let my fish swim'})).toBeEnabled();
+});
+
+test('printed PNG codes identify every model; either code works and sideways photos turn upright',async({page})=>{
+ await page.goto('/');await waitOcean(page);
+ for(const type of Object.keys(TYPES)){
+  await page.getByRole('button',{name:'Bring a fish to life',exact:true}).click();
+  await page.getByLabel('Upload coloured fish template').setInputFiles(`public/templates/${type}.png`);
+  await expect(page.getByText(`${TYPES[type].label} recognised`)).toBeVisible();
+  await expect(page.getByRole('button',{name:'Preview my fish'})).toBeEnabled();
+  await page.getByRole('button',{name:'Close fish creator'}).click();
+ }
+ const fixture=await photo(page,'dolphin');
+ for(const turns of [1,2,3]){
+  const modified=await page.evaluate(async({data,turns})=>{
+   const im=await new Promise(resolve=>{const im=new Image();im.onload=()=>resolve(im);im.src=data;});
+   const c=document.createElement('canvas');c.width=1120;c.height=860;const g=c.getContext('2d');g.drawImage(im,0,0);g.fillStyle='white';g.fillRect(turns%2?888:994,turns%2?0:755,98,105);
+   const one=await new Promise(resolve=>{const i=new Image();i.onload=()=>resolve(i);i.src=c.toDataURL();});
+   const {rotatePhoto}=await import('/src/identifyTemplate.js');return (await rotatePhoto(one,turns)).src;
+  },{data:fixture.data,turns});
+  await page.getByRole('button',{name:'Bring a fish to life',exact:true}).click();
+  await page.getByLabel('Upload coloured fish template').setInputFiles({name:'sideways.png',mimeType:'image/png',buffer:Buffer.from(modified.split(',')[1],'base64')});
+  await expect(page.getByText('Dolphin recognised')).toBeVisible();
+  await expect(page.getByText('Page corners found. Check the alignment.')).toBeVisible();
+  expect(await page.locator('.scan-image img').evaluate(i=>i.naturalWidth>i.naturalHeight)).toBe(true);
+  const ink=await page.locator('.scan-image img').evaluate(im=>{const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;const g=c.getContext('2d');g.drawImage(im,0,0);return [...g.getImageData(520,460,1,1).data];});expect(ink[0]).toBeGreaterThan(160);expect(ink[1]).toBeLessThan(100);
+  await page.getByRole('button',{name:'Preview my fish'}).click();await expect(page.getByRole('button',{name:'Let my fish swim'})).toBeEnabled();
+  await page.getByRole('button',{name:'Close fish creator'}).click();
+ }
+});
+
+test('missing, conflicting and unsupported QR codes never silently choose a fish',async({page})=>{
+ await page.goto('/');await waitOcean(page);
+ const fixtures=await page.evaluate(async()=>{
+  const {templateSVG}=await import('/src/fish.js');
+  const {templateCodeSVG}=await import('/src/templateCodes.js');
+  const {default:qrcode}=await import('/node_modules/.vite/deps/qrcode-generator.js');
+  const base=templateSVG('puffer');
+  const image=svg=>new Promise(resolve=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=1120;c.height=860;c.getContext('2d').drawImage(im,0,0);resolve(c.toDataURL());};im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);});
+  const noCodes=base.replace(/<g class="template-qr"[\s\S]*?<\/g><\/g>/g,'');
+  const unknown=qrcode(0,'Q');unknown.addData('LITTLEOCEAN:99:PUFFER','Alphanumeric');unknown.make();
+  return {missing:await image(noCodes),conflict:await image(noCodes.replace('</svg>',templateCodeSVG('puffer',888,5)+templateCodeSVG('dolphin',994,755)+'</svg>')),unsupported:await image(noCodes.replace('</svg>',`<g transform="translate(888,5)">${unknown.createSvgTag(2,8)}</g></svg>`))};
+ });
+ for(const [kind,data] of Object.entries(fixtures)){
+  await page.getByRole('button',{name:'Bring a fish to life',exact:true}).click();
+  await page.getByLabel('Upload coloured fish template').setInputFiles({name:`${kind}.png`,mimeType:'image/png',buffer:Buffer.from(data.split(',')[1],'base64')});
+  await expect(page.getByRole('button',{name:'Preview my fish'})).toBeDisabled();
+  if(kind==='missing'){
+   await expect(page.getByText('No readable template QR code')).toBeVisible();await page.getByLabel('Matching fish model').selectOption('puffer');await expect(page.getByRole('button',{name:'Preview my fish'})).toBeEnabled();
+  }else await expect(page.getByText(kind==='conflict'?'We found codes for different fish. Please photograph one sheet at a time.':'This sheet uses an unsupported template code. Please print a current colouring sheet.')).toBeVisible();
+  await page.getByRole('button',{name:'Close fish creator'}).click();
+ }
+});
+
+test('previously saved angelfish remain available after the catalogue merge',async({page})=>{
+ await page.goto('/');await waitOcean(page);
+ await page.evaluate(async()=>{
+  const {saveFish}=await import('/src/storage.js');const c=document.createElement('canvas');c.width=1000;c.height=640;const g=c.getContext('2d');g.fillStyle='#5bcbd5';g.fillRect(0,0,1000,640);g.fillStyle='#d53865';g.font='80px sans-serif';g.fillText('MIA',350,350);
+  await saveFish({id:'old-angel',type:'angel',name:'My original fish',artwork:c.toDataURL(),createdAt:1});
+ });
+ await page.reload();await waitOcean(page,9);
+ const saved=await page.evaluate(()=>{const f=window.__littleOcean.fishObjects.find(f=>f.fish.id==='old-angel');return {type:f.fish.type,legacy:f.fish.legacyModel,body:!!f.model.getObjectByName('Paint_Body_angel')};});
+ expect(saved).toEqual({type:'tropical',legacy:'angel',body:true});
+ await page.getByRole('button',{name:/^My fish/}).click();await page.getByRole('button',{name:'Your creations'}).click();await page.getByRole('button',{name:/My original fish/}).click();await expect(page.getByRole('heading',{name:'Hello, My original fish!'})).toBeVisible();
 });
