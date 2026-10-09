@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {homography,project,validCorners} from '../src/scan.js';
-import {TYPES,bodyOutline,toPaper,templateSVG,TEMPLATE_VERSION} from '../src/fish.js';
+import {TYPES,bodyOutline,toPaper,templateSVG} from '../src/fish.js';
 test('perspective correction maps every paper corner to a tilted photograph',()=>{
  const corners=[[120,90],[1070,160],[980,820],[190,740]],h=homography(corners);
  for(const [i,p] of [[0,[0,0]],[1,[1000,0]],[2,[1000,640]],[3,[0,640]]]){const mapped=project(h,...p);assert.ok(Math.abs(mapped[0]-corners[i][0])<1e-6);assert.ok(Math.abs(mapped[1]-corners[i][1])<1e-6);}
@@ -18,7 +18,8 @@ function floats(g,index){const a=g.json.accessors[index],v=g.json.bufferViews[a.
 for(const type of Object.keys(TYPES)){
  test(`${type}: printable silhouette stays inside the shared texture and exported body UVs match it`,()=>{
   for(const point of [...bodyOutline(type),...TYPES[type].fins.flat()]){const [x,y]=toPaper(point);assert.ok(x>=0&&x<=1000&&y>=0&&y<=640,`${type}: outline falls outside the paper`);}
-  assert.ok(templateSVG(type).includes(`Template: ${type} v${TEMPLATE_VERSION}`));
+  assert.equal((templateSVG(type).match(/class="template-marker"/g)||[]).length,4);
+  assert.ok(!templateSVG(type).includes('<text'));
   const g=parseGLB(type);assert.equal(g.json.scenes[0].nodes.length,1);assert.ok(g.json.nodes.some(n=>n.name===`Fish_${type}`));assert.ok(!g.json.nodes.some(n=>n.name==='Cube'));
   const painted=g.json.nodes.filter(n=>n.name.startsWith('Paint_'));assert.ok(painted.some(n=>n.name===`Paint_Body_${type}`));
   if(TYPES[type].mouth){assert.ok(painted.some(n=>n.name===`Paint_UpperLip_${type}`));assert.ok(painted.some(n=>n.name===`Paint_LowerLip_${type}`));assert.ok(g.json.nodes.some(n=>n.name===`Detail_Mouth_Cavity_${type}`));}

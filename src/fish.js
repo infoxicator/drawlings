@@ -1,5 +1,6 @@
 // The printable silhouette, Blender surface and scanned artwork share one coordinate system.
-import {TEMPLATE_VERSION,templateCodeSVG} from './templateCodes.js';
+import {TEMPLATE_VERSION} from './templateCodes.js';
+import {markerSheetSVG,SHEET} from './templateMarkers.js';
 export {TEMPLATE_VERSION} from './templateCodes.js';
 export const toPaper = ([x,y]) => [500+x*1000/3.3,320-y*1000/3.3];
 function curve(start,segments,steps=28){
@@ -69,7 +70,7 @@ export function outlineSVG(type,fill='white',stroke='#32454a'){
  const t=TYPES[type],fin=(f,i)=>`<polygon points="${paperPoints(f)}" fill="${fill}" stroke="${stroke}" stroke-width="1.6" stroke-linejoin="round"/>`;
  return t.fins.filter((_,i)=>i!==t.pectoralIndex).map(fin).join('')+`<polygon points="${paperPoints(bodyOutline(type))}" fill="${fill}" stroke="${stroke}" stroke-width="2"/>`+(t.pectoralIndex!==undefined?fin(t.fins[t.pectoralIndex],t.pectoralIndex):'')+faceSVG(type,stroke);
 }
-export function templateSVG(type){return `<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="860" viewBox="0 0 1120 860"><rect width="1120" height="860" fill="white"/><text x="60" y="52" font-family="sans-serif" font-size="24" font-weight="bold" fill="#18383c">little ocean / ${TYPES[type].label.toLowerCase()}</text><text x="60" y="83" font-family="sans-serif" font-size="15" fill="#52686b">Make it yours. Add colours, patterns, a name, a little bit of you.</text>${templateCodeSVG(type,888,5)}${templateCodeSVG(type,994,755)}<g transform="translate(60,110)"><rect x="1" y="1" width="998" height="638" rx="8" fill="none" stroke="#bdc9cb" stroke-dasharray="5 5"/>${outlineSVG(type)}${[[0,0],[976,0],[976,616],[0,616]].map(([x,y])=>`<rect x="${x}" y="${y}" width="24" height="24" fill="#142b30"/>`).join('')}</g><text x="60" y="789" font-family="sans-serif" font-size="15" fill="#52686b">1. Colour your fish   2. Photograph the whole sheet   3. Upload &amp; watch it swim</text><text x="60" y="821" font-family="sans-serif" font-size="13" fill="#52686b">Use the four black corners to align your photo. Print landscape, fit to page. Template: ${type} v${TEMPLATE_VERSION}</text><text x="60" y="844" font-family="sans-serif" font-size="12" fill="#52686b">Keep a QR code visible. We’ll recognise your ocean friend automatically.</text></svg>`;}
+export function templateSVG(type){return `<svg xmlns="http://www.w3.org/2000/svg" width="${SHEET.width}" height="${SHEET.height}" viewBox="0 0 ${SHEET.width} ${SHEET.height}"><rect width="${SHEET.width}" height="${SHEET.height}" fill="white"/>${markerSheetSVG(type)}<g id="drawing-area" transform="translate(${SHEET.x},${SHEET.y})"><rect x="0" y="0" width="1000" height="640" fill="none" stroke="#87999b" stroke-width="1.5"/>${outlineSVG(type)}</g></svg>`;}
 export function seededRandom(seed=1){return()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};}
 function canvasPath(g,points){g.beginPath();points.forEach((p,i)=>{const [x,y]=toPaper(p);i?g.lineTo(x,y):g.moveTo(x,y);});g.closePath();}
 function heart(g,x,y,size,colour){g.fillStyle=colour;g.beginPath();g.moveTo(x,y+size*.3);g.bezierCurveTo(x-size*1.2,y-size*.5,x-size*.3,y-size*.8,x,y-size*.3);g.bezierCurveTo(x+size*.4,y-size*.9,x+size*1.1,y-size*.35,x,y+size*.75);g.fill();}

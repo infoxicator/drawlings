@@ -1,15 +1,15 @@
 import qrcode from 'qrcode-generator';
-export const TEMPLATE_VERSION = 4;
+export const TEMPLATE_VERSION = 5;
 export const TEMPLATE_TYPES = ['tropical','puffer','dolphin','jellyfish'];
 export function templatePayload(type){
  if(!TEMPLATE_TYPES.includes(type))throw new Error('Unknown colouring sheet');
- return `LITTLEOCEAN:${TEMPLATE_VERSION}:${type.toUpperCase()}`;
+ return `LITTLEOCEAN:4:${type.toUpperCase()}`;
 }
 export function parseTemplatePayload(data){
  const match=/^LITTLEOCEAN:(\d+):([A-Z]+)$/.exec(data);
  if(!match)return null;
  const version=Number(match[1]),type=match[2].toLowerCase();
- return {version,type,supported:version===TEMPLATE_VERSION&&TEMPLATE_TYPES.includes(type)};
+ return {version,type,supported:version===4&&TEMPLATE_TYPES.includes(type)};
 }
 // Four quiet modules protect the code from nearby text and children's colouring.
 export function templateCodeSVG(type,x,y,size=96){
