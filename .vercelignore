@@ -5,4 +5,5 @@ output/
 tmp/
 playwright-report/
 test-results/
+.env*
 scripts/__pycache__/

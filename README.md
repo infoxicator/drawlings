@@ -14,8 +14,8 @@ Open http://localhost:5173. Build a static production version with `npm run buil
 ## From paper to swimming fish
 
 1. Open **Colouring sheets** and print a sheet or download its PNG, SVG or the four-page PDF pack.
-2. Colour the predefined outline. Add patterns and handwriting. Keep the QR codes and four black corner marks clear.
-3. Choose **Bring a fish to life**, upload a JPG, PNG or WebP photograph. The QR codes on the page edges select the matching species and turn sideways photos upright. The app detects the four alignment marks when possible; drag the corner handles to correct their positions. Rotate the photo if needed.
+2. Colour the predefined outline. Add patterns and handwriting. Keep all four patterned corner markers clear and the paper flat.
+3. Choose **Bring a fish to life**, upload a JPG, PNG or WebP photograph. The four corner markers identify the species, turn sideways photos upright and correct perspective automatically. A confident scan opens the 3D preview directly. Use **Adjust alignment** to fine-tune it; incomplete or uncertain scans ask for a check before previewing.
 4. Preview the drawing on the actual Blender model, give it a name and select **Let my fish swim**.
 
 Colours and handwriting are preserved as image pixels, rather than regenerated or converted into text. An inverse projective transform removes the photograph's perspective. Each model's body and fins use the matching planar UV coordinates. The same drawing appears on both sides of the fish. The back view mirrors the side drawing, as the model turns naturally.
@@ -24,9 +24,38 @@ There is also an on-screen drawing canvas with colours, pencil sizes, eraser and
 
 ## Saving and privacy
 
-Custom fish are saved in IndexedDB in this browser on this device and survive reloads. No image is sent to a remote service. This version does not synchronise fish between devices. A phone photo can be uploaded on the device running the aquarium; cross-device transfer requires copying the photo there. Photographs over 20 MB or below 100 pixels are rejected; HEIC must be exported as JPG. Image processing is limited to 2400 pixels on the longest side to keep memory bounded.
+Custom fish are saved in IndexedDB in this browser on this device and survive reloads. Device-only saving is the default: no drawing is sent to Supabase until you choose **Share aquarium → Share my fish**. With sharing enabled, existing and new creations are copied to Supabase, and a viewing link opens the same saved fish on a TV or another browser. The source device remains the editor; viewing devices cannot change the shared fish. Original photographs are never uploaded to Supabase. Photographs over 20 MB or below 100 pixels are rejected; HEIC must be exported as JPG. Image processing is limited to 2400 pixels on the longest side to keep memory bounded.
 
-The application requires a browser with WebGL. Drawing position depends on correctly aligning the four corners. If neither QR code is readable, the app asks for a clearer photo or an explicit model selection. Conflicting and unsupported template codes cannot be previewed. Shadows, folded paper and strong glare can remain visible in the texture. The alignment preview lets you correct the crop before release.
+The application requires a browser with WebGL. Automatic alignment requires all four markers to be readable and geometrically consistent. If markers cannot be read, the app asks for a clearer photo or an explicit model selection. Conflicting and unsupported template codes cannot be previewed. Shadows, folded paper and strong glare can remain visible in the texture. The alignment preview lets you correct the crop before release.
+
+## Optional Supabase sharing
+
+Create a **Free** Supabase project, enable **Authentication → Sign In / Providers → Allow anonymous sign-ins**, and run `supabase/migrations/202610070001_shared_aquariums.sql` once in its SQL Editor. The migration creates the aquarium and fish tables, a hashed viewing key, device viewing memberships, and a **private** `ocean-artwork` bucket. It uses explicit row-level access policies: only the source browser's authenticated session can write; other authenticated device sessions can read after presenting the secret viewing link. No service-role key, Edge Function, or separate backend server is needed.
+
+Copy `.env.example` to `.env.local` and set:
+
+```dotenv
+VITE_SUPABASE_URL=https://YOUR-PROJECT.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=YOUR-PUBLIC-PUBLISHABLE-KEY
+```
+
+A legacy public `VITE_SUPABASE_ANON_KEY` is also supported. Never use a secret or service-role key in frontend configuration. Restart Vite after changing these values. For Vercel or another static host, set the same build environment variables and rebuild/redeploy the frontend. Without these variables, local IndexedDB features continue to work and sharing is unavailable.
+
+Choose **Share aquarium → Share my fish** on the iPad, then copy the viewing link or scan its QR code on another device. The link's secret stays in the URL fragment, away from normal server request logs. Anyone given that link can connect a viewing device, so treat it as an invitation. Drawings themselves cannot be downloaded without an authorized device session. These are anonymous app sessions; people do not need email accounts or a login screen.
+
+Local saving always comes first. IndexedDB version 2 preserves the existing `fish` store and adds a durable upload/delete queue and separate shared-aquarium caches. Changes survive reloads during a Supabase outage and retry when connectivity returns, every 30 seconds while visible, or with **Sync now**. Unchanged artwork is loaded from the device cache instead of downloaded again. A viewer's own local creations are kept separate and return when choosing **Use my local aquarium**. The frontend still needs to load from its host; the cache does not make the entire website an installable offline app.
+
+Only the processed drawing is copied online, compressed to WebP at 1000 × 640 with a 512 KB limit per artwork. The original local PNG is retained. Fish details go in Postgres; artwork goes in Storage. This keeps downloads and database use small. Supabase Free projects can pause after inactivity; cached fish remain available while the cloud connection is unavailable.
+
+**Use my local aquarium** stops syncing on this browser; it does not delete cloud copies or revoke devices already connected. Choosing **Share my fish** again publishes this device's current collection. Keep the editor browser's data: clearing its session removes editing access, although local fish and the cloud copy can still be viewed if their respective data/link are retained. Removing a fish while sharing is active queues deletion of both its database record and artwork.
+
+`npm test` runs the migration against an embedded PostgreSQL engine and checks owner/viewer/stranger access, private storage, write restrictions, and viewing-link validation. Browser tests cover upgrading the old IndexedDB schema and retaining newer queue work when an older upload completes. To test real sharing against a configured project with two separate browser sessions:
+
+```sh
+OCEAN_LIVE_TESTS=1 npx playwright test tests/sharing.e2e.spec.js
+```
+
+The live test creates disposable drawings, checks viewer access, local-cache isolation, and offline addition/deletion recovery, then removes its drawings. It leaves small anonymous device sessions and aquarium metadata in the test project.
 
 ## Assets
 
@@ -82,6 +111,10 @@ Fish cruise along continuous 3D paths with arc-length integration and limited tu
 
 ## Template recognition
 
-Two redundant QR codes sit outside the drawing area on each sheet. They contain only `LITTLEOCEAN:4:SPECIES`; `qrcode-generator` writes them and `jsQR` reads them locally. Either code identifies the bundled model. Unsupported versions and conflicting species are rejected, and arbitrary QR URLs are never followed. Photograph the whole sheet, including a code and all four black corner marks. The PDF, PNG and SVG versions share the same codes.
+Version-5 sheets use four ArUco MIP 36h12 markers, read locally by `js-aruco2`. IDs 40–55 permanently encode species, page corner and layout version. The 1208×848 sheet keeps each marker and its white margin outside the drawing rectangle at (104,104), which is still exactly 1000×640 pixels. Existing model UVs therefore remain unchanged. Trimming the outer page whitespace enlarges the printed drawing by approximately 18% in each dimension on A4 without changing marker-to-drawing geometry; earlier version-5 printouts still align.
 
-Version-4 verification covers all four printable PNGs, either QR code on its own, 90/180/270-degree photo orientation with handwriting preserved upright, conflicting/unsupported/missing codes, legacy saved angelfish, and the full upload-to-swimming flow. Nine core tests and nine browser tests cover the current release.
+The scanner fits a projective transform using all 16 detected marker corners, then derives the exact drawing rectangle from the known print layout. All four markers must agree: fitting error, held-out-marker prediction error and marker size gate automatic alignment. Partial, blurry or inconsistent scans require manual review; separate copies of the same marker or mixed-species markers block preview. Overlapping inner/outer contour readings of one printed marker are merged before validating the sheet. Three markers can suggest a crop but never auto-approve it. The original pixel colours and handwriting are preserved. Perspective correction assumes flat paper; it cannot remove folds, glare or arbitrary page curvature.
+
+Previously printed version-4 QR sheets still identify their model and offer the existing manual alignment flow. QR data is never opened as a URL. Saved fish remain compatible. Reprint the version-5 pack to use automatic alignment.
+
+`tests/markers.test.js` checks geometric fitting, rejection cases and real printed-photo marker observations across rotation, resizing and JPEG compression. `tests/fixtures/markerPhotos.js` supplies browser fixtures with handwriting, perspective, four rotations, a blue cast and missing markers; `tests/markers.e2e.spec.js` exercises these plus upload, 3D texture transfer, movement and reload persistence. Legacy QR regressions remain in `tests/e2e.spec.js`.

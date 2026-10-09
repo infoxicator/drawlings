@@ -1,9 +1,16 @@
 import jsQR from 'jsqr';
+import {detectMarkerSheet} from './markerScan.js';
 import {parseTemplatePayload} from './templateCodes.js';
 
 // Decode locally. QR data only selects a known bundled model; it is never opened as a URL.
 export function identifyTemplate(image){
- const scale=Math.min(1,1600/Math.max(image.naturalWidth,image.naturalHeight));
+ const board=detectMarkerSheet(image);
+ if(board)return board;
+ return identifyLegacyQR(image);
+}
+export function identifyLegacyQR(image){
+ // Give small legacy QR modules enough pixels for the adaptive threshold.
+ const scale=Math.min(2,1600/Math.max(image.naturalWidth,image.naturalHeight));
  const canvas=document.createElement('canvas');canvas.width=Math.round(image.naturalWidth*scale);canvas.height=Math.round(image.naturalHeight*scale);
  const g=canvas.getContext('2d',{willReadFrequently:true});g.drawImage(image,0,0,canvas.width,canvas.height);
  const matches=[];
@@ -27,7 +34,7 @@ export function identifyTemplate(image){
  if(new Set(matches.map(m=>`${m.version}:${m.type}`)).size>1)return {status:'conflict'};
  const match=matches[0],a=match.location.topLeftCorner,b=match.location.topRightCorner;
  const quarterTurns=((Math.round(Math.atan2(b.y-a.y,b.x-a.x)/(Math.PI/2))%4)+4)%4;
- return {status:'identified',type:match.type,version:match.version,quarterTurns};
+ return {status:'identified',method:'qr',alignment:'review',type:match.type,version:match.version,quarterTurns};
 }
 export async function rotatePhoto(image,quarterTurns=1){
  const turn=((quarterTurns%4)+4)%4;if(!turn)return image;

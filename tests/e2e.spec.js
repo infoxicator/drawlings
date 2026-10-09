@@ -1,5 +1,7 @@
 import {test,expect} from '@playwright/test';
-import {TYPES,bodyOutline,templateSVG,toPaper} from '../src/fish.js';
+import {SWIM_SPEED} from '../src/swimming.js';
+import {TYPES,bodyOutline,toPaper} from '../src/fish.js';
+import {templateSVG} from './fixtures/legacyTemplate.js';
 import fs from 'node:fs';
 import path from 'node:path';
 const output=path.resolve('output/verification');fs.mkdirSync(output,{recursive:true});
@@ -26,7 +28,7 @@ async function upload(page,type,filename,name){
  await page.getByRole('button',{name:'Bring a fish to life',exact:true}).click();
  await page.getByLabel('Upload coloured fish template').setInputFiles(filename);
  await expect(page.getByText(`${TYPES[type].label} recognised`)).toBeVisible();
- await expect(page.getByText('Page corners found. Check the alignment.')).toBeVisible();
+ await expect(page.getByText('Check the drawing rectangle.')).toBeVisible();
  await page.getByRole('button',{name:'Preview my fish'}).click();
  await expect(page.getByRole('button',{name:'Let my fish swim'})).toBeEnabled();
  await page.getByLabel('What’s your fish called?').fill(name);
@@ -57,7 +59,7 @@ test('a tilted coloured photo preserves handwriting on a 3D fish, swims, feeds, 
  await page.screenshot({path:path.join(output,'uploaded-fish-swimming.png'),fullPage:false});
  const picturePromise=page.waitForEvent('download');await page.getByRole('button',{name:'Save aquarium picture'}).click();const picture=await picturePromise;await picture.saveAs(path.join(output,'aquarium-capture.png'));expect(fs.statSync(path.join(output,'aquarium-capture.png')).size).toBeGreaterThan(30000);
  await page.reload();await waitOcean(page,9);const restored=await textureCheck(page,'Mia Rainbow');expect(restored.id).toBe(check.id);expect(restored.artwork).toBe(check.artwork);
- await page.getByRole('button',{name:/^My fish/}).click();await page.getByRole('button',{name:'Your creations'}).click();await page.getByRole('button',{name:/Mia Rainbow/}).click();await expect(page.getByRole('heading',{name:'Hello, Mia Rainbow!'})).toBeVisible();await page.getByRole('button',{name:'Remove fish',exact:true}).click();await page.locator('.delete-confirm').getByRole('button',{name:'Remove fish',exact:true}).click();await expect(page.getByText('Your first masterpiece is waiting.')).toBeVisible();await page.reload();await waitOcean(page,8);
+ await page.getByRole('button',{name:/^My fish/}).click();await page.getByRole('button',{name:'Your creations'}).click();await page.getByRole('button',{name:/Mia Rainbow/}).click();await expect(page.getByRole('heading',{name:'Hello, Mia Rainbow!'})).toBeVisible();await page.getByRole('button',{name:'Remove fish',exact:true}).click();await page.locator('.delete-confirm').getByRole('button',{name:'Remove fish',exact:true}).click();await expect(page.getByText('No fish yet')).toBeVisible();await page.reload();await waitOcean(page,8);
  expect(errors).toEqual([]);
 });
 for(const type of ['puffer','dolphin','jellyfish']){
@@ -97,8 +99,8 @@ test('printed PNG codes identify every model; either code works and sideways pho
  for(const type of Object.keys(TYPES)){
   await page.getByRole('button',{name:'Bring a fish to life',exact:true}).click();
   await page.getByLabel('Upload coloured fish template').setInputFiles(`public/templates/${type}.png`);
-  await expect(page.getByText(`${TYPES[type].label} recognised`)).toBeVisible();
-  await expect(page.getByRole('button',{name:'Preview my fish'})).toBeEnabled();
+  await expect(page.getByText('Automatically aligned from all four corner markers.')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Let my fish swim'})).toBeEnabled();
   await page.getByRole('button',{name:'Close fish creator'}).click();
  }
  const fixture=await photo(page,'dolphin');
@@ -112,7 +114,7 @@ test('printed PNG codes identify every model; either code works and sideways pho
   await page.getByRole('button',{name:'Bring a fish to life',exact:true}).click();
   await page.getByLabel('Upload coloured fish template').setInputFiles({name:'sideways.png',mimeType:'image/png',buffer:Buffer.from(modified.split(',')[1],'base64')});
   await expect(page.getByText('Dolphin recognised')).toBeVisible();
-  await expect(page.getByText('Page corners found. Check the alignment.')).toBeVisible();
+  await expect(page.getByText('Check the drawing rectangle.')).toBeVisible();
   expect(await page.locator('.scan-image img').evaluate(i=>i.naturalWidth>i.naturalHeight)).toBe(true);
   const ink=await page.locator('.scan-image img').evaluate(im=>{const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;const g=c.getContext('2d');g.drawImage(im,0,0);return [...g.getImageData(520,460,1,1).data];});expect(ink[0]).toBeGreaterThan(160);expect(ink[1]).toBeLessThan(100);
   await page.getByRole('button',{name:'Preview my fish'}).click();await expect(page.getByRole('button',{name:'Let my fish swim'})).toBeEnabled();
@@ -123,7 +125,7 @@ test('printed PNG codes identify every model; either code works and sideways pho
 test('missing, conflicting and unsupported QR codes never silently choose a fish',async({page})=>{
  await page.goto('/');await waitOcean(page);
  const fixtures=await page.evaluate(async()=>{
-  const {templateSVG}=await import('/src/fish.js');
+  const {templateSVG}=await import('/tests/fixtures/legacyTemplate.js');
   const {templateCodeSVG}=await import('/src/templateCodes.js');
   const {default:qrcode}=await import('/node_modules/.vite/deps/qrcode-generator.js');
   const base=templateSVG('puffer');
@@ -137,8 +139,8 @@ test('missing, conflicting and unsupported QR codes never silently choose a fish
   await page.getByLabel('Upload coloured fish template').setInputFiles({name:`${kind}.png`,mimeType:'image/png',buffer:Buffer.from(data.split(',')[1],'base64')});
   await expect(page.getByRole('button',{name:'Preview my fish'})).toBeDisabled();
   if(kind==='missing'){
-   await expect(page.getByText('No readable template QR code')).toBeVisible();await page.getByLabel('Matching fish model').selectOption('puffer');await expect(page.getByRole('button',{name:'Preview my fish'})).toBeEnabled();
-  }else await expect(page.getByText(kind==='conflict'?'We found codes for different fish. Please photograph one sheet at a time.':'This sheet uses an unsupported template code. Please print a current colouring sheet.')).toBeVisible();
+   await expect(page.getByText('No readable template markers')).toBeVisible();await page.getByLabel('Matching fish model').selectOption('puffer');await expect(page.getByRole('button',{name:'Preview my fish'})).toBeEnabled();
+  }else await expect(page.getByText(kind==='conflict'?'The markers do not describe one complete sheet. Please photograph one sheet at a time.':'This sheet uses an unsupported template code. Please print a current colouring sheet.')).toBeVisible();
   await page.getByRole('button',{name:'Close fish creator'}).click();
  }
 });
@@ -154,3 +156,83 @@ test('previously saved angelfish remain available after the catalogue merge',asy
  expect(saved).toEqual({type:'tropical',legacy:'angel',body:true});
  await page.getByRole('button',{name:/^My fish/}).click();await page.getByRole('button',{name:'Your creations'}).click();await page.getByRole('button',{name:/My original fish/}).click();await expect(page.getByRole('heading',{name:'Hello, My original fish!'})).toBeVisible();
 });
+
+for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
+ test.describe(`tap to gather at ${viewport.width}px`,()=>{
+  test.use({viewport,hasTouch:true});
+  test('fish follow taps, redirect, and resume cruising without opening details',async({page})=>{
+   const errors=[];page.on('pageerror',e=>errors.push(e.message));
+   await page.goto('/');await waitOcean(page);
+   const canvas=page.getByLabel('Interactive 3D aquarium with your hand-coloured fish');
+   const box=await canvas.boundingBox();
+   const distance=()=>page.evaluate(()=>{
+    const {fishObjects,attraction}=window.__littleOcean;
+    return fishObjects.reduce((sum,f)=>sum+f.group.position.distanceTo(attraction.point),0)/fishObjects.length;
+   });
+   await canvas.tap({position:{x:box.width*.78,y:box.height*.30}});
+   const first=await page.evaluate(()=>window.__littleOcean.attraction.point.toArray());
+   const initial=await distance();
+   if(viewport.width===1440){
+    const motion=await page.evaluate(()=>new Promise(resolve=>{
+     const state=window.__littleOcean,samples=[];
+     let previousTime=state.time,previous=state.fishObjects.map(f=>f.group.position.clone());
+     const sample=()=>{
+      const elapsed=state.time-state.attraction.startedAt,dt=state.time-previousTime;
+      if(dt>0)samples.push({elapsed,speeds:state.fishObjects.map((f,i)=>f.group.position.distanceTo(previous[i])/dt)});
+      previousTime=state.time;previous=state.fishObjects.map(f=>f.group.position.clone());
+      if(elapsed<1.3)requestAnimationFrame(sample);else resolve(samples);
+     };requestAnimationFrame(sample);
+    }));
+    const average=(index,from,to)=>{
+     const samples=motion.filter(s=>s.elapsed>=from&&s.elapsed<=to);
+     expect(samples.length).toBeGreaterThan(0);
+     return samples.reduce((sum,s)=>sum+s.speeds[index],0)/samples.length;
+    };
+    // The first tropical fish reacts while the second is still cruising.
+    expect(average(0,.15,.35)).toBeGreaterThan(average(1,.15,.35)*1.5);
+    expect(average(1,1,1.25)).toBeGreaterThan(average(1,.15,.35)*1.5);
+    // A dolphin reaches for the same tap faster than the jellyfish.
+    expect(average(6,1,1.25)).toBeGreaterThan(average(7,1,1.25)*1.5);
+   }
+   await expect.poll(distance).toBeLessThan(initial*.65);
+   await expect(page.getByRole('dialog')).toHaveCount(0);
+   await page.getByRole('button',{name:'Pause aquarium'}).click();
+   expect(await page.evaluate(()=>window.__littleOcean.attraction.point.toArray())).toEqual(first);
+   await canvas.tap({position:{x:box.width*.22,y:box.height*.62}});
+   await expect(page.getByRole('button',{name:'Pause aquarium'})).toBeVisible();
+   const second=await page.evaluate(()=>window.__littleOcean.attraction.point.toArray());
+   expect(second[0]).toBeLessThan(first[0]);expect(second[1]).toBeLessThan(first[1]);
+   const redirected=await distance();await expect.poll(distance).toBeLessThan(redirected*.65);
+   // Tapping directly on a fish also gathers the school instead of opening a modal.
+   const fishPosition=await page.evaluate(()=>{
+    const {fishObjects,camera}=window.__littleOcean;
+    const p=fishObjects[0].group.position.clone().project(camera);
+    return {x:(p.x+1)/2,y:(1-p.y)/2};
+   });
+   await canvas.tap({position:{x:box.width*fishPosition.x,y:box.height*fishPosition.y}});
+   await expect(page.getByRole('dialog')).toHaveCount(0);
+   await expect.poll(()=>page.evaluate(()=>window.__littleOcean.time>window.__littleOcean.attraction.until-.4),{timeout:14000}).toBe(true);
+   const cruising=await page.evaluate(speeds=>new Promise(resolve=>{
+    const state=window.__littleOcean,until=state.attraction.until;
+    let previousTime=state.time,previous=state.fishObjects.map(f=>f.group.position.clone()),maxSpeedRatio=0;
+    const sample=()=>{
+     const dt=state.time-previousTime;
+     if(dt>0&&previousTime>=until)state.fishObjects.forEach((f,i)=>{
+      maxSpeedRatio=Math.max(maxSpeedRatio,f.group.position.distanceTo(previous[i])/dt/speeds[f.fish.type]);
+     });
+     previousTime=state.time;previous=state.fishObjects.map(f=>f.group.position.clone());
+     if(state.time<until+3)requestAnimationFrame(sample);
+     else resolve({maxSpeedRatio,centerDistance:Math.abs(state.fishObjects.reduce((sum,f)=>sum+f.group.position.x,0)/state.fishObjects.length-state.attraction.point.x)});
+    };requestAnimationFrame(sample);
+   }),SWIM_SPEED);
+   expect(cruising.maxSpeedRatio).toBeLessThan(1.2);
+   expect(cruising.centerDistance).toBeLessThan(2.5);
+   const before=await page.evaluate(()=>window.__littleOcean.fishObjects[0].group.position.toArray());
+   await expect.poll(()=>page.evaluate(before=>{
+    const p=window.__littleOcean.fishObjects[0].group.position;
+    return Math.hypot(p.x-before[0],p.y-before[1],p.z-before[2]);
+   },before)).toBeGreaterThan(.1);
+   expect(errors).toEqual([]);
+  });
+ });
+}
