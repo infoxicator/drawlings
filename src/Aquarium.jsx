@@ -8,6 +8,7 @@ const loader=new GLTFLoader(),assets=new Map();
 function asset(name){if(!assets.has(name))assets.set(name,loader.loadAsync(`/models/${name}.glb?v=4`).catch(e=>{assets.delete(name);throw e;}));return assets.get(name);}
 function imageCanvas(fish){if(!fish.artwork)return Promise.resolve(demoCanvas(fish.type,fish.palette||0,fish.name));return new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=reject;im.src=fish.artwork;});}
 const vertex=`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
+const TANK_BACK=-16,TANK_FRONT=6;
 export function createOcean(host,{preview=false,onTap,onReady,onError}={}){
  const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(preview?38:40,1,.1,100);
  camera.position.set(0,preview?.15:1.1,preview?6.2:18);camera.lookAt(0,preview?0:-.2,0);
@@ -41,8 +42,8 @@ export function createOcean(host,{preview=false,onTap,onReady,onError}={}){
     mat.onBeforeCompile=shader=>{shader.uniforms.swimClock=clock;shader.uniforms.swimAmplitude=amplitude;shader.uniforms.swimOrigin=origin;shader.vertexShader='uniform float swimClock;uniform float swimAmplitude;uniform float swimOrigin;\n'+shader.vertexShader;shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>\nfloat bodyX=position.x+swimOrigin;float tailWeight=1.-smoothstep(-1.5,.65,bodyX);float bend=sin(swimClock-bodyX*3.1)*swimAmplitude*tailWeight*tailWeight;transformed.${f.type==='dolphin'?'y':'z'}+=bend;`);};mat.customProgramCacheKey=()=>f.type==='dolphin'?'dolphin-bend':'fish-bend';
     o.material=mat;materials.push(mat);}if(o.name.startsWith('Paint_Tail_'))tail=o;if(o.name.startsWith('Paint_Tentacle_'))tentacles.push(o);if(o.name.startsWith('Paint_Pectoral_'))pectoral.push(o);});
    model.updateMatrixWorld(true);const bounds=new THREE.Box3().setFromObject(model),collision={center:bounds.getCenter(new THREE.Vector3()),half:bounds.getSize(new THREE.Vector3()).multiplyScalar(.5).addScalar(.09)};
-   const prior=fishObjects.find(p=>p.fish.id===f.id);const index=prior?.index??(f.id.startsWith('sample-')?Number(f.id.split('-')[1])-1:Math.max(7,...fishObjects.map(p=>p.index))+1+i);const group=new THREE.Group();group.add(model);const phase=prior?.phase??index*2.399,depth=preview?0:prior?.z??(index%3-1)*2.1;const size=preview?1:prior?.size??(f.type==='dolphin'?1.75:f.artwork?1.45:index===0?1.65:1.05+(index%4)*.17);group.scale.setScalar(size);group.userData.fishId=f.id;if(prior){group.position.copy(prior.group.position);group.rotation.copy(prior.group.rotation);group.scale.copy(prior.group.scale);}
-   return {fish:f,group,model,collision,tail,tentacles,pectoral,swimUniforms,texture,materials,phase,swimPhase:prior?.swimPhase??phase+.35,size,velocity:prior?.velocity.clone()??new THREE.Vector3(),avoidance:prior?.avoidance.clone()??new THREE.Vector3(),started:prior?.started??false,cruise:prior?.cruise??null,wasGathering:prior?.wasGathering??false,pitch:prior?.pitch??0,bank:prior?.bank??0,baseY:preview?0:prior?.baseY??[1.45,-.65,2.7,-1.6][Math.floor(index/4)%4]+Math.sin(index*2.8)*.8,z:depth,index};
+   const prior=fishObjects.find(p=>p.fish.id===f.id);const index=prior?.index??(f.id.startsWith('sample-')?Number(f.id.split('-')[1])-1:Math.max(7,...fishObjects.map(p=>p.index))+1+i);const group=new THREE.Group();group.add(model);const phase=prior?.phase??index*2.399,depth=preview?0:prior?.z??-10+(index%3)*5;const size=preview?1:prior?.size??(f.type==='dolphin'?1.75:f.artwork?1.45:index===0?1.65:1.05+(index%4)*.17);group.scale.setScalar(size);group.userData.fishId=f.id;if(prior){group.position.copy(prior.group.position);group.rotation.copy(prior.group.rotation);group.scale.copy(prior.group.scale);}
+   return {fish:f,group,model,collision,tail,tentacles,pectoral,swimUniforms,texture,materials,phase,swimPhase:prior?.swimPhase??phase+.35,size,velocity:prior?.velocity.clone()??new THREE.Vector3(),avoidance:prior?.avoidance.clone()??new THREE.Vector3(),contactOffset:prior?.contactOffset.clone()??new THREE.Vector3(),visibleStarted:prior?.visibleStarted??false,started:prior?.started??false,cruise:prior?.cruise??null,wasGathering:prior?.wasGathering??false,pitch:prior?.pitch??0,bank:prior?.bank??0,baseY:preview?0:prior?.baseY??[1.45,-.65,2.7,-1.6][Math.floor(index/4)%4]+Math.sin(index*2.8)*.8,z:depth,index};
   }));
   if(!alive||token!==version){loaded.forEach(disposeFish);return;}
   fishObjects.forEach(f=>{scene.remove(f.group);disposeFish(f);});fishObjects=loaded;state.fishObjects=loaded;loaded.forEach(f=>scene.add(f.group));state.ready=true;onReady?.();
@@ -65,9 +66,9 @@ export function createOcean(host,{preview=false,onTap,onReady,onError}={}){
 
  function confine(body){
   const {position}=body,ex=worldExtent(body,'x'),ey=worldExtent(body,'y'),ez=worldExtent(body,'z');
-  position.z=THREE.MathUtils.clamp(position.z,-7+ez,6-ez);
+  position.z=THREE.MathUtils.clamp(position.z,TANK_BACK+ez,TANK_FRONT-ez);
   const visible=(camera.position.z-position.z-ez)*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*camera.aspect;
-  const edge=Math.max(.1,Math.min(state.bounds,visible)-ex-.08);
+  const edge=Math.max(.1,visible-ex-.25);
   position.x=THREE.MathUtils.clamp(position.x,-edge,edge);
   position.y=THREE.MathUtils.clamp(position.y,-3.5+ey,5-ey);
  }
@@ -84,9 +85,9 @@ export function createOcean(host,{preview=false,onTap,onReady,onError}={}){
    const responding=gathering&&time>=(feeding?feedUntil-8:attraction.startedAt)+reactionDelay;
    const gatherSpeed=Math.sqrt(SWIM_SPEED[f.fish.type])*2.8*(.85+(f.index*.381966%1)*.3);
    const scale=f.size*(preview?1:Math.min(1,state.bounds/7));
-   const defaultDepth=isJelly?.3:isDolphin?2.8:2.15+(f.index%3)*.2;
+   const defaultDepth=isJelly?.8:isDolphin?4.2:3.3+(f.index%3)*.3;
    const farZ=f.z+defaultDepth,projectedBound=(camera.position.z-farZ)*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*camera.aspect;
-   const fullSpan=Math.max(.3,Math.min(state.bounds,projectedBound)-scale*1.65-.2);
+   const fullSpan=Math.max(.3,projectedBound*.94-scale*1.65-.3);
    const cruiseSpeed=SWIM_SPEED[f.fish.type]*(.92+(f.index%3)*.09);
    if(!preview&&f.wasGathering&&!responding){
     // Start a small cruising loop at this fish's current position and heading.
@@ -94,9 +95,17 @@ export function createOcean(host,{preview=false,onTap,onReady,onError}={}){
     const heading=f.group.rotation.y,phase=Math.atan2(Math.sin(heading)/depth,Math.cos(heading)/span);
     f.swimPhase=phase;
     f.cruise={span,depth,centerX:f.group.position.x-span*Math.sin(phase),baseY:f.group.position.y-.17*Math.sin(phase*2),z:f.group.position.z-depth*Math.cos(phase)};
-    f.avoidance.set(0,0,0);
    }
    f.wasGathering=!!responding;
+   // Gradually return to the deeper route after visiting the front glass.
+   if(f.cruise&&!responding){
+    const blend=1-Math.exp(-dt*.08);
+    f.cruise.span=THREE.MathUtils.lerp(f.cruise.span,fullSpan,blend);
+    f.cruise.depth=THREE.MathUtils.lerp(f.cruise.depth,defaultDepth,blend);
+    f.cruise.centerX=THREE.MathUtils.lerp(f.cruise.centerX,0,blend);
+    f.cruise.baseY=THREE.MathUtils.lerp(f.cruise.baseY,f.baseY,blend);
+    f.cruise.z=THREE.MathUtils.lerp(f.cruise.z,f.z,blend);
+   }
    const span=Math.min(fullSpan,f.cruise?.span??fullSpan),depthRadius=f.cruise?.depth??defaultDepth;
    f.swimPhase=advancePhase(f.swimPhase,dt,span,depthRadius,cruiseSpeed);
    const point=cruisePoint(f.swimPhase,span,depthRadius,f.cruise?.baseY??f.baseY,f.cruise?.z??f.z);
@@ -110,28 +119,34 @@ export function createOcean(host,{preview=false,onTap,onReady,onError}={}){
    }
    if(preview)target.set(0,0,0);
    if(!preview){
-    f.avoidance.lerp(separation.get(f)||new THREE.Vector3(),1-Math.exp(-dt*5));
-    target.add(f.avoidance);
+    f.avoidance.lerp(separation.get(f)||new THREE.Vector3(),1-Math.exp(-dt*3));
+    // Pursue a reachable point so the walls do not fight a target outside them.
+    const body=collisionBody(f);body.position=target;confine(body);
    }
-   const maxX=Math.max(.25,Math.min(state.bounds,(camera.position.z-target.z)*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*camera.aspect)-scale*1.62);
-   target.x=THREE.MathUtils.clamp(target.x,-maxX,maxX);
    let yaw=preview?.12:Math.atan2(-point.dz,point.dx),pitch=f.pitch||0;
    if(!f.started){f.group.position.copy(target);f.group.rotation.y=yaw;f.started=true;}
    else if(dt){
     const before=f.group.position.clone();
     if(preview)f.group.position.lerp(target,1-Math.exp(-dt*3.2));
     else {
-     const distance=f.group.position.distanceTo(target),speed=responding?gatherSpeed:cruiseSpeed;
-     if(distance>0)f.group.position.lerp(target,Math.min(responding?1:1-Math.exp(-dt*3.2),dt*speed/distance));
+     const remaining=responding?(feeding?feedUntil:attraction.until)-time:0;
+     const speed=responding?THREE.MathUtils.lerp(cruiseSpeed,gatherSpeed,THREE.MathUtils.smoothstep(remaining,0,1.2)):cruiseSpeed;
+     const desired=target.clone().sub(f.group.position),distance=desired.length();
+     // Ease into a destination and carry momentum through avoidance turns.
+     if(distance>0)desired.multiplyScalar(Math.min(speed,distance*2)/distance);
+     desired.add(f.avoidance).clampLength(0,speed);
+     const response=responding&&!isJelly?4.5:2.5;
+     f.velocity.lerp(desired,1-Math.exp(-dt*response)).clampLength(0,speed);
+     f.group.position.addScaledVector(f.velocity,dt);
     }
-    const velocity=f.group.position.clone().sub(before).divideScalar(dt);f.velocity.lerp(velocity,1-Math.exp(-dt*3));
+    if(preview){const velocity=f.group.position.clone().sub(before).divideScalar(dt);f.velocity.lerp(velocity,1-Math.exp(-dt*3));}
     if(!preview&&f.velocity.length()>.045){yaw=Math.atan2(-f.velocity.z,f.velocity.x);pitch=Math.atan2(f.velocity.y,Math.hypot(f.velocity.x,f.velocity.z));}
     const previousYaw=f.group.rotation.y;f.group.rotation.y=turnToward(previousYaw,yaw,dt,responding?1.25:1.0);
-    f.pitch=pitch;f.bank=THREE.MathUtils.lerp(f.bank||0,THREE.MathUtils.clamp((f.group.rotation.y-previousYaw)/dt*.10,-.12,.12),1-Math.exp(-dt*2));
+    f.pitch=THREE.MathUtils.lerp(f.pitch,THREE.MathUtils.clamp(pitch,-.12,.12),1-Math.exp(-dt*2.5));f.bank=THREE.MathUtils.lerp(f.bank||0,THREE.MathUtils.clamp((f.group.rotation.y-previousYaw)/dt*.10,-.12,.12),1-Math.exp(-dt*2));
    }
    if(preview)f.group.rotation.y=.12+Math.sin(time*.25)*.10;
    if(isJelly){f.group.rotation.y=Math.sin(time*.22+phase)*.12;f.group.rotation.z=Math.sin(time*.6+phase)*.025;}
-   else {f.group.rotation.z=THREE.MathUtils.clamp(pitch,-.12,.12);f.group.rotation.x=f.bank||0;}
+   else {f.group.rotation.z=f.pitch;f.group.rotation.x=f.bank||0;}
    const effort=responding?1.2:1,beat=time*(isDolphin?3.0:f.fish.type==='puffer'?5.2:4.0)*effort+phase;
    f.swimUniforms.forEach(u=>{u.clock.value=beat;u.amplitude.value=isJelly?0:(isDolphin?.06:.065);});
    if(f.tail){if(isDolphin){f.tail.rotation.z=Math.sin(beat+3.6)*.13;f.tail.rotation.y=0;}else f.tail.rotation.y=Math.sin(beat+3.0)*.18;}
@@ -143,7 +158,15 @@ export function createOcean(host,{preview=false,onTap,onReady,onError}={}){
   if(!preview&&dt){
    const bodies=fishObjects.map(collisionBody),before=bodies.map(b=>b.position.clone());
    state.contactCorrection=resolveContacts(bodies,confine);
-   bodies.forEach((b,i)=>b.fish.velocity.addScaledVector(b.position.clone().sub(before[i]),(1-Math.exp(-dt*3))/dt));
+   bodies.forEach((b,i)=>{
+    const f=b.fish;
+    // Ease small safety corrections into the visible model. The offset stays
+    // inside the collision padding, and never feeds back into swim steering.
+    f.contactOffset.multiplyScalar(Math.exp(-dt*8));
+    if(f.visibleStarted)f.contactOffset.sub(b.position.clone().sub(before[i])).clampLength(0,.04*Math.min(f.group.scale.x,f.group.scale.y,f.group.scale.z));
+    f.model.position.copy(f.contactOffset).applyQuaternion(f.group.quaternion.clone().invert()).divide(f.group.scale);
+    f.visibleStarted=true;
+   });
   }
   }
   state.bubbles?.forEach((b,i)=>{const d=b.userData;b.position.set(d.x+Math.sin(time*.3+i)*.2,((d.y+time*d.speed+6)%15)-6,d.z);});state.jellies?.forEach((j,i)=>{j.position.y=2+i+Math.sin(time*.45+i)*.4;j.scale.setScalar(.9+Math.sin(time*1.5+i)*.08);});if(state.sandUniform)state.sandUniform.value=time;

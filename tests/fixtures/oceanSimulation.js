@@ -1,6 +1,7 @@
 import {createOcean} from '../../src/Aquarium.jsx';
-import {createSamples} from '../../src/fish.js';
+import {createSamples,demoCanvas} from '../../src/fish.js';
 import {collisionBody,boxContact} from '../../src/collisions.js';
+import {Vector3} from 'three';
 
 // Runs the real loaded models and animation callback with a controlled clock.
 // Keep rendering separate so GPU throttling cannot skip a collision assertion.
@@ -30,4 +31,44 @@ export async function oceanSimulation(width=390,height=520){
   tap(x=.5,y=.5){const rect=host.getBoundingClientRect();engine.state.renderer.domElement.dispatchEvent(new MouseEvent('click',{clientX:rect.x+x*rect.width,clientY:rect.y+y*rect.height}));},
   dispose(){engine.dispose();host.remove();}
  };
+}
+
+export async function runCollisionScenario(width){
+ const simulation=await oceanSimulation(width,width===390?520:850);
+ try{
+  simulation.run(12);
+  simulation.engine.feed();simulation.run(12);
+  simulation.tap(.95,.12);simulation.run(12);
+  simulation.tap(.05,.95);simulation.run(12,.2);
+  simulation.engine.setPaused(true);
+  const before=JSON.stringify(simulation.engine.state.fishObjects.map(f=>f.group.position.toArray()));
+  simulation.run(1);
+  const paused=before===JSON.stringify(simulation.engine.state.fishObjects.map(f=>f.group.position.toArray()));
+  simulation.engine.setPaused(false);
+  await simulation.engine.setFish([...simulation.engine.state.fishObjects.map(f=>f.fish),{
+   id:'collision-upload-check',type:'dolphin',name:'Collision check',artwork:demoCanvas('dolphin',0,'HELLO').toDataURL()
+  }]);
+  simulation.run(8);simulation.engine.feed();simulation.run(12);
+  return {...simulation.report,paused,count:simulation.engine.state.fishObjects.length};
+ }finally{simulation.dispose();}
+}
+
+export async function runSmoothCollisionScenario(width){
+ const simulation=await oceanSimulation(width,width===390?520:850);
+ try{
+  simulation.run(3);simulation.engine.feed();
+  const previous=simulation.engine.state.fishObjects.map(f=>({position:f.model.getWorldPosition(new Vector3()),velocity:null,tilt:f.group.rotation.z}));
+  let squaredAcceleration=0,samples=0,contactFrames=0,maxTiltStep=0;
+  for(let frame=0;frame<720;frame++){
+   simulation.step();
+   if(simulation.engine.state.contactCorrection>.001)contactFrames++;
+   simulation.engine.state.fishObjects.forEach((f,i)=>{
+    const position=f.model.getWorldPosition(new Vector3()),last=previous[i],velocity=position.clone().sub(last.position).multiplyScalar(60);
+    if(last.velocity){squaredAcceleration+=velocity.clone().sub(last.velocity).lengthSq()*3600;samples++;}
+    maxTiltStep=Math.max(maxTiltStep,Math.abs(f.group.rotation.z-last.tilt));
+    last.position.copy(position);last.velocity=velocity;last.tilt=f.group.rotation.z;
+   });
+  }
+  return {...simulation.report,contactFrames,maxTiltStep,rmsAcceleration:Math.sqrt(squaredAcceleration/samples)};
+ }finally{simulation.dispose();}
 }

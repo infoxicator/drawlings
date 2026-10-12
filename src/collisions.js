@@ -26,13 +26,28 @@ export function boxContact(a,b,padding=0){
 export function separationVelocities(bodies){
  const result=new Map(bodies.map(b=>[b.fish,new Vector3()]));
  for(let i=0;i<bodies.length;i++)for(let j=i+1;j<bodies.length;j++){
-  const a=bodies[i],b=bodies[j],space=.18+Math.min(a.radius,b.radius)*.18;
-  const futureA={...a,center:a.center.clone().addScaledVector(a.velocity,.55)},futureB={...b,center:b.center.clone().addScaledVector(b.velocity,.55)};
-  const contact=boxContact(a,b,space)||boxContact(futureA,futureB,space);
-  if(!contact)continue;
-  const strength=Math.min(1.6,contact.depth/space)*.9;
-  result.get(a.fish).addScaledVector(contact.normal,-strength);
-  result.get(b.fish).addScaledVector(contact.normal,strength);
+  const a=bodies[i],b=bodies[j],delta=b.center.clone().sub(a.center),distance=delta.length();
+  const normal=distance>1e-6?delta.divideScalar(distance):new Vector3(0,0,1);
+  // The centre direction stays continuous when the thinnest contact face changes.
+  // Start turning before contact, using projected closing speed rather than a
+  // future normal that can reverse when the fish pass one another.
+  const extent=body=>body.axes.reduce((sum,axis,k)=>sum+Math.abs(axis.dot(normal))*body.half.getComponent(k),0);
+  const closing=Math.max(0,a.velocity.clone().sub(b.velocity).dot(normal));
+  const space=.7+Math.min(a.radius,b.radius)*.3;
+  const clearance=distance-extent(a)-extent(b);
+  const urgency=Math.max(0,Math.min(1,(space+closing*.8-clearance)/(space+closing*.8)));
+  if(!urgency)continue;
+  const strength=urgency*urgency*(2+closing*.65);
+  result.get(a.fish).addScaledVector(normal,-strength);
+  result.get(b.fish).addScaledVector(normal,strength);
+  // A shared passing side lets approaching fish arc around one another instead
+  // of continually braking nose to nose. Pair order makes it deterministic.
+  if(closing>.1){
+   const side=new Vector3(-normal.z,0,normal.x);
+   if(side.lengthSq()<.01)side.set(0,0,1);else side.normalize();
+   result.get(a.fish).addScaledVector(side,-strength*.65);
+   result.get(b.fish).addScaledVector(side,strength*.65);
+  }
  }
  return result;
 }
@@ -47,6 +62,13 @@ export function resolveContacts(bodies,confine=()=>{},iterations=32){
    deepest=Math.max(deepest,contact.depth);
    const offset=contact.normal.multiplyScalar((contact.depth+.0001)*.5);
    move(a,offset.clone().negate());move(b,offset);maxCorrection=Math.max(maxCorrection,offset.length());
+   // Remove motion into the contact; positional correction is not swim velocity.
+   const normal=offset.clone().normalize(),closing=a.velocity.clone().sub(b.velocity).dot(normal);
+   if(closing>1e-8){
+    const inwardA=Math.max(0,a.velocity.dot(normal)),inwardB=Math.max(0,-b.velocity.dot(normal)),total=inwardA+inwardB;
+    a.velocity.addScaledVector(normal,-closing*inwardA/total);
+    b.velocity.addScaledVector(normal,closing*inwardB/total);
+   }
   }
   for(const body of bodies){
    const before=body.position.clone();confine(body);
