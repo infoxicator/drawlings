@@ -54,8 +54,11 @@ test('a tilted coloured photo preserves handwriting on a 3D fish, swims, feeds, 
  fs.writeFileSync(path.join(output,'transferred-handwriting-texture.png'),Buffer.from(check.artwork.split(',')[1],'base64'));
  await page.waitForTimeout(1200);const moved=await textureCheck(page,'Mia Rainbow');expect(Math.hypot(...moved.position.map((v,i)=>v-check.position[i]))).toBeGreaterThan(.04);
  await page.getByRole('button',{name:'Pause aquarium'}).click();const frozen=await page.evaluate(()=>({time:window.__littleOcean.time,positions:window.__littleOcean.fishObjects.map(f=>f.group.position.toArray())}));await page.waitForTimeout(500);const stopped=await page.evaluate(()=>({time:window.__littleOcean.time,positions:window.__littleOcean.fishObjects.map(f=>f.group.position.toArray())}));expect(stopped).toEqual(frozen);
+ const foodDistance=()=>page.evaluate(()=>window.__littleOcean.fishObjects.reduce((sum,f)=>sum+f.group.position.distanceTo({x:0,y:1,z:2}),0)/window.__littleOcean.fishObjects.length);
+ const beforeFeeding=await foodDistance();
  await page.getByRole('button',{name:'Feed the fish'}).click();expect(await page.evaluate(()=>window.__littleOcean.feedCount)).toBe(1);await expect(page.getByRole('button',{name:'Play aquarium'})).toHaveCount(0);await page.waitForTimeout(1500);
- await expect.poll(()=>page.evaluate(()=>window.__littleOcean.fishObjects.reduce((sum,f)=>sum+f.group.position.distanceTo({x:0,y:1,z:2}),0)/window.__littleOcean.fishObjects.length),{timeout:15000}).toBeLessThan(2.8);
+ // The school approaches the food while leaving room for full-sized fish bodies.
+ await expect.poll(foodDistance,{timeout:15000}).toBeLessThan(beforeFeeding*.7);
  await page.screenshot({path:path.join(output,'uploaded-fish-swimming.png'),fullPage:false});
  const picturePromise=page.waitForEvent('download');await page.getByRole('button',{name:'Save aquarium picture'}).click();const picture=await picturePromise;await picture.saveAs(path.join(output,'aquarium-capture.png'));expect(fs.statSync(path.join(output,'aquarium-capture.png')).size).toBeGreaterThan(30000);
  await page.reload();await waitOcean(page,9);const restored=await textureCheck(page,'Mia Rainbow');expect(restored.id).toBe(check.id);expect(restored.artwork).toBe(check.artwork);
@@ -214,13 +217,15 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
    await expect.poll(()=>page.evaluate(()=>window.__littleOcean.time>window.__littleOcean.attraction.until-.4),{timeout:14000}).toBe(true);
    const cruising=await page.evaluate(speeds=>new Promise(resolve=>{
     const state=window.__littleOcean,until=state.attraction.until;
-    let previousTime=state.time,previous=state.fishObjects.map(f=>f.group.position.clone()),maxSpeedRatio=0;
+    let previousTime=state.time,maxSpeedRatio=0;
     const sample=()=>{
      const dt=state.time-previousTime;
-     if(dt>0&&previousTime>=until)state.fishObjects.forEach((f,i)=>{
-      maxSpeedRatio=Math.max(maxSpeedRatio,f.group.position.distanceTo(previous[i])/dt/speeds[f.fish.type]);
+     if(dt>0&&previousTime>=until)state.fishObjects.forEach(f=>{
+      // Check propulsion here; contact corrections have their own visible-motion
+      // regression test and must not be mistaken for a burst of swimming speed.
+      maxSpeedRatio=Math.max(maxSpeedRatio,f.velocity.length()/speeds[f.fish.type]);
      });
-     previousTime=state.time;previous=state.fishObjects.map(f=>f.group.position.clone());
+     previousTime=state.time;
      if(state.time<until+3)requestAnimationFrame(sample);
      else resolve({maxSpeedRatio,centerDistance:Math.abs(state.fishObjects.reduce((sum,f)=>sum+f.group.position.x,0)/state.fishObjects.length-state.attraction.point.x)});
     };requestAnimationFrame(sample);

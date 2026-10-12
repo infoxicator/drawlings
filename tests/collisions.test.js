@@ -41,3 +41,18 @@ test('the aquarium wall cannot push a separated fish into a neighbour',()=>{
  assert.equal(boxContact(...bodies),null);
  assert.ok(b.group.position.x<=2);
 });
+test('avoidance stays continuous as neighbouring contact faces change',()=>{
+ const a=fish(0,0,0,0,[1,1,.5]),b=fish(1.8,1.8,0,0,[1,1,.5]);
+ const before=separationVelocities([collisionBody(a),collisionBody(b)]).get(a);
+ b.group.position.set(1.801,1.799,0);
+ const after=separationVelocities([collisionBody(a),collisionBody(b)]).get(a);
+ assert.ok(before.length()>.1);
+ assert.ok(after.distanceTo(before)<.01,'a different nearest face must not flip steering');
+});
+test('contacts stop inward motion without launching a stationary neighbour',()=>{
+ const a=fish(0,0,0),b=fish(2.9,0,0);a.velocity.set(2,.3,0);
+ const bodies=[collisionBody(a),collisionBody(b)];resolveContacts(bodies);
+ assert.equal(boxContact(...bodies),null);
+ assert.equal(a.velocity.x,0);assert.equal(a.velocity.y,.3);
+ assert.equal(b.velocity.length(),0);
+});
