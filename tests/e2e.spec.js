@@ -39,6 +39,7 @@ async function upload(page,type,filename,name){
  await expect(page.getByRole('dialog')).toHaveCount(0);await waitOcean(page,9);
  const continued=await page.evaluate(()=>window.__littleOcean.fishObjects.map(f=>({id:f.fish.id,phase:f.swimPhase,position:f.group.position.toArray()})));
  for(const before of residents){const after=continued.find(f=>f.id===before.id);expect(after.phase).toBeGreaterThanOrEqual(before.phase);expect(Math.hypot(...after.position.map((v,i)=>v-before.position[i]))).toBeLessThan(.9);}
+ await page.waitForFunction(name=>window.__littleOcean.fishObjects.find(f=>f.fish.name===name)?.group.visible,name);
 }
 function textureCheck(page,name){return page.evaluate(name=>{
  const item=window.__littleOcean.fishObjects.find(f=>f.fish.name===name);let mesh;item.model.traverse(o=>{if(o.name.startsWith('Paint_Body_'))mesh=o;});
