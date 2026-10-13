@@ -4,12 +4,13 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {demoCanvas,seededRandom} from './fish.js';
 import {advancePhase,cruisePoint,turnToward,SWIM_SPEED} from './swimming.js';
 import {collisionBody,separationVelocities,resolveContacts,worldExtent} from './collisions.js';
+import {createArrival,REVEAL_TIME,EFFECT_TIME,SPRINT_TIME} from './arrival.js';
 const loader=new GLTFLoader(),assets=new Map();
 function asset(name){if(!assets.has(name))assets.set(name,loader.loadAsync(`/models/${name}.glb?v=4`).catch(e=>{assets.delete(name);throw e;}));return assets.get(name);}
 function imageCanvas(fish){if(!fish.artwork)return Promise.resolve(demoCanvas(fish.type,fish.palette||0,fish.name));return new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=reject;im.src=fish.artwork;});}
 const vertex=`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
 const TANK_BACK=-16,TANK_FRONT=6;
-export function createOcean(host,{preview=false,onTap,onReady,onError}={}){
+export function createOcean(host,{preview=false,onTap,onReady,onError,onArrivalStarted}={}){
  const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(preview?38:40,1,.1,100);
  camera.position.set(0,preview?.15:1.1,preview?6.2:18);camera.lookAt(0,preview?0:-.2,0);
  const renderer=new THREE.WebGLRenderer({antialias:true,alpha:preview,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));renderer.setClearColor('#081736',preview?0:1);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.NeutralToneMapping;renderer.toneMappingExposure=1.05;host.appendChild(renderer.domElement);
@@ -17,7 +18,8 @@ export function createOcean(host,{preview=false,onTap,onReady,onError}={}){
  scene.add(new THREE.HemisphereLight('#c5e5ff','#4c637b',1.8));const sun=new THREE.DirectionalLight('#fff5e5',1.7);sun.position.set(-3,8,10);scene.add(sun);const fill=new THREE.DirectionalLight('#6eb9ff',.75);fill.position.set(8,3,-4);scene.add(fill);
  let alive=true,paused=false,time=0,last=performance.now(),fishObjects=[],version=0,frame,feedUntil=0,food=null;
  const raycaster=new THREE.Raycaster(),mouse=new THREE.Vector2();const owned=new Set(),r=seededRandom(77);let pelletGroup;
- const state={scene,camera,renderer,ready:false,fishObjects,paused:false,feedCount:0,attraction:null};if(import.meta.env.DEV&&!preview)window.__littleOcean=state;
+ const arrivals=new Map(),seenArrivals=new Set();
+ const state={scene,camera,renderer,arrivals,ready:false,fishObjects,paused:false,feedCount:0,attraction:null};if(import.meta.env.DEV&&!preview)window.__littleOcean=state;
  if(!preview){
   scene.fog=new THREE.FogExp2('#112147',.026);
   const bg=new THREE.Mesh(new THREE.PlaneGeometry(100,60),new THREE.ShaderMaterial({vertexShader:vertex,fragmentShader:`varying vec2 vUv;void main(){vec3 col=mix(vec3(.018,.025,.11),vec3(.055,.13,.28),vUv.y);float glow=exp(-length((vUv-vec2(.37,.83))*vec2(2.,1.))*5.);col+=vec3(.025,.06,.09)*glow;gl_FragColor=vec4(col,1.);}`,depthWrite:false}));bg.position.z=-25;scene.add(bg);
@@ -34,20 +36,37 @@ export function createOcean(host,{preview=false,onTap,onReady,onError}={}){
   for(let j=0;j<2;j++){const jelly=new THREE.Group();jelly.position.set(j?9:-10,2+j,-7);const material=new THREE.MeshPhysicalMaterial({color:j?'#f3adc9':'#96e3e0',transparent:true,opacity:.24,roughness:.35,side:THREE.DoubleSide,depthWrite:false});owned.add(material);const dome=new THREE.Mesh(new THREE.SphereGeometry(.5,24,16,0,Math.PI*2,0,Math.PI*.58),material);jelly.add(dome);
    for(let k=0;k<7;k++){const points=[];for(let l=0;l<12;l++)points.push(new THREE.Vector3((k-3)*.09+Math.sin(l*.6+k)*.06,-l*.15,Math.cos(k)*.1));jelly.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),24,.012,4,false),material));}scene.add(jelly);(state.jellies??=[]).push(jelly);}
  }
- function resize(){const {width,height}=host.getBoundingClientRect();if(!width||!height)return;renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();state.bounds=Math.max(2.3,camera.aspect*6.5);if(state.reefObject)state.reefObject.scale.x=Math.min(1,state.bounds/13);fishObjects.forEach(f=>f.started=false);}
+ function resize(){const {width,height}=host.getBoundingClientRect();if(!width||!height)return;renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();state.bounds=Math.max(2.3,camera.aspect*6.5);if(state.reefObject)state.reefObject.scale.x=Math.min(1,state.bounds/13);fishObjects.forEach(f=>{if(!f.arrival||time-f.arrival.startedAt>=REVEAL_TIME+SPRINT_TIME)f.started=false;});}
  const observer=new ResizeObserver(resize);observer.observe(host);resize();
- async function setFish(fishes){const token=++version;try{
+ async function setFish(fishes,{arrivalId}={}){const token=++version;try{
   const loaded=await Promise.all(fishes.map(async(f,i)=>{const [g,img]=await Promise.all([asset(f.legacyModel?`legacy-${f.legacyModel}`:f.type),imageCanvas(f)]);const source=g.scene.getObjectByName(`Fish_${f.legacyModel||f.type}`);if(!source)throw new Error('A fish model could not be loaded.');const model=source.clone(true);model.position.set(0,0,0);const texture=new THREE.CanvasTexture(img);texture.flipY=false;texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());let tail;const tentacles=[],materials=[],pectoral=[],swimUniforms=[];
    model.traverse(o=>{if(!o.isMesh)return;o.userData.fishId=f.id;if(o.name.startsWith('Paint_')||o.name.startsWith('Mouth_')){const mat=new THREE.MeshStandardMaterial({map:texture,color:'white',roughness:.9,metalness:0,emissiveMap:texture,emissive:'#ffffff',emissiveIntensity:.16,side:THREE.DoubleSide});const clock={value:0},amplitude={value:0},origin={value:o.position.x};swimUniforms.push({clock,amplitude});
     mat.onBeforeCompile=shader=>{shader.uniforms.swimClock=clock;shader.uniforms.swimAmplitude=amplitude;shader.uniforms.swimOrigin=origin;shader.vertexShader='uniform float swimClock;uniform float swimAmplitude;uniform float swimOrigin;\n'+shader.vertexShader;shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>\nfloat bodyX=position.x+swimOrigin;float tailWeight=1.-smoothstep(-1.5,.65,bodyX);float bend=sin(swimClock-bodyX*3.1)*swimAmplitude*tailWeight*tailWeight;transformed.${f.type==='dolphin'?'y':'z'}+=bend;`);};mat.customProgramCacheKey=()=>f.type==='dolphin'?'dolphin-bend':'fish-bend';
     o.material=mat;materials.push(mat);}if(o.name.startsWith('Paint_Tail_'))tail=o;if(o.name.startsWith('Paint_Tentacle_'))tentacles.push(o);if(o.name.startsWith('Paint_Pectoral_'))pectoral.push(o);});
    model.updateMatrixWorld(true);const bounds=new THREE.Box3().setFromObject(model),collision={center:bounds.getCenter(new THREE.Vector3()),half:bounds.getSize(new THREE.Vector3()).multiplyScalar(.5).addScalar(.09)};
-   const prior=fishObjects.find(p=>p.fish.id===f.id);const index=prior?.index??(f.id.startsWith('sample-')?Number(f.id.split('-')[1])-1:Math.max(7,...fishObjects.map(p=>p.index))+1+i);const group=new THREE.Group();group.add(model);const phase=prior?.phase??index*2.399,depth=preview?0:prior?.z??-10+(index%3)*5;const size=preview?1:prior?.size??(f.type==='dolphin'?1.75:f.artwork?1.45:index===0?1.65:1.05+(index%4)*.17);group.scale.setScalar(size);group.userData.fishId=f.id;if(prior){group.position.copy(prior.group.position);group.rotation.copy(prior.group.rotation);group.scale.copy(prior.group.scale);}
-   return {fish:f,group,model,collision,tail,tentacles,pectoral,swimUniforms,texture,materials,phase,swimPhase:prior?.swimPhase??phase+.35,size,velocity:prior?.velocity.clone()??new THREE.Vector3(),avoidance:prior?.avoidance.clone()??new THREE.Vector3(),contactOffset:prior?.contactOffset.clone()??new THREE.Vector3(),visibleStarted:prior?.visibleStarted??false,started:prior?.started??false,cruise:prior?.cruise??null,wasGathering:prior?.wasGathering??false,pitch:prior?.pitch??0,bank:prior?.bank??0,baseY:preview?0:prior?.baseY??[1.45,-.65,2.7,-1.6][Math.floor(index/4)%4]+Math.sin(index*2.8)*.8,z:depth,index};
+   const prior=fishObjects.find(p=>p.fish.id===f.id);const index=prior?.index??(f.id.startsWith('sample-')?Number(f.id.split('-')[1])-1:Math.max(7,...fishObjects.map(p=>p.index))+1+i);const group=new THREE.Group();group.add(model);const phase=prior?.phase??index*2.399,depth=preview?0:prior?.z??-10+(index%3)*5;const size=preview?1:prior?.size??(f.type==='dolphin'?1.75:f.artwork?1.45:index===0?1.65:1.05+(index%4)*.17);group.scale.setScalar(size);group.userData.fishId=f.id;if(prior){group.position.copy(prior.group.position);group.rotation.copy(prior.group.rotation);group.scale.copy(prior.group.scale);group.visible=prior.group.visible;}
+   return {fish:f,group,model,collision,arrival:prior?.arrival??null,tail,tentacles,pectoral,swimUniforms,texture,materials,phase,swimPhase:prior?.swimPhase??phase+.35,strokeTime:prior?.strokeTime??time,size,velocity:prior?.velocity.clone()??new THREE.Vector3(),avoidance:prior?.avoidance.clone()??new THREE.Vector3(),contactOffset:prior?.contactOffset.clone()??new THREE.Vector3(),visibleStarted:prior?.visibleStarted??false,started:prior?.started??false,cruise:prior?.cruise??null,wasGathering:prior?.wasGathering??false,pitch:prior?.pitch??0,bank:prior?.bank??0,baseY:preview?0:prior?.baseY??[1.45,-.65,2.7,-1.6][Math.floor(index/4)%4]+Math.sin(index*2.8)*.8,z:depth,index};
   }));
   if(!alive||token!==version){loaded.forEach(disposeFish);return;}
-  fishObjects.forEach(f=>{scene.remove(f.group);disposeFish(f);});fishObjects=loaded;state.fishObjects=loaded;loaded.forEach(f=>scene.add(f.group));state.ready=true;onReady?.();
+  fishObjects.forEach(f=>{scene.remove(f.group);disposeFish(f);});fishObjects=loaded;state.fishObjects=loaded;loaded.forEach(f=>scene.add(f.group));
+  for(const [id,effect] of arrivals)if(!loaded.some(f=>f.fish.id===id)){effect.dispose();arrivals.delete(id);}
+  const newcomer=!preview&&arrivalId&&!seenArrivals.has(arrivalId)&&loaded.find(f=>f.fish.id===arrivalId);
+  if(newcomer){
+   seenArrivals.add(arrivalId);
+   startArrival(newcomer);
+  }
+  state.ready=true;onReady?.();if(newcomer)onArrivalStarted?.(arrivalId);
  }catch(e){onError?.(e);}}
+ function startArrival(f){
+  arrivals.get(f.fish.id)?.dispose();
+  const direction=new THREE.Vector3(f.index%2?-1:1,0,0);
+  f.arrival={startedAt:time,origin:new THREE.Vector3(0,2.6,3),direction,launchPhase:0,revealed:false};
+  f.group.position.copy(f.arrival.origin);f.group.rotation.set(0,Math.atan2(-direction.z,direction.x),0);
+  f.group.visible=false;f.started=true;f.visibleStarted=false;f.cruise=null;f.wasGathering=false;
+  f.velocity.set(0,0,0);f.avoidance.set(0,0,0);f.contactOffset.set(0,0,0);f.model.position.set(0,0,0);f.pitch=0;f.bank=0;
+  const effect=createArrival(scene,f.arrival.origin,r);arrivals.set(f.fish.id,effect);
+  effect.update(0,camera,Math.min(1,state.bounds/7));
+ }
  function disposeFish(f){f.texture.dispose();f.materials.forEach(m=>m.dispose());}
  function feed(x=0,y=1){if(preview)return;state.attraction=null;feedUntil=time+8;food=new THREE.Vector3(x,y,2);state.feedCount++;if(pelletGroup){scene.remove(pelletGroup);pelletGroup.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});}pelletGroup=new THREE.Group();for(let i=0;i<20;i++){const p=new THREE.Mesh(new THREE.SphereGeometry(.035,6,4),new THREE.MeshBasicMaterial({color:'#f4d699'}));p.position.set(x+(r()-.5)*1.4,5+r()*2,2+(r()-.5)*1.5);pelletGroup.add(p);}scene.add(pelletGroup);}
  const swimPlane=new THREE.Plane(new THREE.Vector3(0,0,1),-2);
@@ -78,9 +97,19 @@ export function createOcean(host,{preview=false,onTap,onReady,onError}={}){
   for(let step=0;step<steps;step++){
   if(!paused)time+=dt;
   const feeding=time<feedUntil&&food,attraction=time<state.attraction?.until?state.attraction:null,gathering=feeding||attraction;
-  const separation=!preview&&dt?separationVelocities(fishObjects.filter(f=>f.started).map(collisionBody)):new Map();
+  const separation=!preview&&dt?separationVelocities(fishObjects.filter(f=>f.started&&f.group.visible).map(collisionBody)):new Map();
   for(const f of fishObjects){
    const phase=f.phase,isJelly=f.fish.type==='jellyfish',isDolphin=f.fish.type==='dolphin';
+   const arrivalAge=f.arrival?time-f.arrival.startedAt:Infinity;
+   const effect=arrivals.get(f.fish.id);
+   if(effect){effect.update(arrivalAge,camera,Math.min(1,state.bounds/7));if(arrivalAge>=EFFECT_TIME){effect.dispose();arrivals.delete(f.fish.id);}}
+   if(f.arrival&&arrivalAge<REVEAL_TIME)continue;
+   if(f.arrival&&!f.arrival.revealed){
+    f.arrival.revealed=true;f.group.visible=true;
+    f.velocity.copy(f.arrival.direction).multiplyScalar(4.8);
+   }
+   const launching=!!f.arrival&&arrivalAge<REVEAL_TIME+SPRINT_TIME;
+   const launchBoost=launching?1-THREE.MathUtils.smoothstep(arrivalAge-REVEAL_TIME,5,SPRINT_TIME):0;
    const reactionDelay=.08+(f.index*.618034%1)*1.1;
    const responding=gathering&&time>=(feeding?feedUntil-8:attraction.startedAt)+reactionDelay;
    const gatherSpeed=Math.sqrt(SWIM_SPEED[f.fish.type])*2.8*(.85+(f.index*.381966%1)*.3);
@@ -89,14 +118,15 @@ export function createOcean(host,{preview=false,onTap,onReady,onError}={}){
    const farZ=f.z+defaultDepth,projectedBound=(camera.position.z-farZ)*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*camera.aspect;
    const fullSpan=Math.max(.3,projectedBound*.94-scale*1.65-.3);
    const cruiseSpeed=SWIM_SPEED[f.fish.type]*(.92+(f.index%3)*.09);
-   if(!preview&&f.wasGathering&&!responding){
+   const swimSpeed=THREE.MathUtils.lerp(cruiseSpeed,Math.max(4.8,cruiseSpeed*5),launchBoost);
+   if(!preview&&f.wasGathering&&!responding&&!launching){
     // Start a small cruising loop at this fish's current position and heading.
     const span=Math.min(fullSpan,1.4+(f.index%3)*.2),depth=.65+(f.index%3)*.1;
     const heading=f.group.rotation.y,phase=Math.atan2(Math.sin(heading)/depth,Math.cos(heading)/span);
     f.swimPhase=phase;
     f.cruise={span,depth,centerX:f.group.position.x-span*Math.sin(phase),baseY:f.group.position.y-.17*Math.sin(phase*2),z:f.group.position.z-depth*Math.cos(phase)};
    }
-   f.wasGathering=!!responding;
+   f.wasGathering=!!responding||launching;
    // Gradually return to the deeper route after visiting the front glass.
    if(f.cruise&&!responding){
     const blend=1-Math.exp(-dt*.08);
@@ -107,7 +137,7 @@ export function createOcean(host,{preview=false,onTap,onReady,onError}={}){
     f.cruise.z=THREE.MathUtils.lerp(f.cruise.z,f.z,blend);
    }
    const span=Math.min(fullSpan,f.cruise?.span??fullSpan),depthRadius=f.cruise?.depth??defaultDepth;
-   f.swimPhase=advancePhase(f.swimPhase,dt,span,depthRadius,cruiseSpeed);
+   f.swimPhase=advancePhase(f.swimPhase,dt,span,depthRadius,swimSpeed);
    const point=cruisePoint(f.swimPhase,span,depthRadius,f.cruise?.baseY??f.baseY,f.cruise?.z??f.z);
    point.x+=f.cruise?.centerX??0;
    if(isJelly&&!f.cruise){point.x=span*.65*Math.sin(f.swimPhase);point.y=f.baseY+.24*Math.sin(time*.65+phase);}
@@ -116,6 +146,13 @@ export function createOcean(host,{preview=false,onTap,onReady,onError}={}){
     const destination=feeding?food:attraction.point;
     const spread=feeding?1:Math.min(1,state.bounds/7)*.6;
     target.set(destination.x+((f.index%3)-1)*2.5*spread,destination.y+((Math.floor(f.index/3)%3)-1)*1.55*spread,destination.z+Math.sin(phase)*.8);
+   }
+   if(launching){
+    const launchSpan=Math.max(.5,Math.min(4.5,(camera.position.z-f.arrival.origin.z)*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*camera.aspect-scale*1.65-.4));
+    f.arrival.launchPhase=advancePhase(f.arrival.launchPhase,dt,launchSpan,2.8,swimSpeed);
+    // Lead a looping path through the water, with a joyful rise and dip.
+    const lap=f.arrival.launchPhase+.25;
+    target.set(f.arrival.direction.x*launchSpan*Math.sin(lap),f.arrival.origin.y-.65*(1-Math.cos(lap*.5))+.3*Math.sin(lap*2),f.arrival.origin.z-2.8*(1-Math.cos(lap)));
    }
    if(preview)target.set(0,0,0);
    if(!preview){
@@ -130,33 +167,34 @@ export function createOcean(host,{preview=false,onTap,onReady,onError}={}){
     if(preview)f.group.position.lerp(target,1-Math.exp(-dt*3.2));
     else {
      const remaining=responding?(feeding?feedUntil:attraction.until)-time:0;
-     const speed=responding?THREE.MathUtils.lerp(cruiseSpeed,gatherSpeed,THREE.MathUtils.smoothstep(remaining,0,1.2)):cruiseSpeed;
+     const speed=responding&&!launching?THREE.MathUtils.lerp(cruiseSpeed,gatherSpeed,THREE.MathUtils.smoothstep(remaining,0,1.2)):swimSpeed;
      const desired=target.clone().sub(f.group.position),distance=desired.length();
      // Ease into a destination and carry momentum through avoidance turns.
      if(distance>0)desired.multiplyScalar(Math.min(speed,distance*2)/distance);
      desired.add(f.avoidance).clampLength(0,speed);
-     const response=responding&&!isJelly?4.5:2.5;
+     const response=launching?5:responding&&!isJelly?4.5:2.5;
      f.velocity.lerp(desired,1-Math.exp(-dt*response)).clampLength(0,speed);
      f.group.position.addScaledVector(f.velocity,dt);
     }
     if(preview){const velocity=f.group.position.clone().sub(before).divideScalar(dt);f.velocity.lerp(velocity,1-Math.exp(-dt*3));}
     if(!preview&&f.velocity.length()>.045){yaw=Math.atan2(-f.velocity.z,f.velocity.x);pitch=Math.atan2(f.velocity.y,Math.hypot(f.velocity.x,f.velocity.z));}
-    const previousYaw=f.group.rotation.y;f.group.rotation.y=turnToward(previousYaw,yaw,dt,responding?1.25:1.0);
+    const previousYaw=f.group.rotation.y;f.group.rotation.y=turnToward(previousYaw,yaw,dt,launching?2.8:responding?1.25:1.0);
     f.pitch=THREE.MathUtils.lerp(f.pitch,THREE.MathUtils.clamp(pitch,-.12,.12),1-Math.exp(-dt*2.5));f.bank=THREE.MathUtils.lerp(f.bank||0,THREE.MathUtils.clamp((f.group.rotation.y-previousYaw)/dt*.10,-.12,.12),1-Math.exp(-dt*2));
    }
    if(preview)f.group.rotation.y=.12+Math.sin(time*.25)*.10;
    if(isJelly){f.group.rotation.y=Math.sin(time*.22+phase)*.12;f.group.rotation.z=Math.sin(time*.6+phase)*.025;}
    else {f.group.rotation.z=f.pitch;f.group.rotation.x=f.bank||0;}
-   const effort=responding?1.2:1,beat=time*(isDolphin?3.0:f.fish.type==='puffer'?5.2:4.0)*effort+phase;
+   const effort=launching?1+launchBoost*1.7:responding?1.2:1;f.strokeTime+=dt*effort;
+   const beat=f.strokeTime*(isDolphin?3.0:f.fish.type==='puffer'?5.2:4.0)+phase;
    f.swimUniforms.forEach(u=>{u.clock.value=beat;u.amplitude.value=isJelly?0:(isDolphin?.06:.065);});
    if(f.tail){if(isDolphin){f.tail.rotation.z=Math.sin(beat+3.6)*.13;f.tail.rotation.y=0;}else f.tail.rotation.y=Math.sin(beat+3.0)*.18;}
    f.pectoral.forEach((o,i)=>{o.rotation.x=Math.sin(beat*.65+i*Math.PI)*.055;o.rotation.y=Math.sin(beat*.5+i)*.025;});
    f.tentacles.forEach((o,i)=>{o.rotation.z=Math.sin(time*1.1+i)*.02;o.rotation.x=Math.sin(time*.7+i)*.04;});
-   f.group.scale.setScalar(scale);
+   f.group.scale.setScalar(scale*(f.arrival?THREE.MathUtils.lerp(.65,1,THREE.MathUtils.smoothstep(arrivalAge,REVEAL_TIME,REVEAL_TIME+.3)):1));
    if(isJelly){const pulse=.965+Math.sin(time*1.5+phase)*.035;f.group.scale.x*=pulse;f.group.scale.z*=pulse;}
   }
   if(!preview&&dt){
-   const bodies=fishObjects.map(collisionBody),before=bodies.map(b=>b.position.clone());
+   const bodies=fishObjects.filter(f=>f.group.visible).map(collisionBody),before=bodies.map(b=>b.position.clone());
    state.contactCorrection=resolveContacts(bodies,confine);
    bodies.forEach((b,i)=>{
     const f=b.fish;
@@ -173,11 +211,11 @@ export function createOcean(host,{preview=false,onTap,onReady,onError}={}){
   if(pelletGroup&&!paused){pelletGroup.children.forEach((p,i)=>{p.position.y-=delta*(.5+i*.015);p.visible=p.position.y>-.8&&time<feedUntil;});}renderer.render(scene,camera);state.time=time;
  }
  frame=requestAnimationFrame(animate);
- return {setFish,feed,capture(){renderer.render(scene,camera);return renderer.domElement.toDataURL('image/png');},setPaused(value){paused=value;state.paused=value;},state,dispose(){alive=false;version++;cancelAnimationFrame(frame);observer.disconnect();renderer.domElement.removeEventListener('click',tap);fishObjects.forEach(disposeFish);owned.forEach(o=>o.dispose?.());scene.traverse(o=>{if(!o.isMesh||o.userData.fishId)return;if(!o.name.startsWith('Environment_'))o.geometry?.dispose();});renderer.dispose();renderer.domElement.remove();}};
+ return {setFish,feed,capture(){renderer.render(scene,camera);return renderer.domElement.toDataURL('image/png');},setPaused(value){paused=value;state.paused=value;},state,dispose(){alive=false;version++;cancelAnimationFrame(frame);observer.disconnect();renderer.domElement.removeEventListener('click',tap);fishObjects.forEach(disposeFish);arrivals.forEach(effect=>effect.dispose());arrivals.clear();owned.forEach(o=>o.dispose?.());scene.traverse(o=>{if(!o.isMesh||o.userData.fishId)return;if(!o.name.startsWith('Environment_'))o.geometry?.dispose();});renderer.dispose();renderer.domElement.remove();}};
 }
-export default function Aquarium({fish,paused=false,feedSignal=0,preview=false,onTap,onReady,controlRef}){
- const host=useRef(null),engine=useRef(null),callbacks=useRef({onTap,onReady}),[error,setError]=useState(''),[ready,setReady]=useState(false);callbacks.current={onTap,onReady};
- useEffect(()=>{try{engine.current=createOcean(host.current,{preview,onTap:()=>callbacks.current.onTap?.(),onReady:()=>{setReady(true);callbacks.current.onReady?.();},onError:e=>{console.error(e);setError('The ocean could not load. Please refresh and try again.');}});if(controlRef)controlRef.current=engine.current;engine.current.setFish(fish);}catch(e){console.error(e);setError('Your browser could not start 3D. Try a browser with WebGL enabled.');}return()=>{engine.current?.dispose();engine.current=null;};},[preview]);
- useEffect(()=>{engine.current?.setFish(fish);},[fish]);useEffect(()=>engine.current?.setPaused(paused),[paused]);useEffect(()=>{if(feedSignal)engine.current?.feed();},[feedSignal]);
+export default function Aquarium({fish,paused=false,feedSignal=0,preview=false,onTap,onReady,controlRef,arrivalId,onArrivalStarted}){
+ const host=useRef(null),engine=useRef(null),callbacks=useRef({onTap,onReady,onArrivalStarted}),[error,setError]=useState(''),[ready,setReady]=useState(false);callbacks.current={onTap,onReady,onArrivalStarted};
+ useEffect(()=>{try{engine.current=createOcean(host.current,{preview,onTap:()=>callbacks.current.onTap?.(),onArrivalStarted:id=>callbacks.current.onArrivalStarted?.(id),onReady:()=>{setReady(true);callbacks.current.onReady?.();},onError:e=>{console.error(e);setError('The ocean could not load. Please refresh and try again.');}});if(controlRef)controlRef.current=engine.current;engine.current.setFish(fish,{arrivalId});}catch(e){console.error(e);setError('Your browser could not start 3D. Try a browser with WebGL enabled.');}return()=>{engine.current?.dispose();engine.current=null;};},[preview]);
+ useEffect(()=>{engine.current?.setFish(fish,{arrivalId});},[fish,arrivalId]);useEffect(()=>engine.current?.setPaused(paused),[paused]);useEffect(()=>{if(feedSignal)engine.current?.feed();},[feedSignal]);
  return <div ref={host} className={`ocean-canvas ${preview?'fish-preview':''}`} data-ready={ready} data-fish-count={fish.length}>{!ready&&!error&&<div className="ocean-loading"><span className="loading-bubble"/>Waking up the ocean…</div>}{error&&<div className="ocean-loading error">{error}</div>}</div>;
 }
