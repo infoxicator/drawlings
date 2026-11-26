@@ -1,14 +1,18 @@
-import {templateSVG} from '../../src/fish.js';
 import {SHEET,DRAWING_CORNERS,MARKER_POSITIONS} from '../../src/templateMarkers.js';
 import {homography,project,rectify} from '../../src/scan.js';
 import {identifyTemplate,rotatePhoto} from '../../src/identifyTemplate.js';
 export async function imageFrom(src){const im=new Image();im.src=src;await im.decode();return im;}
-export async function markerPhoto(type,{tilted=false,turns=0,missing=0,blue=false}={}){
+export async function markerPhoto(type,{tilted=false,turns=0,missing=0,blue=false,paint}={}){
  const source=document.createElement('canvas');source.width=SHEET.width;source.height=SHEET.height;
- const g=source.getContext('2d',{willReadFrequently:true});g.drawImage(await imageFrom('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(templateSVG(type))),0,0);
+ const g=source.getContext('2d',{willReadFrequently:true});g.drawImage(await imageFrom('/templates/'+type+'.svg'),0,0);
  // Handwritten-style MIA strokes and a colour patch at known texture coordinates.
- g.save();g.translate(SHEET.x,SHEET.y);g.fillStyle='#65cbd5';g.fillRect(300,290,440,150);
- g.strokeStyle='#d53865';g.lineWidth=15;g.lineCap='round';g.lineJoin='round';g.stroke(new Path2D('M345 390V315L385 370L425 315V390M460 315V390M492 390L527 315L565 390M503 365H551'));g.restore();
+ g.save();g.translate(SHEET.x,SHEET.y);
+ if(paint)paint(g);
+ else{
+  g.fillStyle='#65cbd5';g.fillRect(300,290,440,150);
+  g.strokeStyle='#d53865';g.lineWidth=15;g.lineCap='round';g.lineJoin='round';g.stroke(new Path2D('M345 390V315L385 370L425 315V390M460 315V390M492 390L527 315L565 390M503 365H551'));
+ }
+ g.restore();
  for(let n=0;n<missing;n++){const [x,y]=MARKER_POSITIONS[n];g.fillStyle='white';g.fillRect(x-12,y-12,88,88);}
  let expected=DRAWING_CORNERS.map(([x,y])=>[x/source.width,y/source.height]),canvas=source;
  if(tilted){

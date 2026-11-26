@@ -17,6 +17,7 @@ from mathutils.kdtree import KDTree
 import numpy as np
 
 from colour_regions import ColourRegions
+from drawing_atlas import DrawingAtlas
 from face_sculpt import Sections, WIDTHS
 from walking_skin import walking_skin
 
@@ -66,6 +67,20 @@ def inside(p,poly):
                for a,b in zip(poly,poly[1:]+poly[:1]))%2==1
 
 
+def mane_locks(x,z):
+    """Broad locks sweep back from the crown and down from the cheeks."""
+    relief=0.
+    for root_x,root_z,tip_x,tip_z,bend,width in (
+        (.65,1.85,.14,1.69,.065,.10),(.49,1.69,-.04,1.43,.09,.10),
+        (.39,1.54,-.08,1.17,.065,.12),(.49,1.41,.025,.97,.055,.115),
+        (.59,1.32,.24,.77,-.015,.11),(.69,1.24,.43,.75,-.045,.09)):
+        t=np.clip((root_x-x)/(root_x-tip_x),0,1)
+        center=root_z+(tip_z-root_z)*t+4*bend*t*(1-t)
+        envelope=4*t*(1-t)
+        relief+=envelope*np.exp(-((z-center)/(width*(.55+.45*envelope)))**2)
+    return relief
+
+
 def paint_material(kind,part,base,definition,decorations,lines,eyes):
     """Only print the ink that belongs to this physical piece of the sheet."""
     w,h=1000,640
@@ -85,6 +100,16 @@ def paint_material(kind,part,base,definition,decorations,lines,eyes):
                 inner=inner&np.roll(inner,1,0)&np.roll(inner,-1,0)&np.roll(inner,1,1)&np.roll(inner,-1,1)
                 pixels[inner]=np.clip(inside_color*(.90+j*.036),0,255)
         else:pixels[mask]=tone
+    if kind=='lion' and part=='Mane':
+        locks=mane_locks(xx,zz)
+        light=np.clip((zz-.76)/1.1,0,1)
+        pixels[:]=np.clip(pixels*(.84+.19*light+.095*locks)[...,None]
+                          +np.array([4,7,1])*locks[...,None],0,255)
+    if kind=='lion' and part=='NosePad':
+        u=(1.23-xx)/.055
+        v=(zz-1.161)/.027
+        nostril=np.exp(-((u-.63)/.19)**2-((v-.08-.33*(u-.63))/.22)**2)
+        pixels[:]=np.clip(pixels*(1+.12*np.clip(v,-1,1)-.58*nostril)[...,None],0,255)
     if kind=='buffalo' and part=='Hide':
         # The complete demo coat uses the same region-safe UV as children's ink.
         covered=np.zeros((h,w),dtype=bool)
@@ -185,6 +210,7 @@ class PaperAnimal:
     def __init__(self,root,kind,definition,data):
         self.root,self.kind,self.d,self.data=root,kind,definition,data
         self.parts={p['name']:p for p in definition['parts']}
+        self.atlas=DrawingAtlas(self.parts)
         self.merged={'lion':{'Nose':'Face','Chin':'Face','WhiskerPad':'Face','EarCup':'Face','TailTuft':'Tail'},'zebra':{'Muzzle':'Body'},'pangolin':{'Face':'Body'},'buffalo':{'Muzzle':'Body','Cape':'Body'},'eagle':{'Ruff':'Body'}}.get(kind,{})
         self.sections={name:(Sections(self.parts[name]['points']),np.asarray(values).T)
                        for (animal,name),values in WIDTHS.items() if animal==kind}
@@ -325,14 +351,14 @@ class PaperAnimal:
         obj=bpy.data.objects.new('Paint_'+name,mesh);bpy.context.scene.collection.objects.link(obj)
         obj.parent=self.root
         source=spec.get('source',name)
-        fitted=name.startswith(('Eye','Pinna','Nostril','NosePad','NoseTip')) or (self.kind=='butterfly' and (name=='Head' or name.startswith('Antenna')))
+        fitted=name=='MuzzleFront' or name.startswith(('Eye','Pinna','Nostril','NosePad','NoseTip')) or (self.kind=='butterfly' and (name=='Head' or name.startswith('Antenna')))
         snout={'lion':('Face','Face',.69),'zebra':('Body','Muzzle',.94),'pangolin':('Body','Face',.96)}.get(self.kind)
         face_coat=snout and (name==snout[0] or self.kind=='pangolin' and name.startswith('Eye'))
         mat=self.material(source,color,fitted or face_coat);mesh.materials.append(mat)
         # The source projection is authoritative on all visible coloured surfaces.
         uv=mesh.uv_layers.new(name='Paper')
         reference=paper
-        if fitted:
+        if fitted or name=='FarEar':
             reference=[]
             for x,y,z in vertices:
                 if self.kind=='butterfly':px,pz=-y,1+x/.83
@@ -345,9 +371,17 @@ class PaperAnimal:
         for loop in mesh.loops:uv.data[loop.index].uv=reference[loop.vertex_index]
         region=spec.get('region',source)
         if region not in self.regions.ids:region=None
-        drawn=mesh.uv_layers.new(name='Drawing')
+        mesh.uv_layers.new(name='Drawing')
+        mesh.uv_layers.new(name='Crayon')
+        mesh.attributes.new('paper_panel','INT','FACE')
+        drawn=mesh.uv_layers['Drawing']
+        crayon=mesh.uv_layers['Crayon']
+        panel_ids=mesh.attributes['paper_panel']
+        def panel_for(region_name):
+            return self.atlas.panel(n for n in self.parts if self.merged.get(n,n)==region_name)
+        ordinary_panel=panel_for(region) if region and not fitted else 0
         lion_flank=None
-        if self.kind=='lion' and (name in ('Face','Mane') or name.startswith('Pinna')):
+        if self.kind=='lion' and (name=='Face' or name.startswith('Pinna')):
             if not hasattr(self,'head_ink'):
                 pieces=('Body','Face','Mane','Nose','Chin','WhiskerPad','EarCup')
                 self.head_ink=ColourRegions('lion',self.d,{piece:'Head' for piece in pieces})
@@ -361,9 +395,13 @@ class PaperAnimal:
             tree=BVHTree.FromPolygons(vertices,faces)
             joined_names={n:'Hide' for n in set(face_regions)}
             joined_names.update({n:'Hide' for n,target in self.merged.items() if target=='Body'})
-            if self.kind=='lion':
-                joined_names.update({n:'Hide' for n in ('Mane','Face','Chin','WhiskerPad','EarCup','Nose')})
-            hide=ColourRegions(self.kind,self.d,joined_names)
+            # The revised sheets have narrow, individually drawn lower legs.
+            # Measure the gutter in actual drawing pixels so the edge samples
+            # interior pencil without stretching a small mark across the leg.
+            size=(1000,640) if self.d.get('modelVersion',1)>=3 else None
+            hide=ColourRegions(self.kind,self.d,joined_names,size=size)
+            joined_panel=self.atlas.panel(joined_names)
+            region_panels={n:panel_for(n) for n in sorted(set(face_regions))}
             flank=hide.project_region('Hide',paper,inset=True)
             visible_ink=[]
             for (x,y,z),(u,v) in zip(vertices,paper):
@@ -391,21 +429,30 @@ class PaperAnimal:
                         for (x,y,z),q,m in zip(vertices,cheek,mapped)]
         if face_regions and face_coat:
             projections['Body']=mapped
+        if name.startswith('Eye'):ordinary_panel=panel_for(region)
+        if self.kind=='lion' and name=='NosePad':ordinary_panel=self.atlas.panel(['Nose'])
         for face in mesh.polygons:
+            panel=ordinary_panel
             if face_regions:
                 region=face_regions[face.index]
                 mapped=projections[region]
+                panel=region_panels[region]
             indices=list(face.vertices)
             local=[mapped[i] for i in indices]
             if region and any(mapped[i]!=paper[i] for i in indices):
                 local=self.regions.triangle_safe(region,local)
             if visible_ink and sum(visible_ink[i] for i in indices)>=len(indices)/2:
+                panel=joined_panel
                 local=[flank[i] for i in indices]
                 if any(flank[i]!=paper[i] for i in indices):
                     local=hide.triangle_safe('Hide',local)
             if lion_flank and face.center.y<-.055:
                 local=[lion_flank[i] for i in indices]
-            for loop,coord in zip(face.loop_indices,local):drawn.data[loop].uv=coord
+            if face_coat and not name.startswith('Eye') and face.center.x>snout[2] and abs(face.center.y)<.19:panel=0
+            panel_ids.data[face.index].value=panel
+            for loop,i,coord in zip(face.loop_indices,indices,local):
+                drawn.data[loop].uv=coord
+                crayon.data[loop].uv=paper[i] if panel else coord
         mesh.uv_layers.active_index=0
         groups={}
         for i,influences in enumerate(weights):
@@ -419,6 +466,12 @@ class PaperAnimal:
             # Polish depth alone; the sheet contour and every UV stay fixed.
             for _ in range(3):
                 bmesh.ops.smooth_vert(bm,verts=list(bm.verts),factor=.38,use_axis_x=False,use_axis_y=True,use_axis_z=False)
+        if self.kind=='lion' and name in ('Mane','Face'):
+            supports=['Body'] if name=='Mane' else ['Mane','ManeLocks']
+            for v in bm.verts:
+                x,y,z=v.co
+                coat=max(self.support(part,x,z) for part in supports)
+                if coat:v.co.y=math.copysign(max(abs(y),coat+.014),y)
         bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
         if 'outward' in spec:
             normal=sum((f.normal*f.calc_area() for f in bm.faces),Vector())
@@ -426,7 +479,7 @@ class PaperAnimal:
         bm.to_mesh(mesh);bm.free()
         for f in mesh.polygons:f.use_smooth=True
         self.meshes.append(obj)
-        if name in ('Body','Mane','Face','Hide','Beak'):self.surfaces[name]=BVHTree.FromPolygons([v.co for v in mesh.vertices],[list(f.vertices) for f in mesh.polygons])
+        if name in ('Body','Mane','ManeLocks','Face','Hide','Beak','MuzzleFront'):self.surfaces[name]=BVHTree.FromPolygons([v.co for v in mesh.vertices],[list(f.vertices) for f in mesh.polygons])
         if name in ('Body','Mane','Face','Hide','Beak') and self.kind!='butterfly':
             # The two drawn flanks have long, thin triangles where they
             # turn toward the nose. Average over a physical distance there
@@ -452,14 +505,14 @@ class PaperAnimal:
                 points.insert(v.co,v.index);normals.append(n)
             points.balance();self.surface_normals[name]=(points,normals)
             mesh.normals_split_custom_set_from_vertices(normals)
-        elif name.startswith(('Eye','Nostril','NoseTip','NosePad')):
+        elif name=='MuzzleFront' or name.startswith(('Eye','Nostril','NoseTip','NosePad')):
             receiver='Face' if self.kind=='lion' else 'Hide' if self.kind=='buffalo' else 'Body'
             tree,skin_normals=self.surface_normals[receiver]
             normals=[]
             for v in mesh.vertices:
                 neighbors=tree.find_n(v.co,4)
                 skin=sum((skin_normals[i]/max(.00001,d*d) for _,i,d in neighbors),Vector()).normalized()
-                normals.append(v.normal.lerp(skin,.87).normalized())
+                normals.append(v.normal.lerp(skin,.32 if name=='NosePad' else .87).normalized())
             mesh.normals_split_custom_set_from_vertices(normals)
         return obj
 
@@ -468,64 +521,35 @@ class PaperAnimal:
         return section.radius(x,z,widths)
 
     def eyes_in_relief(self,source):
-        # Unfold the printed eye around the cheek. The inner oval follows
-        # the forward-facing skin; the outer ring meets the original sheet UV
-        # exactly. The annulus carries the child's brushwork between the two.
+        # Keep the iris in its exact paper position. A small convex temple
+        # faces the flight/walking direction so the same ink reads head-on.
         eye=self.d['eyes'][0]
-        ex,ez=eye['x'],1+eye['y']
+        cx,cz=eye['x'],1+eye['y']
         rx,rz=eye['rx'],eye['ry']
-        bird=self.kind=='eagle'
-        to_model=self.eagle_profile if bird else lambda x,z:(x,z)
-        cx,cz=to_model(ex,ez)
-        tree=self.surfaces[source]
-        brow_front=1.035 if self.kind=='elephant' else 3.
-        spread={'lion':.95,'eagle':.82,'rhino':.94,'elephant':.95,
-                'buffalo':.79,'zebra':.95,'pangolin':.83}[self.kind]
+        to_model=self.eagle_profile if self.kind=='eagle' else lambda x,z:(x,z)
+        lift={'buffalo':1.25,'eagle':1.18,'pangolin':1.06}.get(self.kind,.85)*rx
         for side in (-1,1):
-            center=spread*self.support(source,cx,cz,side)
-            eye_width=rx*1.25
-            eye_height=rz*1.05
             vertices=[];paper=[];faces=[]
             for j in range(64):
-                a=j*math.tau/64;u,v=math.cos(a),math.sin(a)
-                lateral=center-eye_width*u
-                hz=cz+eye_height*v
-                hit=tree.ray_cast(Vector((brow_front,side*lateral,hz)),Vector((-1,0,0)))[0]
-                if hit is None:raise ValueError(f'{self.kind}: eye outside cheek')
-                # The rim surrounds both the side-view drawing and the
-                # forward-facing eye. Clip its front edge at the muzzle.
-                outer_u=ex+u*(max(rx*2.4,(hit.x-cx)*1.5+.035) if u>0 else rx*2.7)
-                outer_v=ez+v*rz*2.05
-                ox,oz=to_model(outer_u,outer_v)
-                front=tree.ray_cast(Vector((brow_front,0,oz)),Vector((-1,0,0)))[0]
-                if front is not None and ox>front.x-.007:
-                    correction=ox-(front.x-.007);ox-=correction
-                    outer_u-=correction*(.925 if bird else 1)
-                    if bird:outer_v-=correction*.38
+                a=j*math.tau/64;u=math.cos(a);v=math.sin(a)
+                def point(r):
+                    px,pz=cx+rx*u*r,cz+rz*v*r
+                    x,z=to_model(px,pz)
+                    return x,z,self.support(source,x,z,side),px,pz
+                # Stop the surrounding coat before reaching the silhouette.
+                limit=1
+                for radius in np.linspace(1,2.7,24):
+                    if point(radius)[2]<.005:break
+                    limit=radius
                 for ring in range(17):
-                    if ring<=6:
-                        r=max(.001,ring/6)
-                        y=side*(center-eye_width*u*r);z=cz+eye_height*v*r
-                        h=tree.ray_cast(Vector((brow_front,y,z)),Vector((-1,0,0)))[0]
-                        x=h.x+.006+.012*(1-r*r)
-                        px,pz=ex+rx*u*r,ez+rz*v*r
-                    else:
-                        t=(ring-6)/10
-                        x=hit.x+(ox-hit.x)*t;z=hz+(oz-hz)*t
-                        y=side*(self.support(source,x,z,side)+.004)
-                        x+=.006*(1-t)
-                        px=(ex+rx*u)*(1-t)+outer_u*t
-                        pz=(ez+rz*v)*(1-t)+outer_v*t
-                        # Pull the surrounding coat back to its exact paper
-                        # coordinates a short distance outside the iris.
-                        sx,sz=(.925*x-.380*(z-1.04)-.02,.380*x+.925*(z-1.04)+.93) if bird else (x,z)
-                        preserve=smooth(.08,.72,t)
-                        px+=(sx-px)*preserve;pz+=(sz-pz)*preserve
-                        gutter=1+.23*smooth(0,.18,t)
-                        if abs(pz-ez)<rz*gutter:
-                            edge=rx*gutter*math.sqrt(max(0,1-((pz-ez)/(rz*gutter))**2))
-                            px=min(px,ex-edge) if u<0 else max(px,ex+edge)
-                    vertices.append((x,y,z));paper.append((.5+px/3.3,.5+(pz-1)/2.112))
+                    r=max(.001,ring/8) if ring<=8 else 1+(limit-1)*(ring-8)/8
+                    x,z,depth,px,pz=point(r)
+                    if depth<=0:raise ValueError(f'{self.kind}: eye outside cheek')
+                    fade=1-smooth(1,limit,r) if limit>1 else 1
+                    brow=lift*(1.16-.78*u*min(1,r))*fade
+                    dome=.008*max(0,1-r*r)
+                    vertices.append((x,side*(depth+brow+dome+.0015),z))
+                    paper.append((.5+px/3.3,.5+(pz-1)/2.112))
                     if ring:
                         i=j*17+ring;k=((j+1)%64)*17+ring
                         faces.append((i-1,k-1,k,i))
@@ -550,16 +574,39 @@ class PaperAnimal:
                 if hit is None:raise ValueError(f'{self.kind} {name}: missing face surface at {(y,z)}')
                 x,z=hit.x,hit.z
                 relief=.006+.019*(1-r*r) if triangle else .005*math.exp(-((r-.80)/.16)**2)
+                if name=='NosePad':
+                    d=((abs(u)-.63)/.19)**2+((v-.08-.33*(abs(u)-.63))/.22)**2
+                    relief=.010+.007*(1-r*r)-.002*math.exp(-d)
                 if self.kind=='elephant':vertices.append((x,y,z+.003+relief))
                 else:vertices.append((x+.003+relief,y,z))
                 if name=='NosePad':
                     # Both halves wrap the single nose on the paper.
-                    px=1.221+.026*(1-abs(u));pz=1.147+.033*v
+                    px=1.23-.055*abs(u);pz=1.161+.027*v
                 else:px,pz=x,z
                 paper.append((.5+px/3.3,.5+(pz-1)/2.112))
                 if ring:
                     i=(ring-1)*48+j;k=(ring-1)*48+(j+1)%48
                     faces.append((i,k,k+48,i+48))
+        if name=='NosePad':
+            # Continue the front pad around both sides of the muzzle using
+            # the actual nose outline from the sheet. Keep its profile ink
+            # visible above the whisker pads, including their rounded rims.
+            section=Sections(self.parts['Nose']['points'],vertical=True)
+            for side in (-1,1):
+                start=len(vertices)
+                for row in range(25):
+                    z=section.lo+.00002+(section.hi-section.lo-.00004)*row/24
+                    lo,hi=section.limits(z)
+                    for col in range(25):
+                        x=lo+(hi-lo)*col/24
+                        cheek=max(self.support(part,x,z,side) for part in ('Face','MuzzleFront'))
+                        vertices.append((x,side*(cheek+.004),z))
+                        # The perimeter itself can be coloured with a pencil.
+                        px=lo+(hi-lo)*(.012+.976*col/24)
+                        paper.append((.5+px/3.3,.5+(z-1)/2.112))
+                        if row and col:
+                            i=start+row*25+col
+                            faces.append((i-26,i-25,i,i-1))
         joint='TrunkTip' if self.kind=='elephant' else 'LookHead'
         spec={'swatch':swatch,'region':source if source!='Hide' else 'Body',
               'outward':(0,0,1) if self.kind=='elephant' else (1,0,0)}
@@ -571,7 +618,8 @@ class PaperAnimal:
         self.eyes_in_relief(source)
         if self.kind=='lion':
             self.lion_ears()
-            self.nose_detail('NosePad',source,(0,1.148),.177,.058,'#463a39',triangle=True)
+            self.lion_muzzle()
+            self.nose_detail('NosePad',source,(0,1.166),.129,.050,'#765550',triangle=True)
         elif self.kind=='pangolin':
             self.nose_detail('NoseTip',source,(0,.494),.050,.029,'#726152',triangle=True)
         else:
@@ -585,6 +633,40 @@ class PaperAnimal:
                     self.nose_detail('Nostril'+('Near' if sign<0 else 'Far'),source,
                                      (lateral,z),width,height,swatch,.72)
 
+    def lion_muzzle(self):
+        # The side drawing has one smile. Unfold it onto the two whisker pads
+        # using a frontal grid so the lip can turn under the nose continuously.
+        curve=np.asarray(self.d['details'][0]['points'])[::-1]
+        tree=self.surfaces['Face']
+        vertices=[];paper=[];faces=[];rows=[]
+        for z in np.linspace(.947,1.221,41):
+            row=[]
+            for y in np.linspace(-.232,.232,77):
+                hit=tree.ray_cast(Vector((2,y,z)),Vector((-1,0,0)))[0]
+                if hit is None or hit.x<1.005:
+                    row.append(None)
+                    continue
+                across=abs(y)
+                px=1.220-.82*across
+                lip=np.interp(across,[0,.012,.048,.094,.145,.20,.232],
+                              [1.128,1.088,1.056,1.043,1.044,1.052,1.055])
+                delta=z-lip
+                px-=.087*smooth(.004,.053,abs(delta))
+                printed=np.interp(px,curve[:,0],curve[:,1])+1
+                pz=printed+.051*math.tanh(delta/.051)
+                border=max(smooth(.176,.232,across),smooth(1.204,1.221,z),1-smooth(.947,.980,z))
+                px+=border*(hit.x-px);pz+=border*(z-pz)
+                row.append(len(vertices))
+                vertices.append((hit.x+.010,y,z))
+                paper.append((.5+px/3.3,.5+(pz-1)/2.112))
+            if rows:
+                for i in range(len(row)-1):
+                    face=(rows[-1][i],rows[-1][i+1],row[i+1],row[i])
+                    if None not in face:faces.append(face)
+            rows.append(row)
+        self.mesh('MuzzleFront',{'source':'Face','color':'body','outward':(1,0,0)},
+                  vertices,[{'LookHead':1}]*len(vertices),paper,faces)
+
     def lion_ears(self):
         for side in (-1,1):
             vertices=[];faces=[];paper=[]
@@ -594,8 +676,8 @@ class PaperAnimal:
                 for j in range(48):
                     a=j*math.tau/48
                     u=radius*math.cos(a);v=radius*math.sin(a)
-                    x=.408+.86*forward-.115*u
-                    y=side*(.365+.61*forward+.137*u+.040*v)
+                    x=.435+.86*forward-.115*u
+                    y=side*(.460+.61*forward+.137*u+.040*v)
                     z=1.595+.155*v
                     vertices.append((x,y,z))
                     ink_x=.397-.121*u
@@ -640,18 +722,79 @@ class PaperAnimal:
         # The cheek can project forward around the ruff when seen head-on.
         vertices=[];paper=[]
         for x,y,z in spec['vertices']:
+            paper.append((.5+x/3.3,.5+(z-1)/2.112))
             radius=self.face_width(name,x,z) if abs(y)>1e-6 else 0
             if name=='Mane':
-                angle=math.atan2(z-1.30,max(.001,radius))
-                lock=(.5+.5*math.cos(12*angle+2.6*(x-.32)))**2
-                radius*=.94+.15*lock
+                edge=min(1,abs(y)/.24)
+                radius*=edge*(2-edge)*(1+.095*mane_locks(x,z))
+                # Sweep a shallow part across the crown, fading at the paper contour.
+                sweep=.57+.80*(z-1.70)+.095*math.copysign(1,y)
+                part=math.exp(-((x-sweep)/.12)**2-((z-1.74)/.14)**2)
+                radius*=1-.13*part
+                # Narrow the collar behind each ear, then fan out below it.
+                radius*=1-.23*math.exp(-((x-.47)/.21)**2-((z-1.60)/.15)**2)
+                # Let the printed fringe drape onto the shoulder. If these
+                # tips close at the centreline, the torso hides the outer
+                # tufts and their ink appears to be a second mane on the ribs.
+                shoulder=self.support('Body',x,z)
+                if shoulder:radius=max(radius,shoulder+.012+.065*edge)
             elif radius:
                 cheek=math.exp(-((x-.78)/.22)**2-((z-1.23)/.19)**2)
                 pad=math.exp(-((x-1.12)/.14)**2-((z-1.065)/.09)**2)
                 radius*=1+.12*cheek+.29*pad
+            if name=='Face':
+                # The cheek is in front of the ruff on the sheet. Seat its
+                # rim in the fur so cheek marks stay on the moving cheek.
+                ruff=max(self.support('Mane',x,z),self.support('ManeLocks',x,z))
+                if ruff:radius=max(radius,ruff+.012+.045*min(1,abs(y)/.24))
             vertices.append((x,math.copysign(radius,y),z))
-            paper.append((.5+x/3.3,.5+(z-1)/2.112))
         self.mesh(name,spec,vertices,[{'LookHead':1}]*len(vertices),paper,spec['faces'])
+        if name=='Mane':
+            self.lion_mane_tufts(spec)
+
+    def lion_mane_tufts(self,spec):
+        # Root each tapered lock inside the collar. The tips turn back and
+        # out around the cheeks and down the chest, following the printed ruff.
+        locks=[
+            ((.57,.10,1.77),(.40,.19,1.91),(.15,.29,1.78),.131,.069),
+            ((.50,.31,1.69),(.34,.49,1.78),(.10,.53,1.60),.128,.070),
+            ((.50,.39,1.48),(.36,.58,1.57),(.09,.626,1.40),.144,.086),
+            ((.56,.40,1.37),(.39,.585,1.39),(.13,.61,1.15),.152,.081),
+            ((.60,.365,1.23),(.45,.546,1.17),(.26,.52,.94),.138,.082),
+            ((.61,.29,1.10),(.52,.42,1.03),(.44,.35,.81),.111,.066)]
+        vertices=[];paper=[];faces=[]
+        for side in (-1,1):
+            for root,control,tip,width,depth in locks:
+                a,b,c=[Vector((x-.085,(y-.035)*side,z)) for x,y,z in (root,control,tip)]
+                start=len(vertices)
+                for row in range(19):
+                    t=row/18;s=1-t
+                    center=s*s*a+2*s*t*b+t*t*c
+                    tangent=(s*(b-a)+t*(c-b)).normalized()
+                    outward=Vector((.12,side*abs(center.y),center.z-1.32)).normalized()
+                    across=tangent.cross(outward).normalized()
+                    normal=across.cross(tangent)
+                    taper=max(.001,math.sin(math.pi*t)**.80*(1.16-.70*t))
+                    for col in range(24):
+                        angle=math.tau*col/24
+                        p=center+taper*(width*math.cos(angle)*across+depth*math.sin(angle)*normal)
+                        vertices.append(tuple(p));paper.append((.5+p.x/3.3,.5+(p.z-1)/2.112))
+                        if row:
+                            i=start+(row-1)*24+col;j=start+(row-1)*24+(col+1)%24
+                            faces.append((i,j,j+24,i+24))
+                faces.extend((tuple(start+i for i in range(23,-1,-1)),tuple(start+18*24+i for i in range(24))))
+        # Tuck projecting tips back to the clipped edges of the ink silhouette.
+        outline=np.asarray(self.parts['Mane']['points'])+[0,1]
+        polygon=outline.tolist()
+        edges=np.roll(outline,-1,axis=0)-outline
+        lengths=np.maximum((edges*edges).sum(axis=1),1e-12)
+        for i,(x,y,z) in enumerate(vertices):
+            if inside((x,z),polygon):continue
+            t=np.clip(((np.array([x,z])-outline)*edges).sum(axis=1)/lengths,0,1)
+            nearest=outline+edges*t[:,None]
+            x,z=nearest[np.argmin(((nearest-[x,z])**2).sum(axis=1))]
+            vertices[i]=(x,y,z);paper[i]=(.5+x/3.3,.5+(z-1)/2.112)
+        self.mesh('ManeLocks',{**spec,'source':'Mane'},vertices,[{'LookHead':1}]*len(vertices),paper,faces)
 
     def land_piece(self,name,spec):
         points=spec['vertices'];n=len(points)//2;raw=spec['faces']
@@ -710,6 +853,12 @@ class PaperAnimal:
                         mid=(min(p[0] for p in ear)+max(p[0] for p in ear))*.5
                         fan=.18*smooth(1.57,1.91,z)+(mid-x)*.84*taper
                     y+=math.copysign(fan,y)
+                    if name=='FarEar' and self.kind in ('zebra','rhino'):
+                        # The printable includes only the tip behind the crown.
+                        # Bury the root in the skull and keep the tip in place.
+                        base=1+min(p[1] for p in self.parts[name]['points'])
+                        root=smooth(base+.16,base,z)
+                        z-=.18*root;x-=.045*root;y-=.20*root
                 elif name=='Face':
                     # The visible face is the outer skin of the cheek. Keep it
                     # above the mane/armour wherever the paper shapes overlap.
@@ -936,6 +1085,7 @@ class PaperAnimal:
             self.mesh('FeelerTip'+str(i),{'color':'spot'},vertices,[{'Rest':1}]*len(uv),uv,faces)
 
     def armature(self):
+        self.atlas.pack(self.meshes,self.root)
         data=bpy.data.armatures.new('Reference skeleton')
         rig=bpy.data.objects.new('Rig_'+self.kind,data);bpy.context.scene.collection.objects.link(rig);rig.parent=self.root
         bpy.context.view_layer.objects.active=rig;rig.select_set(True);bpy.ops.object.mode_set(mode='EDIT')
@@ -957,7 +1107,7 @@ def bake_contact_shading(root):
     objects=[o for o in root.children_recursive if o.type=='MESH']
     vertices=[];faces=[]
     for o in objects:
-        if o.name.startswith(('Paint_Eye','Paint_Nostril','Paint_NosePad','Paint_NoseTip')):continue
+        if o.name.startswith(('Paint_Eye','Paint_Nostril','Paint_NosePad','Paint_NoseTip','Paint_MuzzleFront')):continue
         offset=len(vertices)
         vertices.extend(o.matrix_world@v.co for v in o.data.vertices)
         faces.extend(tuple(offset+i for i in face.vertices) for face in o.data.polygons)

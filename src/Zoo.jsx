@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {clone as cloneRig} from 'three/addons/utils/SkeletonUtils.js';
+import {colourZooPanels} from './zooDrawing.js';
 import {cleanTemplateTexture} from './textureCleanup.js';
 import {createPetting,PET_DURATION} from './petting.js';
 import {createArrival,EFFECT_TIME} from './arrival.js';
@@ -10,7 +11,11 @@ import {makeWalker,advanceWalker,stepFeet,walkBodyPose,groundHeight,resolveWalke
 import {zooMeshes} from './zooMeshes.js';
 import {createLandRig,rigLegacyLegs} from './zooRig.js';
 const loader=new GLTFLoader(),cache=new Map();
-const asset=name=>{if(!cache.has(name))cache.set(name,loader.loadAsync(`/models/${name}.glb?v=zoo-walking-joints-7`).catch(e=>{cache.delete(name);throw e;}));return cache.get(name);};
+const asset=name=>{
+ const revision=name.includes('/')||name==='zoo-habitat'?'zoo-walking-joints-7':'zoo-crayon-11';
+ if(!cache.has(name))cache.set(name,loader.loadAsync(`/models/${name}.glb?v=${revision}`).catch(e=>{cache.delete(name);throw e;}));
+ return cache.get(name);
+};
 const studioFloor=()=>0;
 const colours={zebra:'#eee9db',lion:'#e4ae54',pangolin:'#a37a50',elephant:'#a7b5b1',buffalo:'#716553',rhino:'#a7a89a',butterfly:'#e69ac7',eagle:'#668dca'};
 export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onError,onTap,onArrivalStarted}={}){
@@ -58,9 +63,9 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
   portraitType=type;
   const airborne=type==='eagle'||type==='butterfly';
   controls.target.set(0,type==='pangolin'?.54:airborne?1.06:.95,0);
-  const angle=type==='butterfly'?1.04:airborne?.48:.20;
-  const distance=(type==='eagle'?4.45:type==='butterfly'?3.35:3.85)*Math.max(1,1.42/camera.aspect);
-  const direction=type==='butterfly'?[-.94,.34]:airborne?[.70,.71]:painted?[.29,.96]:[.43,.90];
+  const angle=type==='butterfly'?1.19:airborne?.48:.20;
+  const distance=(type==='eagle'?4.45:type==='butterfly'?4.45:3.85)*Math.max(1,1.42/camera.aspect);
+  const direction=type==='butterfly'?[.92,.39]:airborne?[.70,.71]:painted?[.29,.96]:[.43,.90];
   camera.position.set(direction[0],Math.tan(angle),direction[1]).normalize().multiplyScalar(distance).add(controls.target);
   controls.update();
  }
@@ -76,7 +81,14 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
    const legacy=!!f.artwork&&(f.modelVersion??1)===1;
    const previousSheet=f.artwork&&f.modelVersion===2&&['buffalo','lion'].includes(f.type);
    const g=await asset(legacy?`zoo-v1/${f.type}`:previousSheet?`zoo-v2/${f.type}`:f.type);let texture;
-   if(f.artwork){const img=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error('Drawing could not load'));im.src=f.artwork;});texture=new THREE.CanvasTexture(!legacy||f.templateLines===false?img:cleanTemplateTexture(img,f.type,'zoo-v1'));texture.channel=legacy?0:1;texture.flipY=false;texture.colorSpace=THREE.SRGBColorSpace;}
+   if(f.artwork){
+    const img=new Image();img.src=f.artwork;await img.decode();
+    const layout=g.scene.getObjectByName('Animal_'+f.type)?.userData.drawingPanels;
+    const sheet=layout?colourZooPanels(img,f.type,JSON.parse(layout)):
+     legacy&&f.templateLines!==false?cleanTemplateTexture(img,f.type,'zoo-v1'):img;
+    texture=new THREE.CanvasTexture(sheet);texture.channel=layout?2:legacy?0:1;
+    texture.flipY=false;texture.colorSpace=THREE.SRGBColorSpace;
+   }
    const model=legacy?g.scene.clone(true):cloneRig(g.scene),materials=[],legs=[],wings=[],wrists=[];let head,tail,trunk;
    model.traverse(o=>{
     if(o.name.startsWith('LookHead'))head=o;
