@@ -70,6 +70,7 @@ for kind,data in ANIMALS.items():
  # Include antenna tips when framing the butterfly.
  if kind=='butterfly':miny=282
  scale=min(3.10/(maxx-minx),1.94/(maxy-miny));cx=(minx+maxx)/2;floor=maxy
+ if kind=='lion':cx,floor,scale=627.343,973.83,.00275
  def world(points):return [[(x-cx)*scale,(floor-y)*scale+.045] for x,y in points]
  models=[];surfaces=[];drawparts=[]
  def surface(points):
@@ -121,7 +122,7 @@ for kind,data in ANIMALS.items():
  palette={**data['palette'],'ink':'#30494b','stripe':'#526271','spot':data['palette'].get('spot','#ffe7bb')}
  # Centre anatomical details use thin surface strokes, drawn on the same printable coordinates.
  silhouette=world(list(max(allpoly.geoms,key=lambda p:p.area).exterior.coords) if allpoly.geom_type=='MultiPolygon' else list(allpoly.exterior.coords))
- defs[kind]=dict(label=kind.capitalize(),habitat='zoo',modelVersion=3 if kind=='buffalo' else 2,outline=silhouette,fins=[],eye=[eyes[0]['x'],eyes[0]['z']-1,eyes[0]['rx']],width=1.55,height=.97,depth=.4,
+ defs[kind]=dict(label=kind.capitalize(),habitat='zoo',modelVersion=3 if kind in ('buffalo','lion') else 2,outline=silhouette,fins=[],eye=[eyes[0]['x'],eyes[0]['z']-1,eyes[0]['rx']],width=1.55,height=.97,depth=.4,
   parts=[{**p,'points':[[x,z-1] for x,z in p['points']]} for p in drawparts],details=[dict(points=[[x,z-1] for x,y,z in l['points']],width=l['radius']*2,color=l['color']) for l in lines],eyes=[dict(x=e['x'],y=e['z']-1,rx=e['rx'],ry=e['rz']) for e in eyes],palette=palette,referenceFrame=dict(cx=cx,floor=floor,scale=scale,size=1254))
  defs[kind]['outline']=[[x,z-1] for x,z in defs[kind]['outline']]
  if kind=='buffalo':

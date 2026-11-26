@@ -1,3 +1,4 @@
+import lionV2 from './lion-v2-clip.json' with {type:'json'};
 import buffaloV2 from './buffalo-v2-clip.json' with {type:'json'};
 import LEGACY_ZOO from './zoo-legacy-definitions.json' with {type:'json'};
 import React,{useId,useMemo} from 'react';
@@ -6,6 +7,7 @@ export default function FishArt({fish,plain=false,className=''}){
  const id=useId().replace(/:/g,'');let t=TYPES[fish.type];
  if(fish.artwork&&t.habitat==='zoo'){
   if((fish.modelVersion??1)===1)t=LEGACY_ZOO[fish.type];
+  else if(fish.type==='lion'&&fish.modelVersion===2)t=lionV2;
   else if(fish.type==='buffalo'&&fish.modelVersion===2)t=buffaloV2;
  }
  const art=useMemo(()=>fish.artwork||(!plain?demoCanvas(fish.type,fish.palette||0,fish.name).toDataURL():null),[fish.artwork,fish.type,fish.palette,fish.name,plain]);

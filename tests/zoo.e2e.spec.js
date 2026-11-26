@@ -57,7 +57,11 @@ test('the six land silhouettes and visible ink register to their printed coordin
     if(errors.length)throw new Error(errors.join(' '));
     const a=engine.state.animals[0],flat=new THREE.MeshBasicMaterial({map:a.texture,side:THREE.DoubleSide,toneMapped:false});
     a.group.position.set(0,0,0);a.group.rotation.set(0,0,0);a.group.scale.setScalar(1);
-    a.model.traverse(o=>{if(o.isSkinnedMesh){o.skeleton.pose();o.material=flat;}});
+    a.model.traverse(o=>{if(o.isSkinnedMesh){
+     o.skeleton.pose();
+     // Fold the walking stance back into the staggered pose on the sheet.
+     o.morphTargetInfluences?.fill(0);o.material=flat;
+    }});
     a.shadow.visible=false;a.soleShadows.visible=false;
     renderer.render(scene,camera);
     ctx.clearRect(0,0,width,height);ctx.drawImage(renderer.domElement,0,0,width,height);
@@ -90,25 +94,26 @@ test('the six land silhouettes and visible ink register to their printed coordin
  }
 });
 
-test('a photographed buffalo sheet releases its artwork onto the connected buffalo skin',async({page})=>{
+for(const type of ['buffalo','lion'])test('a photographed '+type+' sheet releases onto its matching walking skin',async({page})=>{
  await page.goto('/');
  await page.getByRole('button',{name:'Zoo',exact:true}).click();
  await page.getByRole('button',{name:'Bring an animal to life'}).click();
- const url=await page.evaluate(async()=>{
+ const url=await page.evaluate(async species=>{
   const {markerPhoto}=await import('/tests/fixtures/markerPhotos.js');
-  return (await markerPhoto('buffalo',{tilted:true,turns:1})).data;
- });
+  return (await markerPhoto(species,{tilted:true,turns:1})).data;
+ },type);
  await page.getByLabel('Upload coloured animal template').setInputFiles({
-  name:'coloured-buffalo.png',mimeType:'image/png',buffer:Buffer.from(url.split(',')[1],'base64'),
+  name:'coloured-'+type+'.png',mimeType:'image/png',buffer:Buffer.from(url.split(',')[1],'base64'),
  });
  await expect(page.getByText('Automatically aligned from all four corner markers.')).toBeVisible();
- await page.locator('#fish-name').fill('Paper Buffalo');
+ await page.locator('#fish-name').fill('Paper '+type);
  await page.getByRole('button',{name:'Let my animal explore'}).click();
- await expect.poll(()=>page.evaluate(()=>{
-  const a=window.__littleZoo?.animals.find(a=>a.f.name==='Paper Buffalo');
-  const hide=a?.model.getObjectByName('Paint_Hide');
+ await expect.poll(()=>page.evaluate(species=>{
+  const a=window.__littleZoo?.animals.find(a=>a.f.name==='Paper '+species);
+  let hide;
+  a?.model.traverse(o=>{if(o.isSkinnedMesh&&/^Paint_(Hide|Body)/.test(o.name))hide=o;});
   return !!hide&&a.f.modelVersion===3&&hide.material.map===a.texture&&a.texture.channel===1;
- })).toBe(true);
+ },type)).toBe(true);
 });
 
 test('the zoom camera tracks a walking animal across the meadow and holds its position on pause',async({page})=>{

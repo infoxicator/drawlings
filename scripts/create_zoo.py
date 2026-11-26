@@ -32,6 +32,10 @@ for kind,definition in DEFS.items():
  for o in root.children_recursive:o.select_set(True)
  bpy.context.view_layer.objects.active=root
  if not only or only==kind:bpy.ops.export_scene.gltf(filepath=str(ROOT/'public/models'/f'{kind}.glb'),use_selection=True,export_format='GLB',export_extras=True,export_vertex_color='ACTIVE')
+ # Show the game stance in the editable gallery and studio portraits.
+ for obj in root.children_recursive:
+  keys=getattr(obj.data,'shape_keys',None) if obj.type=='MESH' else None
+  if keys and 'WalkingStance' in keys.key_blocks:keys.key_blocks['WalkingStance'].value=1
  for o in [root,*root.children_recursive]:o.hide_render=True
  print('Exported',kind,flush=True)
 # Studio lighting makes curvature and the actual model silhouette easy to review.

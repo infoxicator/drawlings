@@ -3,31 +3,37 @@ export const WALK = {
  // foreLag is the time from hind to fore contact on one side, in strides.
  // passBias advances (+) or delays (-) the forward reach during the swing.
  elephant:{
+  wristFold:.10,hockFold:.10,
   speed:.33,stride:.51,duty:.74,foreLag:.19,turn:.43,rest:[3,7],settle:.006,
   lift:.026,hindLift:.032,passBias:0,roll:.07,shoulderTravel:.18,
   pelvisLift:.010,chestLift:.006,sway:.012,nod:.012,tailSwing:.055,
  },
  rhino:{
+  wristFold:.19,hockFold:.16,
   speed:.37,stride:.44,duty:.69,foreLag:.27,turn:.50,rest:[2,6],settle:.007,
   lift:.034,hindLift:.027,passBias:.065,roll:.095,shoulderTravel:.24,
   pelvisLift:.008,chestLift:.013,sway:.005,nod:.014,tailSwing:.065,
  },
  buffalo:{
+  wristFold:.25,hockFold:.20,
   speed:.40,stride:.58,duty:.71,foreLag:.22,turn:.52,rest:[2,6],settle:.010,
   lift:.039,hindLift:.033,passBias:-.04,roll:.16,shoulderTravel:.30,
   pelvisLift:.009,chestLift:.018,sway:.011,nod:.041,tailSwing:.12,
  },
  lion:{
+  wristFold:.25,hockFold:.27,
   speed:.39,stride:.55,duty:.62,foreLag:.20,turn:.68,rest:[3,8],settle:.010,
   lift:.037,hindLift:.049,passBias:.11,roll:.23,shoulderTravel:.47,
   pelvisLift:.012,chestLift:.007,sway:.007,nod:.006,tailSwing:.24,
  },
  zebra:{
+  wristFold:.39,hockFold:.32,
   speed:.49,stride:.54,duty:.64,foreLag:.25,turn:.67,rest:[2,5],settle:.008,
   lift:.055,hindLift:.042,passBias:-.085,roll:.24,shoulderTravel:.32,
   pelvisLift:.009,chestLift:.016,sway:.004,nod:.060,tailSwing:.13,
  },
  pangolin:{
+  wristFold:.17,hockFold:.15,
   speed:.18,stride:.177,duty:.71,foreLag:.30,turn:.44,rest:[2,5],settle:.004,
   lift:.016,hindLift:.025,passBias:.035,roll:.09,shoulderTravel:.22,
   pelvisLift:.006,chestLift:.003,sway:.008,nod:.006,tailSwing:.10,
@@ -176,7 +182,7 @@ export function stepFeet(w,feet,dt,scale,rootY,heightAt=groundHeight){
    // square would leave it stretched behind for most of the first stride.
    const wait=(contactBeat(p,i)-contactBeat(p,w.firstFoot)+1)%1;
    const stagger=clamp(wait-p.duty*.5,-.27,.34)*p.stride*scale;
-   f.plant={x:neutral.x+c*stagger,z:neutral.z-s*stagger};
+   f.plant={x:neutral.x+c*stagger,z:neutral.z-s*stagger,heading:w.heading};
    f.swing=false;f.lift=0;f.pitch=0;
   }
   const error=Math.hypot(neutral.x-f.plant.x,neutral.z-f.plant.z)/scale;
@@ -200,11 +206,12 @@ export function stepFeet(w,feet,dt,scale,rootY,heightAt=groundHeight){
    const prediction=world(w.heading+angle,w.x+(dx*Math.cos(half)+dz*Math.sin(half))*frames,
     w.z+(dz*Math.cos(half)-dx*Math.sin(half))*frames);
    if(!f.to){
-    f.to=prediction;
+    f.to={...prediction,heading:w.heading+angle};
    }else{
     // Steer the airborne foot early. Ease out the adjustment before contact.
     const steer=(1-Math.exp(-12*dt))*smoothUnit(1-t);
     f.to.x+=(prediction.x-f.to.x)*steer;f.to.z+=(prediction.z-f.to.z)*steer;
+    f.to.heading+=angleDelta(w.heading+angle,f.to.heading)*steer;
    }
    // Lift early after toe-off, pass under the body, then reach forward and
    // lower into contact. Both sides sample precisely the same authored arc.
@@ -214,7 +221,8 @@ export function stepFeet(w,feet,dt,scale,rootY,heightAt=groundHeight){
    // reaches ahead; a hoof unfolds later than a soft, reaching paw.
    const liftPhase=t+((front?.045:.10)-.5*p.passBias)*passing;
    const arc=Math.sin(Math.PI*liftPhase)**2;
-   f.plant={x:f.from.x+(f.to.x-f.from.x)*u,z:f.from.z+(f.to.z-f.from.z)*u};
+   f.plant={x:f.from.x+(f.to.x-f.from.x)*u,z:f.from.z+(f.to.z-f.from.z)*u,
+    heading:f.from.heading+angleDelta(f.to.heading,f.from.heading)*u};
    const reach=Math.hypot(f.to.x-f.from.x,f.to.z-f.from.z)/(p.stride*scale);
    const strength=clamp(reach,.16,1);
    f.lift=(front?p.lift:p.hindLift)*scale*strength*arc;
@@ -223,7 +231,7 @@ export function stepFeet(w,feet,dt,scale,rootY,heightAt=groundHeight){
   }
   const rx=f.plant.x-w.x,rz=f.plant.z-w.z;
   return {x:(c*rx-s*rz)/scale-f.x,y:(heightAt(f.plant.x,f.plant.z)+(f.lift||0)-rootY)/scale-f.y,
-   z:(s*rx+c*rz)/scale-f.z,pitch:f.pitch||0};
+   z:(s*rx+c*rz)/scale-f.z,pitch:f.pitch||0,yaw:angleDelta(f.plant.heading,w.heading)};
  });
 }
 

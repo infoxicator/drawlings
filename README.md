@@ -157,9 +157,11 @@ is the first UV set. The drawing UV set extends nearby ink onto hidden surfaces
 that become exposed in motion. The gallery is in `public/models/little-zoo.blend`
 and the studio portraits are in `output/zoo-review/`.
 
-The current buffalo uses a plains bison profile. Its four legs and torso share
-one continuous mesh. Buffalo sheets use IDs 152–155 and model version 3. The
-previous buffalo sheet (136–139) loads the archived version 2 buffalo. Zoo boards
+The six walking animals each use one continuous skin for the torso and four
+legs. Each foreleg has a separate elbow and wrist, and each hind leg has a
+knee and hock. The current buffalo (IDs 152–155)
+and lion (156–159) use model version 3. Their previous marker sheets load
+the matching version 2 skin, as does the original square lion drawing. Zoo boards
 120–151 select version 2, boards 200–231 select version 1, and aquarium boards
 use 40–55. The scanner rejects mixed model generations.
 
