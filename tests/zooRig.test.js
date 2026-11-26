@@ -2,9 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {Texture,Vector3} from 'three';
-import {createLandRig,solveLeg} from '../src/zooRig.js';
-for(const type of ['elephant','rhino','buffalo','lion','zebra','pangolin'])test(`${type}: four independent rigid joint chains keep feet on separate tracks`,async()=>{
+import {Group,Quaternion,Texture,Vector3} from 'three';
+import {createLandRig,rigLegacyLegs,solveLeg} from '../src/zooRig.js';
+import {stepFeet,walkBodyPose,WALK} from '../src/zooMotion.js';
+const walkers=['elephant','rhino','buffalo','lion','zebra','pangolin'];
+for(const type of walkers)test(`${type}: four independent rigid joint chains keep feet on separate tracks`,async()=>{
  // Node has no image decoder. The geometry/IK check uses the real GLB skeleton
  // and a texture placeholder for the embedded sample coat.
  const loader=new GLTFLoader().register(()=>({name:'headless_materials',loadTexture:()=>Promise.resolve(new Texture())}));
@@ -20,10 +22,11 @@ for(const type of ['elephant','rhino','buffalo','lion','zebra','pangolin'])test(
    const hip=model.getObjectByName(`WalkHip_${type}_${i}`),knee=model.getObjectByName(`WalkKnee_${type}_${i}`),ankle=model.getObjectByName(`WalkAnkle_${type}_${i}`);
    assert.equal(knee.parent,hip);assert.equal(ankle.parent,knee);
    const h=hip.getWorldPosition(new Vector3()),k=knee.getWorldPosition(new Vector3()),a=ankle.getWorldPosition(new Vector3());
-   assert.ok(Math.abs(h.distanceTo(k)-hip.userData.upperLength)<1e-6,'upper leg never stretches');
-   assert.ok(Math.abs(k.distanceTo(a)-hip.userData.lowerLength)<1e-6,'lower leg never stretches');
-   assert.ok(Math.abs(a.z-rig.feet[i].z)<1e-6,'foot cannot cross to the other side');
-   assert.ok(Math.abs(hip.rotation.z+knee.rotation.z+ankle.rotation.z)<1e-6,'foot remains level');
+   const anatomy=model.getObjectByName(`WalkHip_${type}_${i%2}`).userData;
+   assert.ok(Math.abs(h.distanceTo(k)-anatomy.upperLength)<1e-6,'both upper legs keep their full anatomical length');
+   assert.ok(Math.abs(k.distanceTo(a)-anatomy.lowerLength)<1e-6,'both lower legs keep their full anatomical length');
+   assert.ok(a.z*rig.feet[i].z>0,'even an unreachable target cannot cross the other side');
+   assert.ok(ankle.getWorldQuaternion(new Quaternion()).angleTo(new Quaternion())<1e-6,'supporting foot remains level in three dimensions');
   }
  }
  original.forEach(([o,positions])=>assert.deepEqual(o.geometry.attributes.position.array,positions,'rig never warps the mesh'));
@@ -81,4 +84,67 @@ test('the buffalo torso and all four hooves share one connected walking skin',as
  }
  assert.equal(hooves.size,4);
  assert.equal(new Set(parent.map((_,i)=>find(i))).size,1);
+});
+
+for(const type of walkers)test(type+' plants the actual sole through straight travel, a turn and a stop',async()=>{
+ const loader=new GLTFLoader().register(()=>({name:'test_materials',loadTexture:()=>Promise.resolve(new Texture())}));
+ const file=fs.readFileSync('public/models/'+type+'.glb');
+ const {scene}=await loader.parseAsync(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength),'');
+ const rig=createLandRig(scene,type),root=new Group();root.add(scene);
+ const soles=rig.feet.map(()=>null);
+ scene.traverse(mesh=>{
+  if(!mesh.isSkinnedMesh)return;
+  const {skinIndex,skinWeight}=mesh.geometry.attributes;
+  for(let j=0;j<skinIndex.count;j++)for(let k=0;k<4;k++){
+   const joint=mesh.skeleton.bones[skinIndex.getComponent(j,k)];
+   if(!joint.name.startsWith('WalkAnkle')||skinWeight.getComponent(j,k)<.87)continue;
+   const i=Number(joint.name.at(-1)),y=mesh.getVertexPosition(j,new Vector3()).y;
+   if(!soles[i]||y<soles[i].y)soles[i]={mesh,vertex:j,y};
+  }
+ });
+ const w={type,x:0,z:0,heading:0,cycle:.10},last=Array(4),stepped=new Set();
+ let effort=0;
+ for(let frame=0;frame<780;frame++){
+  const dt=1/60,v=frame<360||frame>=595&&frame<720?WALK[type].speed:0;
+  w.x+=Math.cos(w.heading)*v*dt;w.z-=Math.sin(w.heading)*v*dt;
+  if(frame>140&&frame<310)w.heading+=.42*dt;
+  if(frame>=450&&frame<595)w.heading+=WALK[type].speed*1.1*dt;
+  const targets=stepFeet(w,rig.feet,dt,1,0,()=>0);
+  effort+=(w.gaitDrive-effort)*(1-Math.exp(-6*dt));
+  const body=walkBodyPose(type,w.cycle,effort,rig.wheelbase);
+  targets.forEach(t=>t.z-=body.sway);
+  const height=Math.min(-rig.restDrop-effort*rig.walkCompression+body.height,rig.supportHeight(targets,body.pitch));
+  assert.ok(height+rig.restDrop>-.055,'body stays at walking height');
+  targets.forEach(t=>t.y-=height);rig.update(targets,body.pitch);
+  root.position.set(w.x+Math.sin(w.heading)*body.sway,height,w.z+Math.cos(w.heading)*body.sway);
+  root.rotation.y=w.heading;root.updateMatrixWorld(true);
+  assert.ok(rig.feet.filter(f=>f.swing).length<=2,'at least two supporting feet');
+  soles.forEach(({mesh,vertex},i)=>{
+   const at=mesh.getVertexPosition(vertex,new Vector3()).applyMatrix4(mesh.matrixWorld),foot=rig.feet[i];
+   if(foot.swing)stepped.add(i);
+   else{
+    assert.ok(Math.abs(at.y)<.004,'skinned sole touches the floor');
+    if(last[i])assert.ok(last[i].distanceTo(at)<.001,'skin stays planted in world space as the body turns');
+   }
+   last[i]=foot.swing?null:at;
+  });
+ }
+ assert.equal(stepped.size,4);
+ assert.ok(rig.feet.every(f=>!f.swing&&f.lift===0),'all four soles settle at rest');
+});
+
+test('legacy drawing models keep their UVs and use four independently bending legs',async()=>{
+ const loader=new GLTFLoader().register(()=>({name:'test_materials',loadTexture:()=>Promise.resolve(new Texture())}));
+ for(const type of walkers){
+  const b=fs.readFileSync('public/models/zoo-v1/'+type+'.glb');
+  const {scene}=await loader.parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),'');
+  const legs=[];scene.traverse(o=>{if(o.isMesh&&o.name.startsWith('Leg'))legs.push(o);});
+  rigLegacyLegs(scene,type,legs);
+  for(const original of legs){
+   const skin=scene.getObjectByName(original.name);
+   assert.ok(skin.isSkinnedMesh);assert.deepEqual(skin.geometry.attributes.uv.array,original.geometry.attributes.uv.array);
+  }
+  const rig=createLandRig(scene,type);
+  assert.deepEqual(rig.feet.map(f=>[Math.sign(f.x),Math.sign(f.z)]),[[-1,1],[1,1],[-1,-1],[1,-1]]);
+ }
 });

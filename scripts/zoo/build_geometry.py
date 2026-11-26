@@ -64,7 +64,7 @@ definitions_path=ROOT/'src/zoo-definitions.json'
 bundle=json.loads(geometry_path.read_text()) if only and geometry_path.exists() else {}
 defs=json.loads(definitions_path.read_text()) if only and definitions_path.exists() else {}
 for kind,data in ANIMALS.items():
- if only and kind!=only:continue
+ if only and kind!=only and kind in bundle and kind in defs:continue
  parts=data['parts'];polys=[Polygon(path_points(p['path'])).buffer(0) for p in parts]
  allpoly=unary_union(polys);minx,miny,maxx,maxy=allpoly.bounds
  # Include antenna tips when framing the butterfly.

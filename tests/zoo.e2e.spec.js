@@ -89,3 +89,100 @@ test('the six land silhouettes and visible ink register to their printed coordin
   expect(ink,type+' visible drawing coordinates within three colour levels').toBeGreaterThan(.985);
  }
 });
+
+test('a photographed buffalo sheet releases its artwork onto the connected buffalo skin',async({page})=>{
+ await page.goto('/');
+ await page.getByRole('button',{name:'Zoo',exact:true}).click();
+ await page.getByRole('button',{name:'Bring an animal to life'}).click();
+ const url=await page.evaluate(async()=>{
+  const {markerPhoto}=await import('/tests/fixtures/markerPhotos.js');
+  return (await markerPhoto('buffalo',{tilted:true,turns:1})).data;
+ });
+ await page.getByLabel('Upload coloured animal template').setInputFiles({
+  name:'coloured-buffalo.png',mimeType:'image/png',buffer:Buffer.from(url.split(',')[1],'base64'),
+ });
+ await expect(page.getByText('Automatically aligned from all four corner markers.')).toBeVisible();
+ await page.locator('#fish-name').fill('Paper Buffalo');
+ await page.getByRole('button',{name:'Let my animal explore'}).click();
+ await expect.poll(()=>page.evaluate(()=>{
+  const a=window.__littleZoo?.animals.find(a=>a.f.name==='Paper Buffalo');
+  const hide=a?.model.getObjectByName('Paint_Hide');
+  return !!hide&&a.f.modelVersion===3&&hide.material.map===a.texture&&a.texture.channel===1;
+ })).toBe(true);
+});
+
+test('the zoom camera tracks a walking animal across the meadow and holds its position on pause',async({page})=>{
+ await page.goto('/');
+ const result=await page.evaluate(async()=>{
+  const {createZoo}=await import('/src/Zoo.jsx');
+  const host=document.createElement('div');host.style.cssText='position:fixed;width:410px;height:290px';
+  document.body.append(host);
+  const e=createZoo(host,{preview:true,habitatPortrait:true});
+  const frames=async n=>{for(let i=0;i<n;i++)await new Promise(requestAnimationFrame);};
+  try{
+   await e.setFish([{id:'walk',type:'lion'}]);
+   await frames(3);
+   const a=e.state.animals[0],start=a.group.position.clone(),camera=e.state.camera.position.clone();
+   for(let i=0;i<180&&a.motion.distance<.12;i++)await frames(2);
+   e.setPaused(true);
+   const end=a.group.position.clone(),paused=e.state.camera.position.clone(),phase=a.motion.cycle;
+   await frames(6);
+   return {travel:end.x-start.x,trackingError:Math.abs((paused.x-camera.x)-(end.x-start.x)),
+    frozen:end.distanceTo(a.group.position)<.000001&&paused.distanceTo(e.state.camera.position)<.000001&&a.motion.cycle===phase};
+  }finally{e.dispose();host.remove();}
+ });
+ expect(result.travel).toBeGreaterThan(.08);expect(result.trackingError).toBeLessThan(.025);expect(result.frozen).toBe(true);
+});
+
+test('both printed eyes are visible head-on on every coloured zoo animal',async({page})=>{
+ await page.goto('/');
+ const eyes=await page.evaluate(async()=>{
+  const {createZoo}=await import('/src/Zoo.jsx');
+  const THREE=await import('/node_modules/.vite/deps/three.js');
+  const {default:definitions}=await import('/src/zoo-definitions.json');
+  const host=document.createElement('div');
+  host.style.cssText='position:fixed;width:400px;height:320px';
+  document.body.append(host);
+  const engine=createZoo(host,{preview:true});engine.setPaused(true);
+  const {renderer,scene}=engine.state;
+  const camera=new THREE.OrthographicCamera(-1.25,1.25,1,-1,.01,16);
+  camera.position.set(6,1.10,0);camera.lookAt(0,1.10,0);
+  renderer.setPixelRatio(1);renderer.setSize(400,320,false);renderer.toneMapping=THREE.NoToneMapping;
+  const canvas=document.createElement('canvas');canvas.width=400;canvas.height=320;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true}),result={};
+  try{
+   for(const [type,def] of Object.entries(definitions)){
+    const sheet=document.createElement('canvas');sheet.width=1000;sheet.height=640;
+    const ink=sheet.getContext('2d');ink.fillStyle='white';ink.fillRect(0,0,1000,640);ink.fillStyle='#ff00ff';
+    for(const eye of def.eyes){
+     ink.beginPath();ink.ellipse(500+eye.x*1000/3.3,320-eye.y*640/2.112,
+      eye.rx*1000/3.3,eye.ry*640/2.112,0,0,Math.PI*2);ink.fill();
+    }
+    await engine.setFish([{id:type,type,modelVersion:def.modelVersion,artwork:sheet.toDataURL()}]);
+    const a=engine.state.animals[0];
+    const mat=new THREE.MeshBasicMaterial({map:a.texture,side:THREE.DoubleSide,toneMapped:false});
+    a.model.traverse(o=>{if(o.isMesh)o.material=mat;});
+    renderer.render(scene,camera);ctx.clearRect(0,0,400,320);ctx.drawImage(renderer.domElement,0,0);
+    const pixels=ctx.getImageData(0,0,400,320).data,halves=[[],[]];
+    for(let i=0;i<pixels.length;i+=4){
+     if(pixels[i]<180||pixels[i+1]>90||pixels[i+2]<180)continue;
+     const x=i/4%400,y=Math.floor(i/1600);
+     halves[Number(x>=200)].push([x,y]);
+    }
+    result[type]=halves.map(points=>{
+     const x=points.map(p=>p[0]),y=points.map(p=>p[1]);
+     return {area:x.length,width:Math.max(...x)-Math.min(...x)+1,height:Math.max(...y)-Math.min(...y)+1};
+    });
+    mat.dispose();
+   }
+  }finally{engine.dispose();host.remove();}
+  return result;
+ });
+ for(const [type,pair] of Object.entries(eyes)){
+  for(const eye of pair){
+   expect(eye.area,type+' visible eye ink').toBeGreaterThan(32);
+   expect(eye.width/eye.height,type+' eye has a readable frontal silhouette').toBeGreaterThan(.45);
+  }
+  expect(Math.min(...pair.map(e=>e.area))/Math.max(...pair.map(e=>e.area)),type+' paired eyes').toBeGreaterThan(.75);
+ }
+});
