@@ -145,6 +145,7 @@ their joints. The eagle alternates wingbeats and glides while banking in turns.
 Rebuild from the repository root.
 
 ```sh
+uv run --with numpy --with pillow python scripts/zoo/build_habitat.py
 uv run --with scipy --with shapely --with pillow python scripts/zoo/build_geometry.py
 /Applications/Blender.app/Contents/MacOS/Blender -b -t 4 --python-exit-code 1 --python scripts/create_zoo.py -- --render
 node scripts/sync_zoo_templates.mjs
@@ -156,10 +157,11 @@ is the first UV set. The drawing UV set extends nearby ink onto hidden surfaces
 that become exposed in motion. The gallery is in `public/models/little-zoo.blend`
 and the studio portraits are in `output/zoo-review/`.
 
-New zoo sheets reserve marker IDs 120–151 and save `modelVersion: 2`. Earlier sheets
-(200–231) and saved drawings retain their original models in `models/zoo-v1/`, so
-existing colouring is not remapped onto a different silhouette. Aquarium IDs 40–55
-remain unchanged. Mixing markers from different model generations is rejected.
+The current buffalo uses a plains bison profile. Its four legs and torso share
+one continuous mesh. Buffalo sheets use IDs 152–155 and model version 3. The
+previous buffalo sheet (136–139) loads the archived version 2 buffalo. Zoo boards
+120–151 select version 2, boards 200–231 select version 1, and aquarium boards
+use 40–55. The scanner rejects mixed model generations.
 
 For a drawing made on one of the supplied square reference images, choose the
 matching species during photo alignment and enable **This is one of the original
