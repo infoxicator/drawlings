@@ -11,6 +11,10 @@ npm run dev
 
 Open http://localhost:5173. Build a static production version with `npm run build`.
 
+## Submarine dive
+
+Choose **Submarine dive** to board Pelagic 07. Hold the helm to swim and slide your thumb to steer or change depth. Tap a fish beacon for assisted navigation. Send a **Snack** when in range. Follow six trails of five shell coins. Fly through bubble rings along the trails and delivery routes for a boost and a rising shell bonus. The floating numbers show how many shells each pickup adds to your wallet. Feed the requested fish, gather treasure shells, and return to the supply buoy for a docking bonus. At the dock you can hatch a little reef helper that retrieves shells, fit faster impellers, or extend the feeder’s range. Shells and upgrades are saved in this browser. On a keyboard, focus the water and use W/S for thrust, A/D to turn, the up/down arrows for depth, Space for snacks, and Shift for boost.
+
 ## From paper to swimming fish
 
 1. Open **Colouring sheets** and print a sheet or download its PNG, SVG or the four-page PDF pack.

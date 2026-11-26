@@ -2,12 +2,17 @@ import React, {useEffect,useRef,useState} from 'react';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {demoCanvas,seededRandom} from './fish.js';
+import {cleanTemplateTexture} from './textureCleanup.js';
+import {createPetting,PET_DURATION} from './petting.js';
 import {advancePhase,cruisePoint,turnToward,SWIM_SPEED} from './swimming.js';
 import {collisionBody,separationVelocities,resolveContacts,worldExtent} from './collisions.js';
 import {createArrival,REVEAL_TIME,EFFECT_TIME,SPRINT_TIME} from './arrival.js';
+import {medusa} from './medusa.js';
+import {reefLife} from './reefLife.js';
+import {createPatrol} from './reefPatrol.js';
 const loader=new GLTFLoader(),assets=new Map();
 function asset(name){if(!assets.has(name))assets.set(name,loader.loadAsync(`/models/${name}.glb?v=4`).catch(e=>{assets.delete(name);throw e;}));return assets.get(name);}
-function imageCanvas(fish){if(!fish.artwork)return Promise.resolve(demoCanvas(fish.type,fish.palette||0,fish.name));return new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=reject;im.src=fish.artwork;});}
+function imageCanvas(fish){if(!fish.artwork)return Promise.resolve(demoCanvas(fish.type,fish.palette||0,fish.name));return new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>{try{resolve(fish.templateLines===false?im:cleanTemplateTexture(im,fish.type,fish.legacyModel));}catch(e){reject(e);}};im.onerror=reject;im.src=fish.artwork;});}
 const vertex=`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
 const TANK_BACK=-16,TANK_FRONT=6;
 export function createOcean(host,{preview=false,onTap,onReady,onError,onArrivalStarted}={}){
@@ -16,27 +21,47 @@ export function createOcean(host,{preview=false,onTap,onReady,onError,onArrivalS
  const renderer=new THREE.WebGLRenderer({antialias:true,alpha:preview,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));renderer.setClearColor('#081736',preview?0:1);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.NeutralToneMapping;renderer.toneMappingExposure=1.05;host.appendChild(renderer.domElement);
  renderer.domElement.setAttribute('aria-label',preview?'3D preview of your coloured fish':'Interactive 3D aquarium with your hand-coloured fish');
  scene.add(new THREE.HemisphereLight('#c5e5ff','#4c637b',1.8));const sun=new THREE.DirectionalLight('#fff5e5',1.7);sun.position.set(-3,8,10);scene.add(sun);const fill=new THREE.DirectionalLight('#6eb9ff',.75);fill.position.set(8,3,-4);scene.add(fill);
- let alive=true,paused=false,time=0,last=performance.now(),fishObjects=[],version=0,frame,feedUntil=0,food=null;
+ let alive=true,paused=false,time=0,last=null,fishObjects=[],version=0,frame,feedUntil=0,food=null;
  const raycaster=new THREE.Raycaster(),mouse=new THREE.Vector2();const owned=new Set(),r=seededRandom(77);let pelletGroup;
- const arrivals=new Map(),seenArrivals=new Set();
- const state={scene,camera,renderer,arrivals,ready:false,fishObjects,paused:false,feedCount:0,attraction:null};if(import.meta.env.DEV&&!preview)window.__littleOcean=state;
+ const arrivals=new Map(),seenArrivals=new Set(),pettings=new Map();
+ const state={scene,camera,renderer,arrivals,pettings,petCount:0,lastPetFishId:null,ready:false,fishObjects,paused:false,feedCount:0,attraction:null};if(import.meta.env.DEV&&!preview)window.__littleOcean=state;
+ let life=null,dive=null,steering=null;
  if(!preview){
-  scene.fog=new THREE.FogExp2('#112147',.026);
-  const bg=new THREE.Mesh(new THREE.PlaneGeometry(100,60),new THREE.ShaderMaterial({vertexShader:vertex,fragmentShader:`varying vec2 vUv;void main(){vec3 col=mix(vec3(.018,.025,.11),vec3(.055,.13,.28),vUv.y);float glow=exp(-length((vUv-vec2(.37,.83))*vec2(2.,1.))*5.);col+=vec3(.025,.06,.09)*glow;gl_FragColor=vec4(col,1.);}`,depthWrite:false}));bg.position.z=-25;scene.add(bg);
+  life=reefLife(scene);
+  const surface=new THREE.Mesh(new THREE.PlaneGeometry(82,56),new THREE.ShaderMaterial({
+   side:THREE.DoubleSide,transparent:true,depthWrite:false,uniforms:{clock:{value:0}},vertexShader:vertex,
+   fragmentShader:`varying vec2 vUv; uniform float clock;
+    void main(){vec2 p=vUv*vec2(69.,43.);p+=.55*sin(p.yx*1.25+clock*.26);
+    float crease=abs(sin(p.x+.36*p.y+clock*.21)+.8*sin(p.y-.25*p.x-clock*.18));
+    float sheen=1.-smoothstep(.04,.36,crease);
+    gl_FragColor=vec4(.43,.82,.80,.035+.21*sheen);}`
+  }));
+  surface.rotation.x=-Math.PI/2;surface.position.set(0,7.8,-5);scene.add(surface);owned.add(surface.material);state.surfaceClock=surface.material.uniforms.clock;
+  scene.fog=new THREE.FogExp2('#185466',.036);
+  const bg=new THREE.Mesh(new THREE.PlaneGeometry(100,60),new THREE.ShaderMaterial({vertexShader:vertex,fragmentShader:`varying vec2 vUv;void main(){vec3 col=mix(vec3(.012,.083,.12),vec3(.075,.42,.49),vUv.y);float glow=exp(-length((vUv-vec2(.37,.83))*vec2(2.,1.))*5.);col+=vec3(.10,.23,.21)*glow;gl_FragColor=vec4(col,1.);}`,depthWrite:false}));bg.position.z=-25;scene.add(bg);state.backdrop=bg;
   for(let i=0;i<8;i++){
    const beam=new THREE.Mesh(new THREE.PlaneGeometry(.9+r()*1.7,23),new THREE.ShaderMaterial({vertexShader:vertex,fragmentShader:`varying vec2 vUv;void main(){float a=pow(sin(vUv.x*3.14159),2.)*vUv.y*.055;gl_FragColor=vec4(.48,.7,1.,a);}`,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide}));beam.position.set(-8+i*2.4,3,-7-r()*5);beam.rotation.z=-.23;scene.add(beam);
   }
-  asset('reef').then(g=>{if(!alive)return;const reef=g.scene.clone(true);reef.traverse(o=>{if(!o.isMesh)return;o.material=o.material.clone();owned.add(o.material);o.material.emissive=o.material.color.clone();o.material.emissiveIntensity=.08;o.material.side=THREE.DoubleSide;
-   if(o.name.includes('Sand')){o.material.color.set('#c29b62');o.material.emissive.set('#826c4c');o.material.emissiveIntensity=.16;o.material.roughness=1;o.material.onBeforeCompile=s=>{s.uniforms.oceanTime={value:0};state.sandUniform=s.uniforms.oceanTime;s.vertexShader='varying vec3 vSand;\n'+s.vertexShader;s.vertexShader=s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvSand=position;');s.fragmentShader='uniform float oceanTime;varying vec3 vSand;\n'+s.fragmentShader;s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nfloat ripple=sin(vSand.x*7.+sin(vSand.z*2.)+oceanTime*.6)*sin(vSand.z*5.+sin(vSand.x*2.)-oceanTime*.4);diffuseColor.rgb *= .92 + .16*pow(abs(ripple),8.);');};}
+  asset('reef').then(g=>{if(!alive)return;const reef=g.scene.clone(true);reef.traverse(o=>{if(!o.isMesh)return;if(/Bloom|Coral/.test(o.name)){o.visible=false;return;}o.material=o.material.clone();owned.add(o.material);o.material.emissive=o.material.color.clone();o.material.emissiveIntensity=.08;o.material.side=THREE.DoubleSide;
+   if(!o.name.includes('Sand')){
+    const porous=/Bloom|Coral|Rock/.test(o.name);
+    o.material.color.lerp(new THREE.Color(porous?'#ac937b':'#49765c'),porous?.36:.22);
+    o.material.emissiveIntensity=.018;
+    if(porous)o.material.onBeforeCompile=s=>{
+     s.vertexShader='varying vec3 reefPos;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nreefPos=(modelMatrix*vec4(position,1.)).xyz;');
+     s.fragmentShader='varying vec3 reefPos;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      vec3 p=reefPos*24.; float pit=length(fract(p+.11*sin(p.yzx*1.7))-.5);
+      float grain=mix(.72,1.08,smoothstep(.12,.48,pit)); diffuseColor.rgb*=grain*(.94+.06*sin(reefPos.y*15.+sin(reefPos.x*5.)));`);
+    };
+   }
+   if(o.name.includes('Sand')){o.material.color.set('#c29b62');o.material.emissive.set('#826c4c');o.material.emissiveIntensity=.16;o.material.roughness=1;o.material.onBeforeCompile=s=>{s.uniforms.oceanTime={value:0};state.sandUniform=s.uniforms.oceanTime;s.vertexShader='varying vec3 vSand;\n'+s.vertexShader;s.vertexShader=s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvSand=(modelMatrix*vec4(position,1.)).xyz;');s.fragmentShader='uniform float oceanTime;varying vec3 vSand;\n'+s.fragmentShader;s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nvec2 q=vSand.xz*1.65; q+=.7*sin(q.yx*1.5+oceanTime*.31); float ripple=abs(sin(q.x+.4*q.y+oceanTime*.23)+.76*sin(q.y-.23*q.x-oceanTime*.20));float grain=fract(sin(dot(floor(vSand.xz*90.),vec2(12.9898,78.233)))*43758.5453);diffuseColor.rgb *= .85+.10*grain+.09*sin(vSand.z*6.+sin(vSand.x*1.2))+.37*(1.-smoothstep(.018,.17,ripple));');};}
   });scene.add(reef);state.reefObject=reef;reef.scale.x=Math.min(1,state.bounds/13);state.reefLoaded=true;}).catch(onError);
   const bubbleCanvas=document.createElement('canvas');bubbleCanvas.width=bubbleCanvas.height=64;const c=bubbleCanvas.getContext('2d');c.strokeStyle='rgba(180,230,255,.6)';c.lineWidth=2;c.beginPath();c.arc(32,32,23,0,Math.PI*2);c.stroke();c.strokeStyle='rgba(240,255,255,.8)';c.lineWidth=3;c.beginPath();c.arc(32,32,20,3.8,4.9);c.stroke();const bt=new THREE.CanvasTexture(bubbleCanvas);owned.add(bt);
   state.bubbles=[];for(let i=0;i<37;i++){const b=new THREE.Sprite(new THREE.SpriteMaterial({map:bt,transparent:true,opacity:.3+r()*.35,depthWrite:false}));owned.add(b.material);const scale=.04+r()*.16;b.scale.setScalar(scale);b.userData={x:(r()-.5)*25,y:r()*15-6,z:r()*10-6,speed:.14+r()*.25};scene.add(b);state.bubbles.push(b);}
   const positions=new Float32Array(220*3);for(let i=0;i<positions.length;i+=3){positions[i]=(r()-.5)*32;positions[i+1]=(r()-.5)*16;positions[i+2]=(r()-.5)*15;}const dust=new THREE.Points(new THREE.BufferGeometry().setAttribute('position',new THREE.BufferAttribute(positions,3)),new THREE.PointsMaterial({color:'#9ab6e4',size:.025,transparent:true,opacity:.35,depthWrite:false}));scene.add(dust);
-  // Small translucent jellyfish add depth behind the children's fish.
-  for(let j=0;j<2;j++){const jelly=new THREE.Group();jelly.position.set(j?9:-10,2+j,-7);const material=new THREE.MeshPhysicalMaterial({color:j?'#f3adc9':'#96e3e0',transparent:true,opacity:.24,roughness:.35,side:THREE.DoubleSide,depthWrite:false});owned.add(material);const dome=new THREE.Mesh(new THREE.SphereGeometry(.5,24,16,0,Math.PI*2,0,Math.PI*.58),material);jelly.add(dome);
-   for(let k=0;k<7;k++){const points=[];for(let l=0;l<12;l++)points.push(new THREE.Vector3((k-3)*.09+Math.sin(l*.6+k)*.06,-l*.15,Math.cos(k)*.1));jelly.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),24,.012,4,false),material));}scene.add(jelly);(state.jellies??=[]).push(jelly);}
+  state.jellies=[0,1,2].map(i=>{const jelly=medusa(i*2.7);scene.add(jelly.group);return jelly;});
  }
- function resize(){const {width,height}=host.getBoundingClientRect();if(!width||!height)return;renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();state.bounds=Math.max(2.3,camera.aspect*6.5);if(state.reefObject)state.reefObject.scale.x=Math.min(1,state.bounds/13);fishObjects.forEach(f=>{if(!f.arrival||time-f.arrival.startedAt>=REVEAL_TIME+SPRINT_TIME)f.started=false;});}
+ function resize(){const {width,height}=host.getBoundingClientRect();if(!width||!height)return;renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();state.bounds=Math.max(2.3,camera.aspect*6.5);scene.userData.patrolBounds=state.bounds;dive?.resize(camera.aspect);if(state.reefObject)state.reefObject.scale.x=Math.min(1,state.bounds/13);fishObjects.forEach(f=>{if(!f.arrival||time-f.arrival.startedAt>=REVEAL_TIME+SPRINT_TIME)f.started=false;});}
  const observer=new ResizeObserver(resize);observer.observe(host);resize();
  async function setFish(fishes,{arrivalId}={}){const token=++version;try{
   const loaded=await Promise.all(fishes.map(async(f,i)=>{const [g,img]=await Promise.all([asset(f.legacyModel?`legacy-${f.legacyModel}`:f.type),imageCanvas(f)]);const source=g.scene.getObjectByName(`Fish_${f.legacyModel||f.type}`);if(!source)throw new Error('A fish model could not be loaded.');const model=source.clone(true);model.position.set(0,0,0);const texture=new THREE.CanvasTexture(img);texture.flipY=false;texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());let tail;const tentacles=[],materials=[],pectoral=[],swimUniforms=[];
@@ -45,11 +70,12 @@ export function createOcean(host,{preview=false,onTap,onReady,onError,onArrivalS
     o.material=mat;materials.push(mat);}if(o.name.startsWith('Paint_Tail_'))tail=o;if(o.name.startsWith('Paint_Tentacle_'))tentacles.push(o);if(o.name.startsWith('Paint_Pectoral_'))pectoral.push(o);});
    model.updateMatrixWorld(true);const bounds=new THREE.Box3().setFromObject(model),collision={center:bounds.getCenter(new THREE.Vector3()),half:bounds.getSize(new THREE.Vector3()).multiplyScalar(.5).addScalar(.09)};
    const prior=fishObjects.find(p=>p.fish.id===f.id);const index=prior?.index??(f.id.startsWith('sample-')?Number(f.id.split('-')[1])-1:Math.max(7,...fishObjects.map(p=>p.index))+1+i);const group=new THREE.Group();group.add(model);const phase=prior?.phase??index*2.399,depth=preview?0:prior?.z??-10+(index%3)*5;const size=preview?1:prior?.size??(f.type==='dolphin'?1.75:f.artwork?1.45:index===0?1.65:1.05+(index%4)*.17);group.scale.setScalar(size);group.userData.fishId=f.id;if(prior){group.position.copy(prior.group.position);group.rotation.copy(prior.group.rotation);group.scale.copy(prior.group.scale);group.visible=prior.group.visible;}
-   return {fish:f,group,model,collision,arrival:prior?.arrival??null,tail,tentacles,pectoral,swimUniforms,texture,materials,phase,swimPhase:prior?.swimPhase??phase+.35,strokeTime:prior?.strokeTime??time,size,velocity:prior?.velocity.clone()??new THREE.Vector3(),avoidance:prior?.avoidance.clone()??new THREE.Vector3(),contactOffset:prior?.contactOffset.clone()??new THREE.Vector3(),visibleStarted:prior?.visibleStarted??false,started:prior?.started??false,cruise:prior?.cruise??null,wasGathering:prior?.wasGathering??false,pitch:prior?.pitch??0,bank:prior?.bank??0,baseY:preview?0:prior?.baseY??[1.45,-.65,2.7,-1.6][Math.floor(index/4)%4]+Math.sin(index*2.8)*.8,z:depth,index};
+   return {fish:f,group,model,collision,arrival:prior?.arrival??null,pettedAt:prior?.pettedAt??-Infinity,tail,tentacles,pectoral,swimUniforms,texture,materials,phase,swimPhase:prior?.swimPhase??phase+.35,strokeTime:prior?.strokeTime??time,size,velocity:prior?.velocity.clone()??new THREE.Vector3(),avoidance:prior?.avoidance.clone()??new THREE.Vector3(),contactOffset:prior?.contactOffset.clone()??new THREE.Vector3(),visibleStarted:prior?.visibleStarted??false,started:prior?.started??false,cruise:prior?.cruise??null,wasGathering:prior?.wasGathering??false,pitch:prior?.pitch??0,bank:prior?.bank??0,baseY:preview?0:prior?.baseY??[1.45,-.65,2.7,-1.6][Math.floor(index/4)%4]+Math.sin(index*2.8)*.8,z:depth,index};
   }));
   if(!alive||token!==version){loaded.forEach(disposeFish);return;}
   fishObjects.forEach(f=>{scene.remove(f.group);disposeFish(f);});fishObjects=loaded;state.fishObjects=loaded;loaded.forEach(f=>scene.add(f.group));
   for(const [id,effect] of arrivals)if(!loaded.some(f=>f.fish.id===id)){effect.dispose();arrivals.delete(id);}
+  for(const [id,pet] of pettings)if(!loaded.some(f=>f.fish.id===id)){pet.effect.dispose();pettings.delete(id);}
   const newcomer=!preview&&arrivalId&&!seenArrivals.has(arrivalId)&&loaded.find(f=>f.fish.id===arrivalId);
   if(newcomer){
    seenArrivals.add(arrivalId);
@@ -71,10 +97,18 @@ export function createOcean(host,{preview=false,onTap,onReady,onError,onArrivalS
  function feed(x=0,y=1){if(preview)return;state.attraction=null;feedUntil=time+8;food=new THREE.Vector3(x,y,2);state.feedCount++;if(pelletGroup){scene.remove(pelletGroup);pelletGroup.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});}pelletGroup=new THREE.Group();for(let i=0;i<20;i++){const p=new THREE.Mesh(new THREE.SphereGeometry(.035,6,4),new THREE.MeshBasicMaterial({color:'#f4d699'}));p.position.set(x+(r()-.5)*1.4,5+r()*2,2+(r()-.5)*1.5);pelletGroup.add(p);}scene.add(pelletGroup);}
  const swimPlane=new THREE.Plane(new THREE.Vector3(0,0,1),-2);
  const tap=event=>{
-  if(preview||!state.ready)return;
+  if(preview||dive||!state.ready)return;
   const box=renderer.domElement.getBoundingClientRect();
   mouse.set((event.clientX-box.left)/box.width*2-1,-(event.clientY-box.top)/box.height*2+1);
   raycaster.setFromCamera(mouse,camera);
+  scene.updateMatrixWorld(true);
+  const hit=raycaster.intersectObjects(fishObjects.filter(f=>f.group.visible).map(f=>f.group),true)[0];
+  const petFish=hit&&fishObjects.find(f=>f.fish.id===hit.object.userData.fishId);
+  if(petFish){
+   pettings.get(petFish.fish.id)?.effect.dispose();petFish.pettedAt=time;
+   pettings.set(petFish.fish.id,{startedAt:time,effect:createPetting(scene,petFish,r)});
+   state.petCount++;state.lastPetFishId=petFish.fish.id;paused=false;state.paused=false;onTap?.();return;
+  }
   const point=raycaster.ray.intersectPlane(swimPlane,new THREE.Vector3());
   if(!point)return;
   point.y=THREE.MathUtils.clamp(point.y,-2.9,4.4);
@@ -83,6 +117,35 @@ export function createOcean(host,{preview=false,onTap,onReady,onError,onArrivalS
  if(!preview)renderer.domElement.style.cursor='pointer';
  renderer.domElement.addEventListener('click',tap);
 
+ const canvas=renderer.domElement;
+ function steer(e){
+  const box=canvas.getBoundingClientRect();
+  dive.steer((e.clientX-box.left)/box.width*2-1,1-(e.clientY-box.top)/box.height*2);
+ }
+ function pointerDown(e){if(!dive||steering!==null)return;steering=e.pointerId;canvas.focus({preventScroll:true});canvas.setPointerCapture(steering);steer(e);}
+ function pointerMove(e){if(dive&&steering===e.pointerId)steer(e);}
+ function pointerEnd(e){if(steering===e.pointerId){steering=null;dive?.release();}}
+ const pilotKeys=['w','a','s','d','ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' ','Shift'];
+ function pilotKey(e){
+  if(!dive||!pilotKeys.includes(e.key))return;
+  e.preventDefault();if(!e.repeat)dive.key(e.key,e.type==='keydown');
+ }
+ function resetHelm(){steering=null;dive?.release();for(const key of pilotKeys)dive?.key(key,false);}
+ canvas.addEventListener('pointerdown',pointerDown);canvas.addEventListener('pointermove',pointerMove);canvas.addEventListener('lostpointercapture',pointerEnd);canvas.addEventListener('keydown',pilotKey);canvas.addEventListener('keyup',pilotKey);canvas.addEventListener('blur',resetHelm);
+ let diveRequest=0;
+ function endDive(){diveRequest++;dive?.dispose();dive=null;state.dive=null;steering=null;if(state.backdrop)state.backdrop.visible=true;canvas.style.touchAction='';canvas.removeAttribute('tabindex');}
+ async function startDive(onChange,onTrack,cue,onReward){
+  if(preview||!state.ready)return false;
+  endDive();const token=diveRequest;
+  const [gltf,hatchling]=await Promise.all([asset('pelagic-07'),asset('tropical')]);
+  if(!alive||diveRequest!==token)return false;
+  dive=createPatrol({scene,renderer,aspect:camera.aspect,model:gltf.scene,hatchling:hatchling.scene,residents:()=>fishObjects,onChange,onTrack,cue,onReward,
+   celebrate(f){
+    pettings.get(f.fish.id)?.effect.dispose();f.pettedAt=time;
+    pettings.set(f.fish.id,{startedAt:time,effect:createPetting(scene,f,r)});
+   }});
+  if(state.backdrop)state.backdrop.visible=false;state.dive=dive;canvas.style.touchAction='none';canvas.tabIndex=0;canvas.focus({preventScroll:true});return true;
+ }
  function confine(body){
   const {position}=body,ex=worldExtent(body,'x'),ey=worldExtent(body,'y'),ez=worldExtent(body,'z');
   position.z=THREE.MathUtils.clamp(position.z,TANK_BACK+ez,TANK_FRONT-ez);
@@ -91,7 +154,7 @@ export function createOcean(host,{preview=false,onTap,onReady,onError,onArrivalS
   position.x=THREE.MathUtils.clamp(position.x,-edge,edge);
   position.y=THREE.MathUtils.clamp(position.y,-3.5+ey,5-ey);
  }
- function animate(now){if(!alive)return;frame=requestAnimationFrame(animate);const delta=Math.min((now-last)/1000,.25);last=now;
+ function animate(now){if(!alive)return;frame=requestAnimationFrame(animate);const delta=last===null?1/60:THREE.MathUtils.clamp((now-last)/1000,0,.25);last=now;
   // Small simulation steps prevent fast gathering fish tunnelling through a neighbour.
   const steps=paused?1:Math.max(1,Math.ceil(delta/(1/60))),dt=paused?0:delta/steps;
   for(let step=0;step<steps;step++){
@@ -100,6 +163,7 @@ export function createOcean(host,{preview=false,onTap,onReady,onError,onArrivalS
   const separation=!preview&&dt?separationVelocities(fishObjects.filter(f=>f.started&&f.group.visible).map(collisionBody)):new Map();
   for(const f of fishObjects){
    const phase=f.phase,isJelly=f.fish.type==='jellyfish',isDolphin=f.fish.type==='dolphin';
+   const happyAge=Number.isFinite(f.pettedAt)?time-f.pettedAt:PET_DURATION,happiness=1-THREE.MathUtils.smoothstep(happyAge,1,PET_DURATION);
    const arrivalAge=f.arrival?time-f.arrival.startedAt:Infinity;
    const effect=arrivals.get(f.fish.id);
    if(effect){effect.update(arrivalAge,camera,Math.min(1,state.bounds/7));if(arrivalAge>=EFFECT_TIME){effect.dispose();arrivals.delete(f.fish.id);}}
@@ -134,7 +198,9 @@ export function createOcean(host,{preview=false,onTap,onReady,onError,onArrivalS
     f.cruise.depth=THREE.MathUtils.lerp(f.cruise.depth,defaultDepth,blend);
     f.cruise.centerX=THREE.MathUtils.lerp(f.cruise.centerX,0,blend);
     f.cruise.baseY=THREE.MathUtils.lerp(f.cruise.baseY,f.baseY,blend);
-    f.cruise.z=THREE.MathUtils.lerp(f.cruise.z,f.z,blend);
+    // Residents of the rear lane return to the reef wall after visiting the glass.
+    const homeDepth=f.z===-10?TANK_BACK+defaultDepth*.7:f.z;
+    f.cruise.z=THREE.MathUtils.lerp(f.cruise.z,homeDepth,blend);
    }
    const span=Math.min(fullSpan,f.cruise?.span??fullSpan),depthRadius=f.cruise?.depth??defaultDepth;
    f.swimPhase=advancePhase(f.swimPhase,dt,span,depthRadius,swimSpeed);
@@ -154,6 +220,7 @@ export function createOcean(host,{preview=false,onTap,onReady,onError,onArrivalS
     const lap=f.arrival.launchPhase+.25;
     target.set(f.arrival.direction.x*launchSpan*Math.sin(lap),f.arrival.origin.y-.65*(1-Math.cos(lap*.5))+.3*Math.sin(lap*2),f.arrival.origin.z-2.8*(1-Math.cos(lap)));
    }
+   const snack=dive?.baitFor(f);if(snack&&!launching)target.copy(snack);
    if(preview)target.set(0,0,0);
    if(!preview){
     f.avoidance.lerp(separation.get(f)||new THREE.Vector3(),1-Math.exp(-dt*3));
@@ -171,7 +238,14 @@ export function createOcean(host,{preview=false,onTap,onReady,onError,onArrivalS
      const desired=target.clone().sub(f.group.position),distance=desired.length();
      // Ease into a destination and carry momentum through avoidance turns.
      if(distance>0)desired.multiplyScalar(Math.min(speed,distance*2)/distance);
-     desired.add(f.avoidance).clampLength(0,speed);
+     const avoidance=f.avoidance.clone();
+     if(responding&&attraction&&distance>2){
+      // Briefly favour a sideways pass as the fish turns toward the tap.
+      const heading=desired.clone().normalize();
+      const lift=1-THREE.MathUtils.smoothstep(time-attraction.startedAt,1.4,2.4);
+      avoidance.addScaledVector(heading,-Math.min(0,avoidance.dot(heading))*.85*lift);
+     }
+     desired.add(avoidance).clampLength(0,speed);
      const response=launching?5:responding&&!isJelly?4.5:2.5;
      f.velocity.lerp(desired,1-Math.exp(-dt*response)).clampLength(0,speed);
      f.group.position.addScaledVector(f.velocity,dt);
@@ -183,8 +257,8 @@ export function createOcean(host,{preview=false,onTap,onReady,onError,onArrivalS
    }
    if(preview)f.group.rotation.y=.12+Math.sin(time*.25)*.10;
    if(isJelly){f.group.rotation.y=Math.sin(time*.22+phase)*.12;f.group.rotation.z=Math.sin(time*.6+phase)*.025;}
-   else {f.group.rotation.z=f.pitch;f.group.rotation.x=f.bank||0;}
-   const effort=launching?1+launchBoost*1.7:responding?1.2:1;f.strokeTime+=dt*effort;
+   else {f.group.rotation.z=f.pitch+Math.sin(happyAge*12)*happiness*.07;f.group.rotation.x=(f.bank||0)+Math.sin(happyAge*9)*happiness*.06;}
+   const effort=launching?1+launchBoost*1.7:responding?1.2:1+happiness*.6;f.strokeTime+=dt*effort;
    const beat=f.strokeTime*(isDolphin?3.0:f.fish.type==='puffer'?5.2:4.0)+phase;
    f.swimUniforms.forEach(u=>{u.clock.value=beat;u.amplitude.value=isJelly?0:(isDolphin?.06:.065);});
    if(f.tail){if(isDolphin){f.tail.rotation.z=Math.sin(beat+3.6)*.13;f.tail.rotation.y=0;}else f.tail.rotation.y=Math.sin(beat+3.0)*.18;}
@@ -207,11 +281,23 @@ export function createOcean(host,{preview=false,onTap,onReady,onError,onArrivalS
    });
   }
   }
-  state.bubbles?.forEach((b,i)=>{const d=b.userData;b.position.set(d.x+Math.sin(time*.3+i)*.2,((d.y+time*d.speed+6)%15)-6,d.z);});state.jellies?.forEach((j,i)=>{j.position.y=2+i+Math.sin(time*.45+i)*.4;j.scale.setScalar(.9+Math.sin(time*1.5+i)*.08);});if(state.sandUniform)state.sandUniform.value=time;
-  if(pelletGroup&&!paused){pelletGroup.children.forEach((p,i)=>{p.position.y-=delta*(.5+i*.015);p.visible=p.position.y>-.8&&time<feedUntil;});}renderer.render(scene,camera);state.time=time;
+  for(const [id,pet] of pettings){
+   const age=time-pet.startedAt;pet.effect.update(age,fishObjects.find(f=>f.fish.id===id));
+   if(age>=PET_DURATION){pet.effect.dispose();pettings.delete(id);}
+  }
+  state.bubbles?.forEach((b,i)=>{const d=b.userData;b.position.set(d.x+Math.sin(time*.3+i)*.2,((d.y+time*d.speed+6)%15)-6,d.z);});state.jellies?.forEach((j,i)=>{const a=i*2.5+time*.083;j.group.position.set([-7.2,7.6,-2.4][i]+Math.sin(a)*1.3,1.5+i*.52+.31*Math.sin(time*.61+i),[-6,-8,-12][i]+Math.cos(a)*.72);j.group.rotation.z=.1*Math.sin(a);j.update(time);});if(state.sandUniform)state.sandUniform.value=time;if(state.surfaceClock)state.surfaceClock.value=time;
+  if(pelletGroup&&!paused){pelletGroup.children.forEach((p,i)=>{p.position.y-=delta*(.5+i*.015);p.visible=p.position.y>-.8&&time<feedUntil;});}life?.update(time,state.bounds);scene.userData.oceanTime=time;dive?.update(paused?0:delta);if(dive){
+   const shrink=[];
+   for(const f of fishObjects){
+    if(!f.group.visible)continue;
+    const near=THREE.MathUtils.smoothstep(f.group.position.distanceTo(dive.camera.position),.85,3.15);
+    const size=f.group.scale.clone();shrink.push([f.group,size]);f.group.scale.multiplyScalar(.79*Math.max(.001,near));
+   }
+   renderer.render(scene,dive.camera);for(const [group,size] of shrink)group.scale.copy(size);
+  }else renderer.render(scene,camera);state.time=time;
  }
  frame=requestAnimationFrame(animate);
- return {setFish,feed,capture(){renderer.render(scene,camera);return renderer.domElement.toDataURL('image/png');},setPaused(value){paused=value;state.paused=value;},state,dispose(){alive=false;version++;cancelAnimationFrame(frame);observer.disconnect();renderer.domElement.removeEventListener('click',tap);fishObjects.forEach(disposeFish);arrivals.forEach(effect=>effect.dispose());arrivals.clear();owned.forEach(o=>o.dispose?.());scene.traverse(o=>{if(!o.isMesh||o.userData.fishId)return;if(!o.name.startsWith('Environment_'))o.geometry?.dispose();});renderer.dispose();renderer.domElement.remove();}};
+ return {setFish,feed,startDive,endDive,capture(){renderer.render(scene,camera);return renderer.domElement.toDataURL('image/png');},setPaused(value){paused=value;state.paused=value;},state,dispose(){endDive();life?.dispose();state.jellies?.forEach(j=>j.dispose());alive=false;version++;cancelAnimationFrame(frame);observer.disconnect();renderer.domElement.removeEventListener('click',tap);fishObjects.forEach(disposeFish);arrivals.forEach(effect=>effect.dispose());arrivals.clear();pettings.forEach(pet=>pet.effect.dispose());pettings.clear();owned.forEach(o=>o.dispose?.());scene.traverse(o=>{if(!o.isMesh||o.userData.fishId)return;if(!o.name.startsWith('Environment_'))o.geometry?.dispose();});renderer.dispose();renderer.domElement.remove();}};
 }
 export default function Aquarium({fish,paused=false,feedSignal=0,preview=false,onTap,onReady,controlRef,arrivalId,onArrivalStarted}){
  const host=useRef(null),engine=useRef(null),callbacks=useRef({onTap,onReady,onArrivalStarted}),[error,setError]=useState(''),[ready,setReady]=useState(false);callbacks.current={onTap,onReady,onArrivalStarted};

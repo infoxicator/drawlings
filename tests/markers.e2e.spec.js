@@ -15,6 +15,7 @@ test('a sideways photo auto-previews, transfers its handwriting, swims and survi
  await page.getByLabel('What’s your fish called?').fill('Marker MIA');
  await page.getByRole('button',{name:'Let my fish swim'}).click();
  await page.waitForFunction(()=>window.__littleOcean.fishObjects.some(f=>f.fish.name==='Marker MIA'));
+ await page.waitForFunction(()=>window.__littleOcean.fishObjects.find(f=>f.fish.name==='Marker MIA')?.group.visible);
  const evidence=await page.evaluate(async()=>{
   const f=window.__littleOcean.fishObjects.find(f=>f.fish.name==='Marker MIA'),mesh=f.model.getObjectByName('Paint_Body_dolphin'),c=document.createElement('canvas');c.width=1000;c.height=640;const g=c.getContext('2d');g.drawImage(mesh.material.map.image,0,0,1000,640);
   const ink=[...g.getImageData(460,350,1,1).data],colour=[...g.getImageData(620,350,1,1).data],before=f.group.position.clone();await new Promise(r=>setTimeout(r,1200));
@@ -23,6 +24,25 @@ test('a sideways photo auto-previews, transfers its handwriting, swims and survi
  expect(evidence.ink[0]).toBeGreaterThan(180);expect(evidence.ink[1]).toBeLessThan(90);expect(evidence.colour[1]).toBeGreaterThan(170);expect(evidence.distance).toBeGreaterThan(.03);
  await page.reload();await page.waitForFunction(id=>window.__littleOcean?.fishObjects.some(f=>f.fish.id===id),evidence.id);
  expect(await page.evaluate(id=>window.__littleOcean.fishObjects.find(f=>f.fish.id===id).fish.artwork,evidence.id)).toBe(evidence.artwork);
+ const paint=await page.evaluateHandle(id=>{
+  const residents=window.__littleOcean.fishObjects.filter(f=>f.fish.id===id||f.fish.type==='jellyfish');
+  return residents.map(f=>{
+   const mesh=f.model.getObjectByName('Paint_Body_'+f.fish.type);
+   return {fish:f,mesh,geometry:mesh.geometry,texture:mesh.material.map};
+  });
+ },evidence.id);
+ await page.getByRole('button',{name:'Submarine dive'}).click();
+ await page.waitForFunction(()=>Boolean(window.__littleOcean?.dive));
+ const checkPaint=()=>page.evaluate(rows=>rows.map(({fish,mesh,geometry,texture})=>{
+  const resident=window.__littleOcean.fishObjects.find(f=>f.fish.id===fish.fish.id);
+  return resident===fish&&resident.group.getObjectById(mesh.id)===mesh&&mesh.visible&&
+   mesh.geometry===geometry&&mesh.material.map===texture&&texture===resident.texture&&
+   mesh.material.roughness===.9&&resident.model.children.every(part=>part.visible);
+ }),paint);
+ expect(await checkPaint()).toEqual([true,true]);
+ await page.getByRole('button',{name:'Surface'}).click();
+ expect(await checkPaint()).toEqual([true,true]);
+ await paint.dispose();
 });
 test('incomplete markers offer manual review with an explicit warning',async({page})=>{
  await page.goto('/');

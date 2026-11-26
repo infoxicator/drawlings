@@ -173,7 +173,7 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
     const {fishObjects,attraction}=window.__littleOcean;
     return fishObjects.reduce((sum,f)=>sum+f.group.position.distanceTo(attraction.point),0)/fishObjects.length;
    });
-   await canvas.tap({position:{x:box.width*.78,y:box.height*.30}});
+   await canvas.tap({position:{x:box.width*.86,y:box.height*.14}});
    const first=await page.evaluate(()=>window.__littleOcean.attraction.point.toArray());
    const initial=await distance();
    if(viewport.width===1440){
@@ -202,12 +202,13 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
    await expect(page.getByRole('dialog')).toHaveCount(0);
    await page.getByRole('button',{name:'Pause aquarium'}).click();
    expect(await page.evaluate(()=>window.__littleOcean.attraction.point.toArray())).toEqual(first);
-   await canvas.tap({position:{x:box.width*.22,y:box.height*.62}});
+   await canvas.tap({position:{x:box.width*.12,y:box.height*.84}});
    await expect(page.getByRole('button',{name:'Pause aquarium'})).toBeVisible();
    const second=await page.evaluate(()=>window.__littleOcean.attraction.point.toArray());
    expect(second[0]).toBeLessThan(first[0]);expect(second[1]).toBeLessThan(first[1]);
    const redirected=await distance();await expect.poll(distance).toBeLessThan(redirected*.65);
-   // Tapping directly on a fish also gathers the school instead of opening a modal.
+   // Tapping a fish pets it without opening a modal or redirecting the school.
+   const beforePet=await page.evaluate(()=>window.__littleOcean.petCount);
    const fishPosition=await page.evaluate(()=>{
     const {fishObjects,camera}=window.__littleOcean;
     const p=fishObjects[0].group.position.clone().project(camera);
@@ -215,9 +216,12 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
    });
    await canvas.tap({position:{x:box.width*fishPosition.x,y:box.height*fishPosition.y}});
    await expect(page.getByRole('dialog')).toHaveCount(0);
+   await expect.poll(()=>page.evaluate(()=>window.__littleOcean.petCount)).toBe(beforePet+1);
    await expect.poll(()=>page.evaluate(()=>window.__littleOcean.time>window.__littleOcean.attraction.until-.4),{timeout:14000}).toBe(true);
    const cruising=await page.evaluate(speeds=>new Promise(resolve=>{
     const state=window.__littleOcean,until=state.attraction.until;
+    const center=()=>state.fishObjects.reduce((sum,f)=>sum+f.group.position.x,0)/state.fishObjects.length;
+    const initialCenter=center();
     let previousTime=state.time,maxSpeedRatio=0;
     const sample=()=>{
      const dt=state.time-previousTime;
@@ -228,11 +232,11 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
      });
      previousTime=state.time;
      if(state.time<until+3)requestAnimationFrame(sample);
-     else resolve({maxSpeedRatio,centerDistance:Math.abs(state.fishObjects.reduce((sum,f)=>sum+f.group.position.x,0)/state.fishObjects.length-state.attraction.point.x)});
+     else resolve({maxSpeedRatio,centerTravel:Math.abs(center()-initialCenter)});
     };requestAnimationFrame(sample);
    }),SWIM_SPEED);
    expect(cruising.maxSpeedRatio).toBeLessThan(1.2);
-   expect(cruising.centerDistance).toBeLessThan(2.5);
+   expect(cruising.centerTravel).toBeLessThan(2.5);
    const before=await page.evaluate(()=>window.__littleOcean.fishObjects[0].group.position.toArray());
    await expect.poll(()=>page.evaluate(before=>{
     const p=window.__littleOcean.fishObjects[0].group.position;

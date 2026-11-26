@@ -1,0 +1,110 @@
+import {test,expect} from '@playwright/test';
+
+test.use({hasTouch:true,isMobile:true});
+for(const viewport of [{width:820,height:1180},{width:1180,height:820}]){
+  test('pilot a lunch patrol, feed residents and buy a persistent upgrade at '+viewport.width+'px',async({page})=>{
+    test.setTimeout(140000);
+    const errors=[];page.on('pageerror',e=>errors.push(e.message));
+    await page.setViewportSize(viewport);await page.goto('/');
+    await page.evaluate(async()=>{
+      const {saveFish}=await import('/src/storage.js');
+      const {demoCanvas}=await import('/src/fish.js');
+      await saveFish({id:'patrol-friend',name:'Mira',type:'tropical',artwork:demoCanvas('tropical',0,'Mira').toDataURL(),createdAt:Date.now()});
+    });
+    await page.reload();
+    await page.waitForFunction(()=>window.__littleOcean?.fishObjects.some(f=>f.fish.id==='patrol-friend'));
+    await page.getByRole('button',{name:'Submarine dive'}).tap();
+    await expect(page.locator('.mission strong')).toHaveText('Feed Mira');
+    const registered=await page.evaluateHandle(()=>window.__littleOcean.fishObjects.find(f=>f.fish.name==='Mira'));
+    const helm=page.getByRole('button',{name:/Helm\./});
+    const start=await page.evaluate(()=>window.__littleOcean.dive.sub.position.toArray());
+    const pad=await helm.boundingBox();
+    await page.mouse.move(pad.x+pad.width*.68,pad.y+pad.height*.43);await page.mouse.down();
+    await expect.poll(()=>page.evaluate(start=>window.__littleOcean.dive.sub.position.toArray().some((v,i)=>Math.abs(v-start[i])>.28),start)).toBe(true);
+    await page.mouse.up();await page.getByRole('button',{name:'Boost',exact:true}).tap();
+    await expect(page.locator('.boost')).toBeDisabled();
+    for(let i=1;i<=3;i++){
+      if(!await page.locator('.snack.in-range').count())await page.locator('.fish-contact').tap({force:true});
+      await expect(page.locator('.snack')).toHaveClass(/in-range/);
+      await page.getByRole('button',{name:'Snack',exact:true}).tap();
+      await expect(page.getByLabel(i+' of 3 fish fed')).toBeVisible();
+    }
+    await page.getByRole('button',{name:'Dock',exact:true}).tap();
+    await expect(page.getByRole('heading',{name:'Lunch delivered!'})).toBeVisible({timeout:25000});
+    const balance=Number(await page.locator('.wallet b').textContent());
+    const equipment=viewport.width===820?/Hatch a reef helper/:/Turbo impellers/;
+    const cost=viewport.width===820?6:5;
+    await page.getByRole('button',{name:equipment}).tap();
+    await expect(page.locator('.wallet b')).toHaveText(String(balance-cost));
+    await expect(page.getByRole('button',{name:equipment})).toBeDisabled();
+    await page.getByRole('button',{name:'Next patrol'}).tap();
+    await expect(page.getByLabel('0 of 3 fish fed')).toBeVisible();
+    await page.getByRole('button',{name:'Surface'}).tap();
+    expect(await page.evaluate(f=>window.__littleOcean.fishObjects.includes(f),registered)).toBe(true);
+    await page.reload();await page.getByRole('button',{name:'Submarine dive'}).tap();
+    await expect(page.locator('.mission-type')).toContainText('02');
+    await expect(page.locator('.wallet b')).toHaveText(String(balance-cost));
+    await page.getByRole('button',{name:'Surface'}).tap();await page.getByRole('button',{name:'Feed the fish'}).tap();
+    expect(errors).toEqual([]);
+  });
+}
+
+test('an equipped patrol feeds wild fish in an empty tank and its hatchling retrieves treasure',async({page})=>{
+  await page.goto('/');
+  await page.evaluate(()=>{
+    localStorage.setItem('little-ocean-hidden',JSON.stringify(Array.from({length:8},(_,i)=>'sample-'+(i+1))));
+    localStorage.setItem('little-ocean-pelagic-log-v1',JSON.stringify({shells:0,trips:1,buddy:true,feeder:true}));
+  });
+  await page.reload();await page.getByRole('button',{name:'Submarine dive'}).tap();
+  await expect(page.locator('.mission strong')).toHaveText('Feed Silverside school');
+  // Place the stopped vehicle beyond manual pickup distance. Only the helper can fetch it.
+  await page.evaluate(()=>{
+    const {scene,dive}=window.__littleOcean,shell=scene.getObjectByName('Treasure shell');
+    dive.sub.position.copy(shell.position);dive.sub.position.x+=2.8;
+  });
+  await expect.poll(()=>page.locator('.wallet b').innerText()).not.toBe('0');
+  await page.evaluate(()=>{
+    const {dive,time,bounds}=window.__littleOcean,a=time*.13;
+    dive.sub.position.set(Math.min(10,bounds*.8)*Math.sin(a),1.5+.48*Math.sin(2*a),-7+2.4*Math.cos(a)+6.5);
+  });
+  await expect(page.locator('.snack')).toHaveClass(/in-range/);
+  await page.getByRole('button',{name:'Snack',exact:true}).tap();
+  await expect(page.getByLabel('1 of 3 fish fed')).toBeVisible();
+});
+
+test('coin trails and consecutive ring crossings credit the wallet and show point bursts',async({page})=>{
+  await page.goto('/');await page.getByRole('button',{name:'Submarine dive'}).tap();
+  await expect(page.locator('.wallet')).toBeVisible();
+  const counts=await page.evaluate(()=>{
+    const {scene}=window.__littleOcean;
+    return ['Treasure shell','Reef bubble gate','Delivery bubble gate'].map(name=>scene.getObjectsByProperty('name',name).length);
+  });
+  expect(counts).toEqual([30,6,5]);
+  const wallet=page.locator('.wallet b');
+  const balance=Number(await wallet.innerText());
+  await page.evaluate(()=>{
+    const {scene,dive}=window.__littleOcean;
+    const shell=scene.getObjectByName('Treasure shell');
+    shell.position.set(0,shell.position.y,-2);
+    dive.sub.position.copy(shell.position);
+  });
+  await expect(page.locator('.coin-points strong').first()).toHaveText('+1');
+  await expect(wallet).toHaveText(String(balance+1));
+  // Cross two bonus gates on the same heading using the normal forward control.
+  for(let n=1;n<=2;n++){
+    await page.evaluate(()=>{
+      const {scene,dive}=window.__littleOcean,gate=scene.getObjectsByProperty('name','Reef bubble gate').find(g=>g.visible);
+      // Position a test gate away from shell trails. Its normal faces the moving vehicle.
+      const heading=dive.sub.position.clone().set(0,0,-1).applyQuaternion(dive.sub.quaternion);
+      dive.sub.position.set(0,.65,-2);
+      gate.position.copy(dive.sub.position).addScaledVector(heading,.46);
+      gate.quaternion.setFromUnitVectors(heading.clone().set(0,0,1),heading);
+      document.querySelector('.ocean-canvas canvas').focus();
+    });
+    await page.keyboard.down('w');
+    await expect(page.locator('.gate-points strong').filter({hasText:'+'+n}).first()).toBeVisible();
+    await page.keyboard.up('w');
+  }
+  await expect(wallet).toHaveText(String(balance+4));
+  await expect(page.locator('.pickup-origin')).toHaveCount(0);
+});
