@@ -1,4 +1,5 @@
-import {TYPES,bodyOutline,toPaper} from './fish.js';
+import LEGACY_ZOO from './zoo-legacy-definitions.json' with {type:'json'};
+import {ALL_TYPES as TYPES,bodyOutline,toPaper} from './fish.js';
 
 const WIDTH=1000,HEIGHT=640,masks=new Map();
 function path(ctx,points){
@@ -8,7 +9,7 @@ function contourMasks(type,legacyModel){
  const key=legacyModel?`legacy-${legacyModel}`:type;
  if(masks.has(key))return masks.get(key);
  const stencil=document.createElement('canvas');stencil.width=WIDTH;stencil.height=HEIGHT;
- const ctx=stencil.getContext('2d',{willReadFrequently:true});let t=TYPES[type];
+ const ctx=stencil.getContext('2d',{willReadFrequently:true});let t=legacyModel==='zoo-v1'?LEGACY_ZOO[type]:TYPES[type];
  // The original reef sheets used the unflipped silhouette; angelfish also had
  // a slightly narrower body and tail. Keep their saved artwork compatible.
  if(legacyModel==='angel'||legacyModel==='tropical'){

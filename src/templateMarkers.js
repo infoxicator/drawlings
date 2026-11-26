@@ -7,15 +7,20 @@ export const MARKER_SIZE=64;
 export const MARKER_POSITIONS=[[24,24],[1120,24],[1120,760],[24,760]];
 const dictionary=new aruco.AR.Dictionary(MARKER_DICTIONARY);
 // The page margins are trimmed; marker-to-drawing geometry is unchanged.
-// IDs 40–55 permanently describe the version-5 boards. Future layouts need new IDs.
+// IDs 40–55 are aquarium boards; 200–231 are legacy zoo boards; 120–151 are reference-based zoo boards.
 export function markerId(type,corner){
  const index=TEMPLATE_TYPES.indexOf(type);
  if(index<0||!Number.isInteger(corner)||corner<0||corner>3)throw new Error('Unknown template marker');
- return 40+index*4+corner;
+ if(type==='buffalo')return 152+corner;
+ return (index<4?40+index*4:120+(index-4)*4)+corner;
 }
 export function markerIdentity(id){
- if(!Number.isInteger(id)||id<40||id>55)return null;
- return {type:TEMPLATE_TYPES[Math.floor((id-40)/4)],corner:(id-40)%4,version:5};
+ if(!Number.isInteger(id))return null;
+ if(id>=152&&id<=155)return {type:'buffalo',corner:id-152,version:5,modelVersion:3};
+ const current=id>=120&&id<120+(TEMPLATE_TYPES.length-4)*4;
+ const index=id>=40&&id<=55?Math.floor((id-40)/4):current?4+Math.floor((id-120)/4):id>=200&&id<200+(TEMPLATE_TYPES.length-4)*4?4+Math.floor((id-200)/4):-1;
+ if(index<0)return null;
+ return {type:TEMPLATE_TYPES[index],corner:id%4,version:5,...(index>=4?{modelVersion:current?2:1}:{})};
 }
 export function markerCorners(corner){const [x,y]=MARKER_POSITIONS[corner],s=MARKER_SIZE;return [[x,y],[x+s,y],[x+s,y+s],[x,y+s]];}
 export function markerSVG(type,corner){

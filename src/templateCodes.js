@@ -1,6 +1,6 @@
 import qrcode from 'qrcode-generator';
 export const TEMPLATE_VERSION = 5;
-export const TEMPLATE_TYPES = ['tropical','puffer','dolphin','jellyfish'];
+export const TEMPLATE_TYPES = ['tropical','puffer','dolphin','jellyfish','zebra','lion','pangolin','elephant','buffalo','rhino','butterfly','eagle'];
 export function templatePayload(type){
  if(!TEMPLATE_TYPES.includes(type))throw new Error('Unknown colouring sheet');
  return `LITTLEOCEAN:4:${type.toUpperCase()}`;

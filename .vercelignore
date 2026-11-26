@@ -7,3 +7,6 @@ playwright-report/
 test-results/
 .env*
 scripts/__pycache__/
+
+scripts/zoo/geometry.json
+scripts/zoo/__pycache__/

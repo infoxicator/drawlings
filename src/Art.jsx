@@ -1,8 +1,15 @@
+import buffaloV2 from './buffalo-v2-clip.json' with {type:'json'};
+import LEGACY_ZOO from './zoo-legacy-definitions.json' with {type:'json'};
 import React,{useId,useMemo} from 'react';
-import {TYPES,outlineSVG,demoCanvas,toPaper,bodyOutline} from './fish.js';
+import {ALL_TYPES as TYPES,outlineSVG,demoCanvas,toPaper,bodyOutline} from './fish.js';
 export default function FishArt({fish,plain=false,className=''}){
- const id=useId().replace(/:/g,'');const t=TYPES[fish.type];const art=useMemo(()=>fish.artwork||(!plain?demoCanvas(fish.type,fish.palette||0,fish.name).toDataURL():null),[fish.artwork,fish.type,fish.palette,fish.name,plain]);
- return <svg className={`fish-art ${className}`} viewBox="0 0 1000 640" role="img" aria-label={plain?`${t.label} colouring template`:`${fish.name||t.label}, a hand-coloured ${t.label.toLowerCase()}`}><defs><clipPath id={id}><polygon points={bodyOutline(fish.type).map(p=>toPaper(p).join(',')).join(' ')}/>{t.nose&&<ellipse cx={toPaper([t.nose.x,t.nose.y])[0]} cy={toPaper([t.nose.x,t.nose.y])[1]} rx={t.nose.width*1000/3.3} ry={t.nose.height*1000/3.3}/>}{t.fins.map((p,i)=><polygon key={i} points={p.map(p=>toPaper(p).join(',')).join(' ')}/>)}</clipPath></defs>{art&&<image href={art} width="1000" height="640" clipPath={`url(#${id})`}/>}{plain&&<g dangerouslySetInnerHTML={{__html:outlineSVG(fish.type,'#fffefa','#345257')}}/>}</svg>;
+ const id=useId().replace(/:/g,'');let t=TYPES[fish.type];
+ if(fish.artwork&&t.habitat==='zoo'){
+  if((fish.modelVersion??1)===1)t=LEGACY_ZOO[fish.type];
+  else if(fish.type==='buffalo'&&fish.modelVersion===2)t=buffaloV2;
+ }
+ const art=useMemo(()=>fish.artwork||(!plain?demoCanvas(fish.type,fish.palette||0,fish.name).toDataURL():null),[fish.artwork,fish.type,fish.palette,fish.name,plain]);
+ return <svg className={`fish-art ${className}`} viewBox="0 0 1000 640" role="img" aria-label={plain?`${t.label} colouring template`:`${fish.name||t.label}, a hand-coloured ${t.label.toLowerCase()}`}><defs><clipPath id={id}><polygon points={(t.outline||bodyOutline(fish.type)).map(p=>toPaper(p).join(',')).join(' ')}/>{t.nose&&<ellipse cx={toPaper([t.nose.x,t.nose.y])[0]} cy={toPaper([t.nose.x,t.nose.y])[1]} rx={t.nose.width*1000/3.3} ry={t.nose.height*1000/3.3}/>}{t.fins.map((p,i)=><polygon key={i} points={p.map(p=>toPaper(p).join(',')).join(' ')}/>)}</clipPath></defs>{art&&<image href={art} width="1000" height="640" clipPath={`url(#${id})`}/>}{plain&&<g dangerouslySetInnerHTML={{__html:outlineSVG(fish.type,'#fffefa','#345257')}}/>}</svg>;
 }
 export function downloadTemplate(type){const a=document.createElement('a');a.href=`/templates/${type}.svg`;a.download=`little-ocean-${type}-template.svg`;a.click();}
 export function printTemplate(type){

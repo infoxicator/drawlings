@@ -12,3 +12,7 @@ tmp/
 __pycache__/
 *.py[cod]
 output/verification/
+
+# Reproducible intermediate geometry (the exported models are versioned).
+scripts/zoo/geometry.json
+scripts/zoo/__pycache__/
