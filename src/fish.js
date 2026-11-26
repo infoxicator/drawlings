@@ -1,4 +1,6 @@
 // The printable silhouette, Blender surface and scanned artwork share one coordinate system.
+import {zooFaceSVG,zooOutlineSVG,zooDemoCanvas} from './zooArt.js';
+import ZOO_TYPES from './zoo-definitions.json' with {type:'json'};
 import {TEMPLATE_VERSION} from './templateCodes.js';
 import {markerSheetSVG,SHEET} from './templateMarkers.js';
 export {TEMPLATE_VERSION} from './templateCodes.js';
@@ -18,7 +20,8 @@ const reefTail=curve([-.78,.10],[[-1.03,.12,-1.36,.46,-1.54,.48],[-1.39,.23,-1.2
 const reefDorsal=curve([.85,.64],[[.64,.97,.09,1.01,-.31,.83],[-.54,.72,-.71,.42,-.78,.25],[-.35,.66,.28,.73,.85,.64]]);
 const reefAnal=curve([.58,-.25],[[.28,-.59,.18,-.89,.08,-1.01],[-.15,-.94,-.45,-.63,-.78,-.21],[-.41,-.40,.11,-.39,.58,-.25]]);
 const pectoral=curve([.49,.02],[[.29,-.03,.08,-.22,-.02,-.40],[.25,-.40,.49,-.18,.49,.02]]);
-export const TYPES={
+const TYPES={
+ ...ZOO_TYPES,
  tropical:{label:'Tropical fish',subtitle:'A colourful little explorer',width:1.04,height:.86,depth:.32,mouth:{x:1.025,y:.515,width:.095,height:.017,projection:.047},outline:reefBody,eye:[.64,.40,.165],fins:[reefTail,reefDorsal,reefAnal,pectoral],pectoralIndex:3},
  puffer:{label:'Pufferfish',subtitle:'Small fish, big personality',width:.89,height:.77,depth:.48,mouth:{x:.90,y:.015,width:.10,height:.023,projection:.055},outline:curve([.973,.02],[[.982,.12,.80,.34,.69,.49],[.48,.85,-.12,.86,-.51,.58],[-.88,.27,-.86,-.36,-.47,-.60],[-.09,-.82,.56,-.73,.76,-.36],[.84,-.24,.975,-.09,.973,.02]]),eye:[.56,.30,.12],fins:[curve([-.67,.1],[[-.89,.12,-1.19,.43,-1.34,.41],[-1.24,.07,-1.24,-.22,-1.33,-.43],[-1.10,-.42,-.82,-.17,-.67,-.1],[-.64,-.02,-.64,.03,-.67,.1]]),curve([.27,.63],[[.24,.81,.05,.92,-.11,.91],[-.21,.91,-.35,.79,-.40,.68],[-.10,.72,.08,.71,.27,.63]]),curve([.24,-.58],[[.12,-.79,-.01,-.91,-.18,-.86],[-.26,-.82,-.28,-.70,-.30,-.63],[-.10,-.69,.12,-.67,.24,-.58]]),pectoral],pectoralIndex:3},
  dolphin:{label:'Dolphin',subtitle:'A playful ocean acrobat',width:1.55,height:.49,depth:.31,eye:[1.02,.15,.045],outline:curve([-1.26,-.035],[
@@ -61,13 +64,13 @@ export function bodySections(type){if(type==='jellyfish')return null;const point
 export const PALETTES=[['#efce31','#ef603d','#fff6be'],['#58cddd','#fa4e59','#f5e968'],['#ed97b4','#bb4499','#ffe0df'],['#b69bed','#7564ce','#efe4ff'],['#f4ae57','#eb6455','#ffeeae'],['#8bd98c','#398d91','#edfccb']];
 const paperPoints=points=>points.map(p=>toPaper(p).join(',')).join(' ');
 function mouthSVG(type,stroke){const t=TYPES[type];if(!t.mouth)return '';const m=t.mouth,a=toPaper([m.x+m.projection,m.y]),b=toPaper([m.x-.11,m.y-.02]),c=toPaper([m.x-.20,m.y+.008]);return `<path d="M${a} Q${b} ${c}" fill="none" stroke="${stroke}" stroke-width="2.4" stroke-linecap="round"/>`;}
-export function faceSVG(type,stroke='#344e56',coloured=false){const t=TYPES[type];if(type==='jellyfish')return [-.22,.22].map(x=>{const [px,py]=toPaper([x,.4]);return `<ellipse cx="${px}" cy="${py}" rx="17" ry="22" fill="white" stroke="${stroke}" stroke-width="2"/><circle cx="${px+3}" cy="${py}" r="8" fill="${stroke}"/>`;}).join('');
+export function faceSVG(type,stroke='#344e56',coloured=false){const t=TYPES[type];if(t.parts)return zooFaceSVG(t,stroke);if(type==='jellyfish')return [-.22,.22].map(x=>{const [px,py]=toPaper([x,.4]);return `<ellipse cx="${px}" cy="${py}" rx="17" ry="22" fill="white" stroke="${stroke}" stroke-width="2"/><circle cx="${px+3}" cy="${py}" r="8" fill="${stroke}"/>`;}).join('');
  const [x,y]=toPaper(t.eye),radius=t.eye[2]*1000/3.3;
  if(type==='dolphin')return `<ellipse cx="${x}" cy="${y}" rx="${radius*.72}" ry="${radius}" fill="${coloured?'#62434b':stroke}"/><path d="M ${toPaper([1.47,-.12])} Q ${toPaper([1.12,-.18])} ${toPaper([.95,-.07])}" fill="none" stroke="${coloured?'#e74669':stroke}" stroke-width="3" stroke-linecap="round"/>`;
  return `<circle cx="${x}" cy="${y}" r="${radius}" fill="#fffcf1" stroke="${stroke}" stroke-width="1.6"/><ellipse cx="${x+radius*.09}" cy="${y+radius*.04}" rx="${radius*.48}" ry="${radius*.57}" fill="${coloured?'#279da8':stroke}"/><ellipse cx="${x+radius*.12}" cy="${y+radius*.05}" rx="${radius*.19}" ry="${radius*.28}" fill="#185c71"/><circle cx="${x+radius*.20}" cy="${y-radius*.22}" r="${radius*.07}" fill="#fffffa"/>${mouthSVG(type,stroke)}`;
 }
 export function outlineSVG(type,fill='white',stroke='#32454a'){
- const t=TYPES[type],fin=(f,i)=>`<polygon points="${paperPoints(f)}" fill="${fill}" stroke="${stroke}" stroke-width="1.6" stroke-linejoin="round"/>`;
+ const t=TYPES[type];if(t.parts)return zooOutlineSVG(t,fill,stroke);const fin=(f,i)=>`<polygon points="${paperPoints(f)}" fill="${fill}" stroke="${stroke}" stroke-width="1.6" stroke-linejoin="round"/>`;
  return t.fins.filter((_,i)=>i!==t.pectoralIndex).map(fin).join('')+`<polygon points="${paperPoints(bodyOutline(type))}" fill="${fill}" stroke="${stroke}" stroke-width="2"/>`+(t.pectoralIndex!==undefined?fin(t.fins[t.pectoralIndex],t.pectoralIndex):'')+faceSVG(type,stroke);
 }
 export function templateSVG(type){return `<svg xmlns="http://www.w3.org/2000/svg" width="${SHEET.width}" height="${SHEET.height}" viewBox="0 0 ${SHEET.width} ${SHEET.height}"><rect width="${SHEET.width}" height="${SHEET.height}" fill="white"/>${markerSheetSVG(type)}<g id="drawing-area" transform="translate(${SHEET.x},${SHEET.y})"><rect x="0" y="0" width="1000" height="640" fill="none" stroke="#87999b" stroke-width="1.5"/>${outlineSVG(type)}</g></svg>`;}
@@ -83,6 +86,7 @@ function drawFace(g,type){const t=TYPES[type];if(type==='jellyfish'){for(const e
 // These imperfect strokes are artwork, not a generated replacement for an uploaded drawing.
 function writeLea(g){g.strokeStyle='#88c925';g.lineWidth=11;g.lineCap='round';g.lineJoin='round';g.beginPath();g.moveTo(420,278);g.quadraticCurveTo(425,340,412,381);g.lineTo(455,381);g.moveTo(487,350);g.bezierCurveTo(535,354,524,317,499,338);g.bezierCurveTo(465,366,495,391,521,378);g.moveTo(595,346);g.bezierCurveTo(566,324,547,342,555,367);g.bezierCurveTo(564,388,589,379,594,355);g.lineTo(598,382);g.stroke();}
 export function demoCanvas(type,palette=0,name=''){
+ if(TYPES[type].parts)return zooDemoCanvas(TYPES[type]);
  const c=document.createElement('canvas');c.width=1000;c.height=640;const g=c.getContext('2d'),t=TYPES[type],colors=PALETTES[palette%PALETTES.length],r=seededRandom(palette+31);
  g.fillStyle=type==='dolphin'?'#fffdf0':colors[0];g.fillRect(0,0,1000,640);
  if(type==='dolphin'){
@@ -111,3 +115,6 @@ export function demoCanvas(type,palette=0,name=''){
  return c;
 }
 export function createSamples(){return [{id:'sample-1',type:'tropical',name:'Bubbles',artist:'Leo',palette:1},{id:'sample-2',type:'tropical',name:'Sunny',artist:'Mia',palette:0},{id:'sample-3',type:'puffer',name:'Peaches',artist:'Mia',palette:2},{id:'sample-4',type:'tropical',name:'Luna',artist:'Leo',palette:3},{id:'sample-5',type:'tropical',name:'Clementine',artist:'Mia',palette:4},{id:'sample-6',type:'puffer',name:'Pickle',artist:'Leo',palette:5},{id:'sample-7',type:'dolphin',name:'Lea',artist:'Lea',palette:1},{id:'sample-8',type:'jellyfish',name:'Jellybean',artist:'Leo',palette:0}];}
+
+const OCEAN_TYPES=Object.fromEntries(Object.entries(TYPES).filter(([,t])=>t.habitat!=='zoo'));
+export {OCEAN_TYPES as TYPES,TYPES as ALL_TYPES};

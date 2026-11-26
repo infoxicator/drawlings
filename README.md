@@ -122,3 +122,49 @@ The scanner fits a projective transform using all 16 detected marker corners, th
 Previously printed version-4 QR sheets still identify their model and offer the existing manual alignment flow. QR data is never opened as a URL. Saved fish remain compatible. Reprint the version-5 pack to use automatic alignment.
 
 `tests/markers.test.js` checks geometric fitting, rejection cases and real printed-photo marker observations across rotation, resizing and JPEG compression. `tests/fixtures/markerPhotos.js` supplies browser fixtures with handwriting, perspective, four rotations, a blue cast and missing markers; `tests/markers.e2e.spec.js` exercises these plus upload, 3D texture transfer, movement and reload persistence. Legacy QR regressions remain in `tests/e2e.spec.js`.
+
+### Little Zoo
+
+Open **Zoo** in the navigation for a separate meadow with zebra, lion, pangolin,
+elephant, buffalo, rhino, butterfly and eagle. Its colouring sheets and drawing/photo
+creator use the same 1000 × 640 paper projection and local storage as the aquarium.
+Zoo drawings are kept separate from aquarium collections and aquarium cloud sharing.
+The habitat supports pause, gathering/feeding, tapping animals, screenshots and full screen.
+
+The zoo builds its characters from the same traced paths used by the printable
+sheets. The side profile, facial landmarks, markings and foot outlines come from
+the reference. The sculpt adds depth along the third axis. Each vertex keeps its
+paper coordinates as the skeleton walks or flies. The eagle unfolds its printed
+wings into flight space, and the butterfly uses the sheet as its overhead view.
+Children's drawings replace the sample coat, including the printed eyes and mouth.
+
+Open an animal in **My animals** to inspect it. Drag to orbit and scroll or
+pinch to zoom. The six land animals use planted feet and a shared skin across
+their joints. The eagle alternates wingbeats and glides while banking in turns.
+
+Rebuild from the repository root.
+
+```sh
+uv run --with scipy --with shapely --with pillow python scripts/zoo/build_geometry.py
+/Applications/Blender.app/Contents/MacOS/Blender -b -t 4 --python-exit-code 1 --python scripts/create_zoo.py -- --render
+node scripts/sync_zoo_templates.mjs
+```
+
+`reference_shapes.py` is the source for the sheets. `sculpt_animals.py` adds
+cross-sections, relief and the editable armatures. The original paper projection
+is the first UV set. The drawing UV set extends nearby ink onto hidden surfaces
+that become exposed in motion. The gallery is in `public/models/little-zoo.blend`
+and the studio portraits are in `output/zoo-review/`.
+
+New zoo sheets reserve marker IDs 120–151 and save `modelVersion: 2`. Earlier sheets
+(200–231) and saved drawings retain their original models in `models/zoo-v1/`, so
+existing colouring is not remapped onto a different silhouette. Aquarium IDs 40–55
+remain unchanged. Mixing markers from different model generations is rejected.
+
+For a drawing made on one of the supplied square reference images, choose the
+matching species during photo alignment and enable **This is one of the original
+square animal templates**. Align the whole square page; the app fits it to the new
+model without stretching the drawing. Current marker sheets align automatically.
+
+`npm test` verifies the exported paint coordinates, template bounds, both marker
+generations, and the skinned wings carrying the butterfly's spots.

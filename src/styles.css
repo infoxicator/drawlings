@@ -39,6 +39,7 @@
  .header-actions{display:flex;position:absolute;right:0;top:20px}
  .brand-button{margin-right:auto;margin-left:0}
 }
+.zoo-heading{display:flex;justify-content:space-between;align-items:center;margin:30px 0 24px;gap:20px}.zoo-eyebrow{font-size:9px;letter-spacing:2.7px;color:#b5cb97}.zoo-heading h1{font-family:Manrope,sans-serif;font-size:38px;letter-spacing:-1.6px;margin:6px 0}.zoo-heading h1 span{color:#c2df90}.zoo-heading p{color:#9db3a7;font-size:13px}.zoo-heading .primary{background:#d2e8ad;color:#284536}.zoo-tabs{display:flex;gap:6px;margin-bottom:19px;flex-wrap:wrap}.zoo-tabs button{background:transparent;color:#9bb4a7;border-radius:24px;padding:10px 17px;font-size:12px}.zoo-tabs button.active{background:#c4e0a919;color:#d2e8ad}.zoo-stage{background:#b8dbca;height:560px;border-color:#cce5b323}.zoo-scene-label{position:absolute;left:27px;top:25px;color:#315443;font-size:10px;font-weight:700;letter-spacing:2px;pointer-events:none}.zoo-scene-label small{display:block;font-weight:400;letter-spacing:.3px;font-size:11px;margin:8px 0 0 14px;color:#5d7b67}.live-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:#69975b;margin-right:8px}.zoo-stage .glass-icon,.zoo-stage .ocean-controls{background:#284a3bd9;border-color:#ffffff2a}.zoo-caption{display:flex;justify-content:space-between;gap:15px;color:#91a998;font-size:11px;margin:16px 0 25px}.zoo-caption span:first-child{display:flex;align-items:center;gap:7px}.zoo-template-grid{margin-top:28px}.zoo-template-grid .template-info h2{margin-bottom:14px}@media(max-width:600px){.zoo-heading{align-items:flex-start;flex-direction:column}.zoo-heading h1{font-size:32px}.zoo-stage{height:510px}.zoo-tabs button{padding:10px;font-size:10px}.zoo-caption{flex-direction:column;font-size:10px}.zoo-scene-label{left:18px;font-size:8px}.main-nav button{padding:9px 7px;gap:4px}}
 
 .dive-launch,.dive-error{position:absolute;left:20px;top:20px;z-index:2;border-radius:22px;padding:0 17px;min-height:44px;display:flex;align-items:center;gap:8px;background:#ffcd70;color:#173a3c;font-size:14px;font-weight:700}
 .dive-error{top:72px}.aquarium-stage:has(.ocean-canvas[data-ready="false"]) .dive-launch{visibility:hidden}
@@ -63,6 +64,10 @@ body:has(.patrol){overflow:hidden}.aquarium-stage:has(.patrol) :is(.stage-top,.s
 
 .patrol-tools{display:flex;align-items:center;gap:7px}.patrol .patrol-audio{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--panel);border:1px solid #bce6cd42}@media(max-width:530px){.patrol-tools{flex-direction:column-reverse;gap:5px}}
 
+.zoo-page .detail-modal{width:min(660px,100%)}
+.zoo-page .detail-preview{height:clamp(245px,42dvh,410px);overflow:hidden;border-radius:18px;background:radial-gradient(ellipse at 50% 65%,#faf6eb 10%,#ececdd 74%,#e4e8d9 100%)}
+.zoo-page .fish-preview canvas{cursor:grab}
+.zoo-page .fish-preview canvas:active{cursor:grabbing}
 
 .pickup-layer{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:2}
 .pickup-origin{position:absolute}.pickup-token{position:absolute;left:0;top:0;width:16px;height:16px;border-radius:50%;border:2px solid #ffe78c;background:#e9ae38;box-shadow:inset 0 0 0 2px #be802a,0 0 9px #ffd886;animation:bank-token .67s cubic-bezier(.44,.02,.83,.54) both}

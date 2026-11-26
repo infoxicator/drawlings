@@ -31,6 +31,7 @@ export default function Creator({initialType,onClose,onRelease,notify,shared=fal
   setProcessing(true);const url=URL.createObjectURL(file);
   try{const im=await new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(new Error('We couldn’t read that photo. Please try another image.'));im.src=url;});if(im.naturalWidth<100||im.naturalHeight<100)throw new Error('Please use a larger photo so we can see the drawing clearly.');const s=Math.min(1,2400/Math.max(im.naturalWidth,im.naturalHeight));const c=document.createElement('canvas');c.width=im.naturalWidth*s;c.height=im.naturalHeight*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);const photo=await new Promise(resolve=>{const i=new Image();i.onload=()=>resolve(i);i.src=c.toDataURL('image/jpeg',.94);});let result=identifyTemplate(photo);const upright=result.status==='identified'?await rotatePhoto(photo,-result.quarterTurns):photo;
    if(upright!==photo)result=identifyTemplate(upright);
+   if(result.status==='identified'&&!TYPES[result.type])throw new Error('This is a zoo sheet. Please open the Zoo to add this animal.');
    setIdentification(result);setType(result.status==='identified'?result.type:'');
    const corners=result.corners||(result.method==='qr'?detectCorners(upright):null);
    setImage(upright);setPoints(corners||(result.version===4?legacyPage:fullPage));setDetected(!!corners);setMode('align');

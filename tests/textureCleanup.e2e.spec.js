@@ -5,7 +5,7 @@ for(const {type,legacyModel} of [...['tropical','puffer','dolphin','jellyfish'].
  test(`${legacyModel?`legacy-${legacyModel}`:type}: removes printed contours and preserves coloured contours, handwriting, and faces`,async({page})=>{
   await page.goto('/');
   const result=await page.evaluate(async({type,legacyModel})=>{
-   const {outlineSVG,TYPES,toPaper}=await import('/src/fish.js');
+   const {outlineSVG,ALL_TYPES:TYPES,toPaper}=await import('/src/fish.js');
    const {cleanTemplateTexture}=await import('/src/textureCleanup.js');
    let templateType=type;
    if(legacyModel){

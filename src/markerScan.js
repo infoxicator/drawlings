@@ -20,10 +20,10 @@ export function deduplicateMarkers(markers){
 export function alignMarkers(markers,width,height){
  const known=deduplicateMarkers(markers.map(m=>({...m,identity:markerIdentity(m.id)})).filter(m=>m.identity&&m.hammingDistance<=2));
  if(!known.length)return null;
- if(new Set(known.map(m=>m.identity.type)).size>1||new Set(known.map(m=>m.id)).size!==known.length)return {status:'conflict',method:'markers'};
- const {type,version}=known[0].identity;
+ if(new Set(known.map(m=>`${m.identity.type}:${m.identity.modelVersion||0}`)).size>1||new Set(known.map(m=>m.id)).size!==known.length)return {status:'conflict',method:'markers'};
+ const {type,version,modelVersion}=known[0].identity;
  const edge=known[0].corners,angle=Math.atan2(edge[1].y-edge[0].y,edge[1].x-edge[0].x);
- const result={status:'identified',method:'markers',type,version,quarterTurns:((Math.round(angle/(Math.PI/2))%4)+4)%4,markerCount:known.length,alignment:'review',reason:'missing-markers'};
+ const result={status:'identified',method:'markers',type,version,...(modelVersion?{modelVersion}:{}),quarterTurns:((Math.round(angle/(Math.PI/2))%4)+4)%4,markerCount:known.length,alignment:'review',reason:'missing-markers'};
  if(known.length<3)return result;
  const paper=known.flatMap(m=>markerCorners(m.identity.corner)),photo=known.flatMap(m=>m.corners.map(p=>[p.x,p.y]));
  try{
