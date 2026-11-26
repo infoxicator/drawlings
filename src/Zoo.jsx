@@ -10,7 +10,7 @@ import {makeWalker,advanceWalker,stepFeet,walkBodyPose,groundHeight,resolveWalke
 import {zooMeshes} from './zooMeshes.js';
 import {createLandRig,rigLegacyLegs} from './zooRig.js';
 const loader=new GLTFLoader(),cache=new Map();
-const asset=name=>{if(!cache.has(name))cache.set(name,loader.loadAsync(`/models/${name}.glb?v=zoo-faces-5`).catch(e=>{cache.delete(name);throw e;}));return cache.get(name);};
+const asset=name=>{if(!cache.has(name))cache.set(name,loader.loadAsync(`/models/${name}.glb?v=zoo-walking-joints-7`).catch(e=>{cache.delete(name);throw e;}));return cache.get(name);};
 const studioFloor=()=>0;
 const colours={zebra:'#eee9db',lion:'#e4ae54',pangolin:'#a37a50',elephant:'#a7b5b1',buffalo:'#716553',rhino:'#a7a89a',butterfly:'#e69ac7',eagle:'#668dca'};
 export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onError,onTap,onArrivalStarted}={}){
@@ -74,8 +74,8 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
  async function setFish(list,{arrivalId}={}){const token=++version;const loaded=[];try{
   await Promise.all(list.map(async(f,i)=>{
    const legacy=!!f.artwork&&(f.modelVersion??1)===1;
-   const previousBuffalo=f.artwork&&f.type==='buffalo'&&f.modelVersion===2;
-   const g=await asset(legacy?`zoo-v1/${f.type}`:previousBuffalo?'zoo-v2/buffalo':f.type);let texture;
+   const previousSheet=f.artwork&&f.modelVersion===2&&['buffalo','lion'].includes(f.type);
+   const g=await asset(legacy?`zoo-v1/${f.type}`:previousSheet?`zoo-v2/${f.type}`:f.type);let texture;
    if(f.artwork){const img=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error('Drawing could not load'));im.src=f.artwork;});texture=new THREE.CanvasTexture(!legacy||f.templateLines===false?img:cleanTemplateTexture(img,f.type,'zoo-v1'));texture.channel=legacy?0:1;texture.flipY=false;texture.colorSpace=THREE.SRGBColorSpace;}
    const model=legacy?g.scene.clone(true):cloneRig(g.scene),materials=[],legs=[],wings=[],wrists=[];let head,tail,trunk;
    model.traverse(o=>{

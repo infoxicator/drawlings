@@ -8,15 +8,17 @@ export const MARKER_POSITIONS=[[24,24],[1120,24],[1120,760],[24,760]];
 const dictionary=new aruco.AR.Dictionary(MARKER_DICTIONARY);
 // The page margins are trimmed; marker-to-drawing geometry is unchanged.
 // Zoo generations use distinct IDs so a photo selects its matching skin.
-// Aquarium 40–55, original zoo 200–231, second zoo 120–151, revised buffalo 152–155.
+// Aquarium 40–55, original zoo 200–231, second zoo 120–151, revised buffalo 152–155 and lion 156–159.
 export function markerId(type,corner){
  const index=TEMPLATE_TYPES.indexOf(type);
  if(index<0||!Number.isInteger(corner)||corner<0||corner>3)throw new Error('Unknown template marker');
+ if(type==='lion')return 156+corner;
  if(type==='buffalo')return 152+corner;
  return (index<4?40+index*4:120+(index-4)*4)+corner;
 }
 export function markerIdentity(id){
  if(!Number.isInteger(id))return null;
+ if(id>=156&&id<=159)return {type:'lion',corner:id-156,version:5,modelVersion:3};
  if(id>=152&&id<=155)return {type:'buffalo',corner:id-152,version:5,modelVersion:3};
  const current=id>=120&&id<120+(TEMPLATE_TYPES.length-4)*4;
  const index=id>=40&&id<=55?Math.floor((id-40)/4):current?4+Math.floor((id-120)/4):id>=200&&id<200+(TEMPLATE_TYPES.length-4)*4?4+Math.floor((id-200)/4):-1;

@@ -15,7 +15,10 @@ export function createLandRig(model,type){
   const hip=model.getObjectByName(`WalkHip_${type}_${i}`),knee=model.getObjectByName(`WalkKnee_${type}_${i}`),ankle=model.getObjectByName(`WalkAnkle_${type}_${i}`);
   if(!hip||!knee||!ankle)throw new Error('Animal model is missing its four-leg rig');
   const point=hip.getWorldPosition(new THREE.Vector3());
-  return {hip,knee,ankle,upper:hip.userData.upperLength,lower:hip.userData.lowerLength,sole:hip.userData.footHeight,x:point.x,y:point.y,z:point.z};
+  const fore=i%2===1;
+  const distal=model.getObjectByName(`Walk${fore?'Carpus':'Hock'}_${type}_${i}`);
+  const bindAngle=bone=>Math.atan2(bone.position.x,-bone.position.y);
+  return {hip,knee,distal,fore,ankle,thighBind:bindAngle(knee),shinBind:bindAngle(distal||ankle),pawBind:bindAngle(ankle),upper:hip.userData.upperLength,lower:hip.userData.lowerLength,sole:hip.userData.footHeight,x:point.x,y:point.y,z:point.z};
  });
  // The paper contour and the underside of a rounded, sculpted hoof can
  // differ. Measure the contact surface in the exported bind geometry once.
@@ -23,11 +26,15 @@ export function createLandRig(model,type){
  model.traverse(mesh=>{
   if(!mesh.isSkinnedMesh)return;
   const {position,skinIndex,skinWeight}=mesh.geometry.attributes;
+  const stance=mesh.morphTargetDictionary?.WalkingStance;
+  const unfolded=stance===undefined?null:mesh.geometry.morphAttributes.position[stance];
+  if(unfolded)mesh.morphTargetInfluences[stance]=1;
   const slots=mesh.skeleton.bones.map(b=>limbs.findIndex(l=>l.ankle===b));
   if(!slots.some(i=>i>=0))return;
   const m=mesh.matrixWorld.elements;
   for(let v=0;v<position.count;v++){
-   const y=m[1]*position.getX(v)+m[5]*position.getY(v)+m[9]*position.getZ(v)+m[13];
+   let y=m[1]*position.getX(v)+m[5]*position.getY(v)+m[9]*position.getZ(v)+m[13];
+   if(unfolded)y+=m[1]*unfolded.getX(v)+m[5]*unfolded.getY(v)+m[9]*unfolded.getZ(v);
    if(y>.22)continue;
    for(let j=0;j<4;j++){
     const i=slots[skinIndex.getComponent(v,j)];
@@ -46,6 +53,7 @@ export function createLandRig(model,type){
   // segment lengths so the same foot arc gives the same joint excursion.
   // Move the joints only when posing; the skin's bind pose still fits the paper.
   far.upper=near.upper;far.lower=near.lower;
+  near.shape=far.shape=near.hip.userData;
  }
  const feet=limbs.map(l=>({x:l.station,y:0,z:l.z}));
  // On separate far limbs the shoulder seam has stationary chest weights.
@@ -74,7 +82,8 @@ export function createLandRig(model,type){
   const limit=p.stride*fraction*.52;
   return clamp(dx*fraction,-limit,limit);
  }
- const ankleOrientation=new THREE.Quaternion(),pitchAxis=new THREE.Vector3(0,0,1);
+ const ankleOrientation=new THREE.Quaternion(),footRotation=new THREE.Quaternion();
+ const pitchAxis=new THREE.Vector3(0,0,1),verticalAxis=new THREE.Vector3(0,1,0);
  const rear=(feet[0].x+feet[2].x)*.5,front=(feet[1].x+feet[3].x)*.5;
  const pivotX=(front+rear)*.5,pivotY=limbs.reduce((sum,l)=>sum+l.y,0)/4;
  // Leave joint flexion for the longest support pose on either side. This
@@ -113,14 +122,46 @@ export function createLandRig(model,type){
    // own side of the centreline while allowing the thigh to tip laterally.
    const side=clamp(v.z||0,-Math.abs(l.z)*.94,Math.abs(l.z)*.94);
    const lateral=-Math.atan2(side,down);
-   const angles=solveLeg(dx,Math.hypot(down,side),l.upper,l.lower,i%2===0?-1:1);
+   const reach=Math.hypot(down,side);
+   let upper=l.upper,lower=l.lower,goalX=dx,goalDown=reach,distalPitch=0,distalLength=0;
+   // In the animal's local frame +X points toward its nose. The elbow
+   // trails the shoulder-to-wrist line; the stifle leads the hip-to-hock line.
+   const bend=l.fore?-1:1;
+   if(l.distal){
+    // Older lion assets contain a hind hock with the original length names.
+    upper=l.shape.proximalLength??l.shape.thighLength;
+    lower=l.shape.middleLength??l.shape.shinLength;
+    distalLength=l.shape.distalLength??l.shape.pasternLength;
+    const distance=Math.hypot(dx,reach);
+    const maxAngle=Math.acos(clamp((distance**2+distalLength**2-(upper+lower-.0001)**2)/
+     (2*Math.max(distance,.0001)*distalLength),-1,1));
+    const restAngle=Math.abs(l.pawBind);
+    const fold=feet[i].swing?Math.sin(Math.PI*feet[i].progress)**2:0;
+    // At mid-swing the lower foreleg tucks back and the heel lifts.
+    // Rotate about the actual hip-to-foot direction so neither joint
+    // reverses as the hoof passes from behind the body to in front of it.
+    distalPitch=Math.atan2(dx,reach)+bend*Math.min(maxAngle,restAngle+fold*(l.fore?p.wristFold:p.hockFold));
+    goalX-=distalLength*Math.sin(distalPitch);
+    goalDown-=distalLength*Math.cos(distalPitch);
+   }
+   const angles=solveLeg(goalX,goalDown,upper,lower,bend);
    l.hip.position.set(l.station+travel,l.y+l.mountShift,l.z);
-   l.knee.position.y=-l.upper;l.ankle.position.y=-l.lower;
+   l.knee.position.set(upper*Math.sin(l.thighBind),-upper*Math.cos(l.thighBind),0);
+   const shinEnd=l.distal||l.ankle;
+   shinEnd.position.set(lower*Math.sin(l.shinBind),-lower*Math.cos(l.shinBind),0);
    if(l.anchor)l.anchor.position.set(l.station-l.x,l.mountShift,0);
-   l.hip.rotation.set(lateral,0,angles.hip,'XZY');
-   l.knee.rotation.z=angles.knee;
-   ankleOrientation.setFromAxisAngle(pitchAxis,pitch-tilt);
-   l.ankle.quaternion.copy(l.hip.quaternion).multiply(l.knee.quaternion).invert().multiply(ankleOrientation);
+   l.hip.rotation.set(lateral,0,angles.hip-l.thighBind,'XZY');
+   l.knee.rotation.z=angles.knee+l.thighBind-l.shinBind;
+   if(l.distal){
+    l.ankle.position.set(distalLength*Math.sin(l.pawBind),-distalLength*Math.cos(l.pawBind),0);
+    l.distal.rotation.z=distalPitch-l.pawBind-(angles.hip+angles.knee-l.shinBind);
+   }
+   ankleOrientation.setFromAxisAngle(pitchAxis,-tilt)
+    .multiply(footRotation.setFromAxisAngle(verticalAxis,v.yaw||0))
+    .multiply(footRotation.setFromAxisAngle(pitchAxis,pitch));
+   l.ankle.quaternion.copy(l.hip.quaternion).multiply(l.knee.quaternion);
+   if(l.distal)l.ankle.quaternion.multiply(l.distal.quaternion);
+   l.ankle.quaternion.invert().multiply(ankleOrientation);
   });
  }};
 }

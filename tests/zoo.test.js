@@ -81,9 +81,9 @@ test('butterfly markings are painted into the four skinned wing membranes',()=>{
  }
 });
 
-test('new buffalo sheets have distinct markers and keep the previous printed skin available',()=>{
- const board=[0,1,2,3].map(corner=>({id:markerId('buffalo',corner),hammingDistance:0,corners:markerCorners(corner).map(([x,y])=>({x,y}))}));
+for(const [type,oldMarker] of [['buffalo',136],['lion',124]])test(type+' sheets keep the previous printed skin available',()=>{
+ const board=[0,1,2,3].map(corner=>({id:markerId(type,corner),hammingDistance:0,corners:markerCorners(corner).map(([x,y])=>({x,y}))}));
  assert.equal(alignMarkers(board,1208,848).modelVersion,3);
- assert.equal(alignMarkers([{...board[0],id:136},...board.slice(1)],1208,848).status,'conflict');
- assert.ok(fs.existsSync('public/models/zoo-v2/buffalo.glb'));
+ assert.equal(alignMarkers([{...board[0],id:oldMarker},...board.slice(1)],1208,848).status,'conflict');
+ assert.ok(fs.existsSync('public/models/zoo-v2/'+type+'.glb'));
 });
