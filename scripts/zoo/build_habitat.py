@@ -45,7 +45,8 @@ def unit(v):
 def ground(x,z):
     height=-.38+.42*math.sqrt(max(0,1-x*x/225-(z+1)**2/49))
     rim=max(0,min(1,(abs(x)-10)/4))+max(0,min(1,(-z-4)/5))
-    return height+rim*(.35+.29*sin(x*.51+z*.27)+.21*sin(z*.78-x*.37))
+    back=max(0,min(1,(-z-5)/8))
+    return height+rim*(.35+.29*sin(x*.51+z*.27)+.21*sin(z*.78-x*.37))+back*(.96+.45*cos(x*.45+z*.24))
 
 
 def shoreline(t):
@@ -238,7 +239,7 @@ for x,z,h in [(-11.2,-2.3,4.3),(-2.9,-8.4,4.6),(6.7,-7.1,4.75),(12.4,-2.4,4.1)]:
     birch(x,z,h)
 # Distant wooded folds frame the clearing with progressively cooler colours.
 for row in range(3):
-    v=[];c=[];f=[];z=-14-row*5;h=2.3+row*.95
+    v=[];c=[];f=[];z=-24-row*5;h=2.7+row*.95
     tone=rgb(['829575','8ea79a','a4b8b0'][row])
     for i in range(91):
         x=i-45;crest=h+.50*sin(x*.27+row)+.54*sin(x*.47-row*.61)+.27*cos(x*.85)+.07*rng.random()
@@ -248,6 +249,11 @@ for row in range(3):
             for k in range(3):
                 a=i*4+k;f.extend([(a-4,a-3,a),(a,a-3,a+1)])
     add('Wooded hills',v,c,f)
+# A lower tier of coppice fills the space below distant crowns and joins the
+# treeline to its actual terrain. Keep the foreground trail and pond accessible.
+for i in range(55):
+    x=rng.uniform(-24,24);z=rng.uniform(-15,-8.4);h=rng.uniform(.31,.94)
+    crown((x,ground(x,z)+.45*h,z),(h*1.24,h*.67,h*.98),rgb('739467')*rng.uniform(.84,1.13))
 for i in range(49):
     x=rng.uniform(-33,33);z=rng.uniform(-17,-10);s=rng.uniform(.60,1.45)
     c=rgb('768b66')*rng.uniform(.81,1.05)
@@ -293,6 +299,21 @@ for _ in range(128):
         p=np.array([x,floor(x,z),z]);q=p+[.045,.57,-.02]
         limb(p,q,.011,.008,rgb('808845'),'Reeds',5)
         limb(q-[.006,.094,0],q+[.006,.065,0],.026,.022,rgb('826441'),'Reeds',6)
+
+# Flowering clumps at the near edge of the clearing, in open daylight.
+for x,z in [(-6.4,4.8),(-3.5,5.6),(2.7,4.7),(7.9,4.2),(-4.5,-2.7)]:
+    flower_tone=rng.choice([rgb('f4dd96'),rgb('ece4be'),rgb('e6b881')])
+    for j in range(22):
+        px=x+rng.gauss(0,.46);pz=z+rng.gauss(0,.24)
+        h=rng.uniform(.18,.33);y=floor(px,pz)
+        tuft(px,pz,h*.70,4,rgb('7b9956'))
+        stem=np.array([px,y,pz]);tip=stem+[.041,h,.022]
+        limb(stem,tip,.009,.005,rgb('6c894d'),'Flower stems',4)
+        v=[tip+[0,.004,0]];c=[rgb('c59746')];f=[]
+        for k in range(16):
+            a=tau*k/16;l=h*(.22 if k%2==0 else .09)
+            v.append(tip+[cos(a)*l,l*.27,sin(a)*l]);c.append(flower_tone);f.append((0,1+(k+1)%16,k+1))
+        add('Meadow flowers',v,c,f)
 
 # Vertex colours are stored in linear space, as required by glTF.
 binary=bytearray();views=[];accessors=[];nodes=[];meshes=[]

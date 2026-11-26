@@ -7,7 +7,8 @@ export const MARKER_SIZE=64;
 export const MARKER_POSITIONS=[[24,24],[1120,24],[1120,760],[24,760]];
 const dictionary=new aruco.AR.Dictionary(MARKER_DICTIONARY);
 // The page margins are trimmed; marker-to-drawing geometry is unchanged.
-// IDs 40–55 are aquarium boards; 200–231 are legacy zoo boards; 120–151 are reference-based zoo boards.
+// Zoo generations use distinct IDs so a photo selects its matching skin.
+// Aquarium 40–55, original zoo 200–231, second zoo 120–151, revised buffalo 152–155.
 export function markerId(type,corner){
  const index=TEMPLATE_TYPES.indexOf(type);
  if(index<0||!Number.isInteger(corner)||corner<0||corner>3)throw new Error('Unknown template marker');

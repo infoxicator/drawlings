@@ -1,11 +1,37 @@
 // World units/second; each profile describes a relaxed four-beat walk.
 export const WALK = {
- elephant:{speed:.22,stride:.30,lift:.025,duty:.74,turn:.48,rest:[3,7],phases:[0,.5,.25,.75]},
- rhino:{speed:.25,stride:.30,lift:.030,duty:.73,turn:.58,rest:[2,6],phases:[0,.5,.25,.75]},
- buffalo:{speed:.28,stride:.30,lift:.035,duty:.72,turn:.65,rest:[2,6],phases:[0,.5,.25,.75]},
- lion:{speed:.34,stride:.32,lift:.045,duty:.70,turn:.80,rest:[3,8],phases:[0,.5,.22,.72]},
- zebra:{speed:.38,stride:.34,lift:.055,duty:.70,turn:.90,rest:[2,5],phases:[0,.5,.25,.75]},
- pangolin:{speed:.14,stride:.16,lift:.022,duty:.73,turn:.70,rest:[2,5],phases:[0,.5,.3,.8]},
+ // foreLag is the time from hind to fore contact on one side, in strides.
+ // passBias advances (+) or delays (-) the forward reach during the swing.
+ elephant:{
+  speed:.33,stride:.51,duty:.74,foreLag:.19,turn:.43,rest:[3,7],settle:.006,
+  lift:.026,hindLift:.032,passBias:0,roll:.07,shoulderTravel:.18,
+  pelvisLift:.010,chestLift:.006,sway:.012,nod:.012,tailSwing:.055,
+ },
+ rhino:{
+  speed:.37,stride:.44,duty:.69,foreLag:.27,turn:.50,rest:[2,6],settle:.007,
+  lift:.034,hindLift:.027,passBias:.065,roll:.095,shoulderTravel:.24,
+  pelvisLift:.008,chestLift:.013,sway:.005,nod:.014,tailSwing:.065,
+ },
+ buffalo:{
+  speed:.40,stride:.58,duty:.71,foreLag:.22,turn:.52,rest:[2,6],settle:.010,
+  lift:.039,hindLift:.033,passBias:-.04,roll:.16,shoulderTravel:.30,
+  pelvisLift:.009,chestLift:.018,sway:.011,nod:.041,tailSwing:.12,
+ },
+ lion:{
+  speed:.39,stride:.55,duty:.62,foreLag:.20,turn:.68,rest:[3,8],settle:.010,
+  lift:.037,hindLift:.049,passBias:.11,roll:.23,shoulderTravel:.47,
+  pelvisLift:.012,chestLift:.007,sway:.007,nod:.006,tailSwing:.24,
+ },
+ zebra:{
+  speed:.49,stride:.54,duty:.64,foreLag:.25,turn:.67,rest:[2,5],settle:.008,
+  lift:.055,hindLift:.042,passBias:-.085,roll:.24,shoulderTravel:.32,
+  pelvisLift:.009,chestLift:.016,sway:.004,nod:.060,tailSwing:.13,
+ },
+ pangolin:{
+  speed:.18,stride:.177,duty:.71,foreLag:.30,turn:.44,rest:[2,5],settle:.004,
+  lift:.016,hindLift:.025,passBias:.035,roll:.09,shoulderTravel:.22,
+  pelvisLift:.006,chestLift:.003,sway:.008,nod:.006,tailSwing:.10,
+ },
  eagle:{speed:1.1,turn:.65,rest:[0,0]},butterfly:{speed:.52,turn:1.5,rest:[.3,1.2]},
 };
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -70,34 +96,148 @@ export function advanceWalker(w,dt,{bounds,scale=1,feed=null,neighbors=[]}={}){
    // Predict the next step near obstacles instead of walking into the pond/boundary.
    const ahead=safePoint(w.x+sx*.8,w.z+sz*.8,bounds,w.fly);sx=ahead.x-w.x;sz=ahead.z-w.z;
    const turn=angleDelta(Math.atan2(-sz,sx),w.heading);
-   const maxTurn=p.turn*dt;w.heading=angleDelta(w.heading+clamp(turn,-maxTurn,maxTurn),0);
+   const maxTurn=Math.min(p.turn,p.speed*1.15)*dt;w.heading=angleDelta(w.heading+clamp(turn,-maxTurn,maxTurn),0);
    desired=p.speed*scale*Math.min(1,d/.9)*Math.max(0,Math.cos(turn));
   }
  }
- w.speed+=(desired-w.speed)*(1-Math.exp(-dt*2.8));if(w.speed<.002)w.speed=0;
+ w.speed+=(desired-w.speed)*(1-Math.exp(-dt*2.8));if(desired===0&&w.speed<.002)w.speed=0;
  const next=safePoint(w.x+Math.cos(w.heading)*w.speed*dt,w.z-Math.sin(w.heading)*w.speed*dt,bounds,w.fly);
  const distance=Math.hypot(next.x-w.x,next.z-w.z);w.x=next.x;w.z=next.z;w.distance+=distance;
- if(p.stride)w.cycle+=distance/(p.stride*scale);
+
 }
 
-// A planted foot stays at its world position throughout stance. Swing ends at a
-// predicted landing point; phase advances by distance travelled, not wall time.
-export function stepFeet(w,feet,dt,scale,rootY){
+// Left and right mirror one another, even when front and hind feet have
+// different timing. Index order is near hind, near fore, far hind, far fore.
+function contactBeat(profile,i){return (i>=2?.5:0)+(i%2)*profile.foreLag;}
+
+// Measure displacement after steering and collision resolution. A turning animal
+// steps around its planted feet even if its centre barely travels.
+export function stepFeet(w,feet,dt,scale,rootY,heightAt=groundHeight){
  const p=WALK[w.type],c=Math.cos(w.heading),s=Math.sin(w.heading);
- const world=(f,ahead=0)=>({x:w.x+c*(f.x*scale+ahead)+s*f.z*scale,z:w.z-s*(f.x*scale+ahead)+c*f.z*scale});
+ const last=w.lastFootPose;
+ const reset=!last||Math.abs(scale-last.scale)>.045||Math.hypot(w.x-last.x,w.z-last.z)>p.stride*scale*1.5;
+ const dx=reset?0:w.x-last.x,dz=reset?0:w.z-last.z,turn=reset?0:angleDelta(w.heading,last.heading);
+ const radius=Math.max(...feet.map(f=>Math.hypot(f.x,f.z)));
+ const baseRate=p.speed/p.stride;
+ // A hip can travel farther fore and aft than sideways. Use short steps
+ // for yaw, especially at the outside of a tight turn.
+ const turnReach=Math.min(p.stride*.57,...feet.map(f=>Math.max(.08,Math.abs(f.z)*.85)));
+ const rate=dt>0?Math.hypot(dx/(scale*p.stride),dz/(scale*p.stride),turn*radius/turnReach)/dt:0;
+ const moving=rate>.045;
+ const targetCadence=moving?Math.min(1.65,Math.max(baseRate*.50,Math.sqrt(rate*baseRate),rate)):0;
+ // A planted foot was placed for the previous cadence. Flow out of short
+ // turning steps over a stance, so it still lifts before it trails too far.
+ const previousCadence=reset?0:w.cadence||0;
+ const cadence=targetCadence+Math.max(0,previousCadence-targetCadence)*Math.exp(-dt*baseRate*2.5);
+ if(dt>0)w.cadence=moving?cadence:0;
+ // Take short steps while gathering speed. At departure, pick one toe-off
+ // frame; all four feet then follow the same clock through their passing poses.
+ if(reset){
+  w.idleTime=Infinity;
+  w.firstFoot=Math.floor((w.cycle%1)*4)%4;
+ }
+ const starting=dt>0&&moving&&w.idleTime>.25&&!feet.some(f=>f.swing);
+ if(starting){
+  // Choose which planted foot leads by checking where all four shoulders
+  // will be at their first toe-off. This also works when leaving a rest
+  // sideways or turning back toward a new destination.
+  let first=w.firstFoot,best=Infinity;
+  for(let candidate=0;candidate<4;candidate++){
+   let worst=0;
+   feet.forEach((f,i)=>{
+    const wait=(contactBeat(p,i)-contactBeat(p,candidate)+1)%1;
+    const frames=wait/(cadence*dt),yaw=w.heading+turn*frames;
+    const rx=(f.plant.x-w.x-dx*frames)/scale,rz=(f.plant.z-w.z-dz*frames)/scale;
+    const along=Math.cos(yaw)*rx-Math.sin(yaw)*rz-f.x;
+    const across=Math.sin(yaw)*rx+Math.cos(yaw)*rz-f.z;
+    worst=Math.max(worst,Math.hypot(along/p.stride,across/turnReach));
+   });
+   if(worst<best){first=candidate;best=worst;}
+  }
+  const toeOff=p.duty+contactBeat(p,first);
+  w.cycle=Math.ceil(w.cycle-toeOff)+toeOff;
+ }
+ const previous=w.cycle;
+ if(dt>0)w.idleTime=moving?0:w.idleTime+dt;
+ if(dt>0)w.gaitDrive=clamp(rate/baseRate,0,1);
+ if(moving)w.cycle+=dt*cadence;
+ w.lastFootPose={x:w.x,z:w.z,heading:w.heading,scale};
+ let airborne=feet.filter(f=>f.swing).length;
  return feet.map((f,i)=>{
-  const phase=(w.cycle+p.phases[i])%1,neutral=world(f);
-  if(!f.plant)f.plant={...neutral};
-  const swinging=phase>=p.duty&&w.speed>.015;
-  if(swinging&&!f.swing){f.from={...f.plant};f.to=world(f,p.stride*scale*.48);f.swing=true;}
-  if(swinging){const t=(phase-p.duty)/(1-p.duty),u=t*t*t*(10-15*t+6*t*t);f.plant={x:f.from.x+(f.to.x-f.from.x)*u,z:f.from.z+(f.to.z-f.from.z)*u};f.lift=Math.sin(Math.PI*t)**2*p.lift*scale;}
-  else{if(f.swing&&phase<p.duty)f.plant={...f.to};f.swing=false;f.lift=(f.lift||0)*Math.exp(-dt*16);if(f.lift<.001)f.lift=0;}
-  // Prevent overextension during sharp turns or an externally resized habitat.
-  const dx=f.plant.x-neutral.x,dz=f.plant.z-neutral.z,d=Math.hypot(dx,dz),reach=p.stride*scale*.50;
-  if(d>reach){f.plant.x=neutral.x+dx/d*reach;f.plant.z=neutral.z+dz/d*reach;}
+  const world=(heading,x,z)=>({
+   x:x+scale*(Math.cos(heading)*f.x+Math.sin(heading)*f.z),
+   z:z+scale*(-Math.sin(heading)*f.x+Math.cos(heading)*f.z),
+  });
+  const neutral=world(w.heading,w.x,w.z);
+  const beat=-contactBeat(p,i)-p.duty;
+  const toeOff=Math.floor(w.cycle+beat+1e-8)-beat;
+  if(reset||!f.plant){
+   // Park the last foot due to move slightly ahead. Four feet standing
+   // square would leave it stretched behind for most of the first stride.
+   const wait=(contactBeat(p,i)-contactBeat(p,w.firstFoot)+1)%1;
+   const stagger=clamp(wait-p.duty*.5,-.27,.34)*p.stride*scale;
+   f.plant={x:neutral.x+c*stagger,z:neutral.z-s*stagger};
+   f.swing=false;f.lift=0;f.pitch=0;
+  }
+  const error=Math.hypot(neutral.x-f.plant.x,neutral.z-f.plant.z)/scale;
+  const settling=!moving&&error>p.stride*.36&&airborne===0;
+  const due=moving&&(toeOff>previous+1e-8||starting&&Math.abs(toeOff-previous)<1e-7);
+  const launch=dt>0&&!f.swing&&airborne<2&&(due||settling);
+  if(launch){
+   f.duration=settling?.30:(1-p.duty)/cadence;
+   f.from=f.plant;f.swing=true;f.progress=0;f.to=null;
+   airborne++;
+  }
+  if(f.swing&&dt>0){
+   // Complete a lifted foot gently when the body stops. While walking, its
+   // touchdown stays on the shared beat, including during acceleration.
+   const phaseTravel=w.cycle-(launch?Math.max(previous,toeOff):previous);
+   const increment=moving?phaseTravel/(1-p.duty):dt/.30;
+   f.progress=clamp(f.progress+increment,0,1);
+   const t=f.progress,remaining=(1-t)*(moving?(1-p.duty)/cadence:f.duration);
+   const horizon=remaining+(moving?p.duty*.5/Math.max(cadence,p.speed/p.stride*.75):0);
+   const frames=horizon/dt,angle=turn*frames,half=angle*.5;
+   const prediction=world(w.heading+angle,w.x+(dx*Math.cos(half)+dz*Math.sin(half))*frames,
+    w.z+(dz*Math.cos(half)-dx*Math.sin(half))*frames);
+   if(!f.to){
+    f.to=prediction;
+   }else{
+    // Steer the airborne foot early. Ease out the adjustment before contact.
+    const steer=(1-Math.exp(-12*dt))*smoothUnit(1-t);
+    f.to.x+=(prediction.x-f.to.x)*steer;f.to.z+=(prediction.z-f.to.z)*steer;
+   }
+   // Lift early after toe-off, pass under the body, then reach forward and
+   // lower into contact. Both sides sample precisely the same authored arc.
+   const front=i%2===1,passing=Math.sin(Math.PI*t);
+   const u=smoothUnit(t+p.passBias*passing);
+   // The hind foot folds earlier as it leaves the ground. The forefoot
+   // reaches ahead; a hoof unfolds later than a soft, reaching paw.
+   const liftPhase=t+((front?.045:.10)-.5*p.passBias)*passing;
+   const arc=Math.sin(Math.PI*liftPhase)**2;
+   f.plant={x:f.from.x+(f.to.x-f.from.x)*u,z:f.from.z+(f.to.z-f.from.z)*u};
+   const reach=Math.hypot(f.to.x-f.from.x,f.to.z-f.from.z)/(p.stride*scale);
+   const strength=clamp(reach,.16,1);
+   f.lift=(front?p.lift:p.hindLift)*scale*strength*arc;
+   f.pitch=-p.roll*strength*Math.sin(2*Math.PI*liftPhase)*arc;
+   if(t>=1){f.plant=f.to;f.swing=false;f.lift=0;f.pitch=0;}
+  }
   const rx=f.plant.x-w.x,rz=f.plant.z-w.z;
-  return {x:(c*rx-s*rz)/scale-f.x,y:(groundHeight(f.plant.x,f.plant.z)+(f.lift||0)-rootY)/scale-f.y,z:(s*rx+c*rz)/scale-f.z};
+  return {x:(c*rx-s*rz)/scale-f.x,y:(heightAt(f.plant.x,f.plant.z)+(f.lift||0)-rootY)/scale-f.y,
+   z:(s*rx+c*rz)/scale-f.z,pitch:f.pitch||0};
  });
+}
+
+// Chest and pelvis each load twice per stride. Their offset gives the walk
+// a passing pose at one end of the body while the other end takes weight.
+export function walkBodyPose(type,cycle,weight,wheelbase){
+ const p=WALK[type],angle=cycle*2*Math.PI;
+ // Each end settles just after its own contact and rises in mid-stance.
+ const pelvis=-weight*p.pelvisLift*Math.cos(2*(angle-.38));
+ const chestPhase=angle-2*Math.PI*p.foreLag;
+ const chest=-weight*p.chestLift*Math.cos(2*(chestPhase-.40));
+ return {height:(pelvis+chest)*.5,pitch:Math.atan2(chest-pelvis,wheelbase),
+  sway:Math.sin(angle-.70)*p.sway*weight,
+  nod:-Math.cos(2*(chestPhase-.62))*weight*p.nod};
 }
 
 // Resolve body contact before planting feet, using the animal's orientation
@@ -159,13 +299,3 @@ export function flightPose(type,time,phase=0){
   pitch:.028+.047*Math.cos(t*.66)-strength*.024*Math.cos(beat),tail:.04*Math.sin(t*.66-.5)};
 }
 function smoothUnit(t){const u=clamp(t,0,1);return u*u*(3-2*u);}
-
-export function previewFeet(type,cycle){
- const p=WALK[type],travel=p.stride*p.duty;
- return p.phases.map(offset=>{
-  const phase=(cycle+offset)%1;
-  if(phase<p.duty)return {x:travel*(.5-phase/p.duty),y:0};
-  const t=(phase-p.duty)/(1-p.duty);
-  return {x:travel*(smoothUnit(t)-.5),y:p.lift*Math.sin(Math.PI*t)**2};
- });
-}

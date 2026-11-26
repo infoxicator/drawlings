@@ -25,6 +25,9 @@ for(const [type,t] of zoo)test(`${type}: Blender paint coordinates and printable
    for(let i=0;i<uv.length/2;i+=13){
     const v=new Vector3(...xyz.subarray(i*3,i*3+3)).applyMatrix4(worlds.get(index));
     const x=(uv[i*2]-.5)*3.3,y=(.5-uv[i*2+1])*2.112;
+    if(type==='elephant'&&n.name.startsWith('Paint_Nostril')){
+     assert.ok(v.x>1.4&&v.y>1.25,'each nostril lies on the upturned trunk tip');
+    }
     assert.ok(uv[i*2]>=0&&uv[i*2]<=1&&uv[i*2+1]>=0&&uv[i*2+1]<=1,'paper stays inside the drawing');
     if(type==='butterfly'){
      const tol=n.name.includes('Antenna')?.017:1e-5;

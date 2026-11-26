@@ -52,14 +52,15 @@ class ColourRegions:
         self.trees[region]=(inner,tree)
         return inner,tree
 
-    def project_region(self,region,paper):
+    def project_region(self,region,paper,inset=False):
         if region not in self.ids:return paper
         mask,tree=self.lookup(region)
         if tree is None:return paper
         result=[]
         for u,v in paper:
             x,y=u*self.width,(1-v)*self.height
-            if 0<=x<self.width and 0<=y<self.height and self.regions[int(y),int(x)]==self.ids[region]:result.append((u,v))
+            inside=0<=x<self.width and 0<=y<self.height
+            if inside and (mask[int(y),int(x)] if inset else self.regions[int(y),int(x)]==self.ids[region]):result.append((u,v))
             else:
                 p,_,_=tree.find((x,y,0))
                 result.append((p.x/self.width,1-p.y/self.height))

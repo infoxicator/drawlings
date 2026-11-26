@@ -8,15 +8,22 @@ const habitatCache=new WeakMap();
 export function zooMeshes(scene){
  if(habitatCache.has(scene))return habitatCache.get(scene);
  const model=scene.clone(true),parents=[];
- model.traverse(o=>{if(o.children.some(c=>c.isMesh))parents.push(o);});
+ model.traverse(o=>{
+  if(o.children.some(c=>c.isMesh))parents.push(o);
+  if(o.isMesh){
+   o.castShadow=/^(Oak|Bark|Outcrops|Birch|Pine)/.test(o.name);
+   o.receiveShadow=!o.name.startsWith('Wooded_hills');
+  }
+ });
  for(const parent of parents){
   const groups=new Map();
   for(const mesh of parent.children){
    if(!mesh.isMesh||mesh.children.length||mesh.material.transparent)continue;
-   if(!groups.has(mesh.material))groups.set(mesh.material,[]);
-   groups.get(mesh.material).push(mesh);
+   const key=[mesh.material.uuid,mesh.castShadow,mesh.receiveShadow].join('/');
+   if(!groups.has(key))groups.set(key,[]);
+   groups.get(key).push(mesh);
   }
-  for(const [material,meshes] of groups){
+  for(const meshes of groups.values()){
    if(meshes.length<2)continue;
    const pieces=meshes.map(mesh=>{
     mesh.updateMatrix();
@@ -24,7 +31,11 @@ export function zooMeshes(scene){
    });
    const geometry=mergeGeometries(pieces);
    pieces.forEach(g=>g.dispose());
-   if(geometry){parent.remove(...meshes);parent.add(new THREE.Mesh(geometry,material));}
+   if(geometry){
+    const first=meshes[0],batch=new THREE.Mesh(geometry,first.material);
+    batch.name=first.name;batch.castShadow=first.castShadow;batch.receiveShadow=first.receiveShadow;
+    parent.remove(...meshes);parent.add(batch);
+   }
   }
  }
  habitatCache.set(scene,model);
