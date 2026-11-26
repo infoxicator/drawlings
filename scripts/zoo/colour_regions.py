@@ -12,8 +12,9 @@ from mathutils.kdtree import KDTree
 class ColourRegions:
     width,height=400,256
 
-    def __init__(self,kind,definition,merged=None):
+    def __init__(self,kind,definition,merged=None,*,size=None):
         self.kind=kind
+        if size:self.width,self.height=size
         self.regions=np.zeros((self.height,self.width),dtype=np.int16)
         self.ids={}
         self.trees={}

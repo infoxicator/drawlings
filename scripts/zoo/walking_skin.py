@@ -17,7 +17,7 @@ GIRTH={
     'elephant':([.72,.51,.445,.49,.66],[.40,.45,.48],.17),
     'rhino':([.84,.59,.49,.54,.70],[.40,.44,.49],.155),
     'zebra':([.77,.56,.47,.55,.73],[.27,.25,.31],.105),
-    'lion':([.88,.73,.68,.62,.78],[.32,.226,.32],.108),
+    'lion':([.88,.73,.68,.62,.78],[.35,.28,.368],.108),
     'pangolin':([.51,.36,.27,.30,.44],[.28,.37,.36],.105),
 }
 
@@ -205,5 +205,12 @@ def walking_skin(kind,parts,limbs,stance,body_vertices,body_faces):
             result[:,2]+=amount*(height-z)
         return result
     fitted=fit_pose(vertices)
-    if symmetric:return fitted.tolist(),faces,regions,np.array(vertices)
+    if symmetric:
+        # Round the ribs in the walking stance, keeping the ink in paper coordinates.
+        walking=np.array(vertices)
+        x,_,z=walking.T
+        ribs=ease(rear-.04,rear+.28,x)*(1-ease(front-.18,front+.14,x))
+        ribs*=ease(hip-.27,hip-.09,z)
+        walking[:,2]+=.18*ribs*(z-(hip+.16))
+        return fitted.tolist(),faces,regions,walking
     return vertices,faces,regions,fitted

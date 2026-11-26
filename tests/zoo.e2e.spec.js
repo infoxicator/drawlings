@@ -22,14 +22,14 @@ test('a coloured animal previews, walks into the meadow, and keeps its artwork i
   if(!a)return false;
   const painted=[];
   a.model.traverse(o=>{if(o.isMesh&&o.name.startsWith('Paint_'))painted.push(o);});
-  return painted.length>0&&painted.every(o=>o.material.map===a.texture&&a.texture.channel===1&&o.geometry.hasAttribute('uv1'));
+  return painted.length>0&&painted.every(o=>o.material.map===a.texture&&a.texture.channel===2&&o.geometry.hasAttribute('uv2'));
  })).toBe(true);
  await page.getByRole('button',{name:/My animals/}).click();
  await page.getByRole('button',{name:/Pencil Zebra/}).click();
  await expect(page.locator('.detail-preview [data-ready="true"]')).toBeVisible();
 });
 
-test('the six land silhouettes and visible ink register to their printed coordinates',async({page})=>{
+test('the six land silhouettes and visible ink register to their printed coordinates',async({page},testInfo)=>{
  await page.goto('/');
  const registration=await page.evaluate(async()=>{
   const {createZoo}=await import('/src/Zoo.jsx');
@@ -88,33 +88,80 @@ test('the six land silhouettes and visible ink register to their printed coordin
   }finally{engine.dispose();host.remove();}
   return result;
  });
+ await testInfo.attach('paper-registration',{body:JSON.stringify(registration),contentType:'application/json'});
  for(const [type,{outline,ink}] of Object.entries(registration)){
   expect(outline,type+' printed silhouette intersection over union').toBeGreaterThan(.975);
   expect(ink,type+' visible drawing coordinates within three colour levels').toBeGreaterThan(.985);
  }
 });
 
-for(const type of ['buffalo','lion'])test('a photographed '+type+' sheet releases onto its matching walking skin',async({page})=>{
- await page.goto('/');
- await page.getByRole('button',{name:'Zoo',exact:true}).click();
- await page.getByRole('button',{name:'Bring an animal to life'}).click();
- const url=await page.evaluate(async species=>{
-  const {markerPhoto}=await import('/tests/fixtures/markerPhotos.js');
-  return (await markerPhoto(species,{tilted:true,turns:1})).data;
- },type);
- await page.getByLabel('Upload coloured animal template').setInputFiles({
-  name:'coloured-'+type+'.png',mimeType:'image/png',buffer:Buffer.from(url.split(',')[1],'base64'),
+async function releasePhoto(page,type,name,photo){
+  const buffer=Buffer.from(photo.split(',')[1],'base64');
+  await page.getByLabel('Upload coloured animal template').setInputFiles({name:type+'.png',mimeType:'image/png',buffer});
+  await expect(page.getByText('Automatically aligned from all four corner markers.')).toBeVisible();
+  await page.locator('#fish-name').fill(name);
+  await page.getByRole('button',{name:'Let my animal explore'}).click();
+  await expect.poll(()=>page.evaluate(name=>window.__littleZoo?.animals.some(a=>a.f.name===name),name)).toBe(true);
+  return buffer;
+}
+
+for(const type of ['elephant','rhino','buffalo','lion','zebra','pangolin','eagle','butterfly']){
+ test('the printed '+type+' sheet transfers its three marks through upload and zoom',async({page},testInfo)=>{
+  await page.goto('/');
+  await page.getByRole('button',{name:'Zoo',exact:true}).click();
+  await page.getByRole('button',{name:'Bring an animal to life'}).click();
+  const {photo,mask}=await page.evaluate(async species=>{
+   const {paintedZooPhoto}=await import('/tests/fixtures/zooTransfer.js');
+   return paintedZooPhoto(species);
+  },type);
+  const name='Paper '+type;
+  const buffer=await releasePhoto(page,type,name,photo);
+  const result=await page.evaluate(async({mask,name})=>{
+   const {compareTransferredInk}=await import('/tests/fixtures/zooTransfer.js');
+   const {animals,renderer}=window.__littleZoo,a=animals.find(a=>a.f.name===name);
+   return {type:a.f.type,version:a.f.modelVersion,...await compareTransferredInk(a,mask,renderer)};
+  },{mask,name});
+  await page.getByRole('button',{name:/My animals/}).click();
+  await page.getByRole('button',{name:new RegExp(name)}).click();
+  const zoom=page.locator('.detail-preview [data-ready="true"] canvas');
+  await expect(zoom).toBeVisible();
+  const orbit=async(dx,dy)=>{
+   const box=await zoom.boundingBox(),x=box.x+box.width*.5,y=box.y+box.height*.5;
+   await page.mouse.move(x,y);await page.mouse.down();
+   await page.mouse.move(x+box.width*dx,y+box.height*dy,{steps:12});await page.mouse.up();
+  };
+  if(type==='eagle')await orbit(.02,.095);
+  const observe=()=>zoom.evaluate(async canvas=>{
+   const {observeZoomInk}=await import('/tests/fixtures/zooTransfer.js');
+   return observeZoomInk(canvas);
+  });
+  let capture=await observe();
+  if(Math.min(...capture.seen)<8){
+   // Orbit to expose the far wing if the near wing is in front of it.
+   await orbit(.24,.17);
+   const other=await observe();
+   if(Math.min(...other.seen)>Math.min(...capture.seen))capture.image=other.image;
+   capture.seen=capture.seen.map((n,i)=>Math.max(n,other.seen[i]));
+  }
+  await testInfo.attach(type+'-sheet',{body:buffer,contentType:'image/png'});
+  await testInfo.attach(type+'-zoom',{body:Buffer.from(capture.image.split(',')[1],'base64'),contentType:'image/png'});
+  await testInfo.attach(type+'-registration',{body:JSON.stringify(result),contentType:'application/json'});
+  expect(result.type).toBe(type);
+  expect(result.version).toBe(['lion','buffalo'].includes(type)?3:2);
+  if(type==='lion'){
+   expect(result.head.noseCoverage,'teal on the front of the nose').toBeGreaterThan(.93);
+   expect(result.head.nosePrecision,'teal stays on the nose').toBeGreaterThan(.9);
+   expect(result.head.maneCoverage,'purple on the mane').toBeGreaterThan(.8);
+   expect(result.head.maneOnTorso,'mane color stays off the shoulder').toBeLessThan(.01);
+  }
+  for(const [i,mark] of result.marks.entries()){
+   const label=type+' '+['red R','blue star','green dot'][i];
+   expect(capture.seen[i],label+' appears in the animated zoom view').toBeGreaterThanOrEqual(8);
+   expect(mark.pixels,label+' visible on the reference model').toBeGreaterThan(20);
+   expect(mark.iou,label+' overlap with the independently projected paper mark').toBeGreaterThan(.78);
+  }
  });
- await expect(page.getByText('Automatically aligned from all four corner markers.')).toBeVisible();
- await page.locator('#fish-name').fill('Paper '+type);
- await page.getByRole('button',{name:'Let my animal explore'}).click();
- await expect.poll(()=>page.evaluate(species=>{
-  const a=window.__littleZoo?.animals.find(a=>a.f.name==='Paper '+species);
-  let hide;
-  a?.model.traverse(o=>{if(o.isSkinnedMesh&&/^Paint_(Hide|Body)/.test(o.name))hide=o;});
-  return !!hide&&a.f.modelVersion===3&&hide.material.map===a.texture&&a.texture.channel===1;
- },type)).toBe(true);
-});
+}
 
 test('the zoom camera tracks a walking animal across the meadow and holds its position on pause',async({page})=>{
  await page.goto('/');
@@ -191,3 +238,70 @@ test('both printed eyes are visible head-on on every coloured zoo animal',async(
   expect(Math.min(...pair.map(e=>e.area))/Math.max(...pair.map(e=>e.area)),type+' paired eyes').toBeGreaterThan(.75);
  }
 });
+
+for(const type of ['elephant','rhino','buffalo','lion','zebra','pangolin','eagle','butterfly']){
+ test(type+' fully coloured paper contours follow the 3D skin',async({page},testInfo)=>{
+  await page.goto('/');
+  await page.getByRole('button',{name:'Zoo',exact:true}).click();
+  await page.getByRole('button',{name:'Bring an animal to life'}).click();
+  const {photo,reference}=await page.evaluate(async type=>{
+   const {crayonZooPhoto}=await import('/tests/fixtures/crayonZoo.js');
+   return crayonZooPhoto(type);
+  },type);
+  const name='Crayon '+type;
+  await releasePhoto(page,type,name,photo);
+  const view=await page.evaluate(async({reference,name})=>{
+   const {compareTransferredInk}=await import('/tests/fixtures/zooTransfer.js');
+   const {measurePrintedPose}=await import('/tests/fixtures/crayonZoo.js');
+   const {animals,renderer}=window.__littleZoo;
+   return compareTransferredInk(animals.find(a=>a.f.name===name),reference,renderer,measurePrintedPose);
+  },{reference,name});
+  await page.getByRole('button',{name:/My animals/}).click();
+  await page.getByRole('button',{name:new RegExp(name)}).click();
+  const zoom=page.locator('.detail-preview [data-ready="true"] canvas');
+  await expect(zoom).toBeVisible();
+  const capture=()=>zoom.evaluate(async(canvas,species)=>{
+   for(let i=0;i<8;i++)await new Promise(requestAnimationFrame);
+   if(species!=='butterfly'&&species!=='eagle')return canvas.toDataURL();
+   // Save a real flight frame with the coloured wings spread for inspection.
+   const sample=document.createElement('canvas');sample.width=200;
+   sample.height=Math.round(200*canvas.height/canvas.width);
+   const g=sample.getContext('2d',{willReadFrequently:true});
+   let best=0,image;
+   for(let i=0;i<32;i++){
+    await new Promise(requestAnimationFrame);g.drawImage(canvas,0,0,sample.width,sample.height);
+    const pixels=g.getImageData(0,0,sample.width,sample.height).data;
+    let area=0,clipped=0;
+    for(let p=0;p<pixels.length;p+=4){
+     const r=pixels[p],green=pixels[p+1],b=pixels[p+2];
+     const wing=species==='eagle'?b>r*1.23&&b>green*1.06:r>green*1.25&&b>green*1.11;
+     if(!wing)continue;
+     const x=p/4%sample.width,y=Math.floor(p/4/sample.width);
+     if(x<2||y<2||x>=sample.width-2||y>=sample.height-2)clipped++;
+     area++;
+    }
+    if(clipped===0&&area>best){best=area;image=canvas.toDataURL();}
+   }
+   if(!image)throw Error('No flight frame showed the complete coloured wings inside zoom');
+   return image;
+  },type);
+  const initial=await capture(),box=await zoom.boundingBox(),x=box.x+box.width*.5,y=box.y+box.height*.5;
+  await page.mouse.move(x,y);await page.mouse.down();
+  await page.mouse.move(x-box.width*.12,y+box.height*(type==='eagle'?.14:.025),{steps:12});await page.mouse.up();
+  for(const [label,data] of [['sheet',reference],['zoom',initial],['orbit',await capture()]]){
+   await testInfo.attach(type+'-'+label,{body:Buffer.from(data.split(',')[1],'base64'),contentType:'image/png'});
+  }
+  await testInfo.attach(type+'-lines',{body:JSON.stringify(view),contentType:'application/json'});
+  expect(view.paperLines.total,'visible printed lines').toBeGreaterThan(500);
+  expect(view.outline,'overlap between the sheet silhouette and model').toBeGreaterThan(.97);
+  for(const eye of view.eyes){
+   expect(eye.offset,'pupil centre in units of its printed radius').toBeLessThan(.25);
+   expect(eye.coverage,'pupil ink relative to the print').toBeGreaterThan(.8);
+   expect(eye.coverage,'pupil ink relative to the print').toBeLessThan(1.2);
+  }
+  expect(view.coloured,'filled skin area').toBeGreaterThan(2000);
+  expect(view.matching/view.coloured,'fill agrees with the coloured paper').toBeGreaterThan(.9);
+  expect(view.paperLines.hits/view.paperLines.total,'printed lines land on the skin').toBeGreaterThan(.9);
+  expect(view.modelLines.hits/view.modelLines.total,'rendered lines belong to the drawing').toBeGreaterThan(.9);
+ });
+}
