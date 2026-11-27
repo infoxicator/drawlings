@@ -93,7 +93,9 @@ for kind,data in ANIMALS.items():
  for p,poly in zip(parts,polys):add(p,poly,follow=p.get('follow',False))
  # Sculpted, staggered teardrop scales conform to the pangolin's domed back.
  if kind=='pangolin':
-  armor=Polygon(path_points('M110 711 C270 760 326 629 414 531 C529 396 653 354 785 387 C937 421 1018 553 1065 620 C1010 605 967 625 933 651 L944 710 C879 770 769 794 686 792 C567 794 407 828 281 818 C203 808 146 787 110 711 Z')).buffer(0)
+  armor=Polygon(path_points('M110 711 C270 760 326 629 414 531 C529 396 653 354 785 387 Q991 390 1120 600 L1160 711 L944 710 C879 770 769 794 686 792 C567 794 407 828 281 818 C203 808 146 787 110 711 Z')).buffer(0)
+  body,face=(next(poly for p,poly in zip(parts,polys) if p['name']==name) for name in ('Body','Face'))
+  armor=armor.intersection(body).difference(face)
   # Large overlapping plates read clearly at scene scale, unlike a field of tiny bumps.
   for row,y in enumerate(range(425,806,82)):
    for col,x in enumerate(range(165,1040,91)):

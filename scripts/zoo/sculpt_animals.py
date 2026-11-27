@@ -211,7 +211,7 @@ class PaperAnimal:
         self.root,self.kind,self.d,self.data=root,kind,definition,data
         self.parts={p['name']:p for p in definition['parts']}
         self.atlas=DrawingAtlas(self.parts)
-        self.merged={'lion':{'Nose':'Face','Chin':'Face','WhiskerPad':'Face','EarCup':'Face','TailTuft':'Tail'},'zebra':{'Muzzle':'Body'},'pangolin':{'Face':'Body'},'buffalo':{'Muzzle':'Body','Cape':'Body'},'eagle':{'Ruff':'Body'}}.get(kind,{})
+        self.merged={'lion':{'Nose':'Face','Chin':'Face','EarCup':'Face','TailTuft':'Tail'},'zebra':{'Muzzle':'Body'},'pangolin':{'Face':'Body'},'buffalo':{'Muzzle':'Body','Cape':'Body'},'eagle':{'Ruff':'Body'}}.get(kind,{})
         self.sections={name:(Sections(self.parts[name]['points']),np.asarray(values).T)
                        for (animal,name),values in WIDTHS.items() if animal==kind}
         self.regions=ColourRegions(kind,definition,self.merged)
@@ -383,7 +383,7 @@ class PaperAnimal:
         lion_flank=None
         if self.kind=='lion' and (name=='Face' or name.startswith('Pinna')):
             if not hasattr(self,'head_ink'):
-                pieces=('Body','Face','Mane','Nose','Chin','WhiskerPad','EarCup')
+                pieces=('Body','Face','Mane','Nose','Chin','EarCup')
                 self.head_ink=ColourRegions('lion',self.d,{piece:'Head' for piece in pieces})
             lion_flank=self.head_ink.project_region('Head',reference,inset=True)
         projections={}
@@ -418,7 +418,7 @@ class PaperAnimal:
             # The sagittal seam projects to the very edge of the outline.
             # Carry the coloured cheek over the ridge, including between
             # slightly different printed contours of the muzzle and head.
-            regions=ColourRegions(self.kind,self.d,{'WhiskerPad':'Face','Chin':'Face','EarCup':'Face'} if self.kind=='lion' else None)
+            regions=ColourRegions(self.kind,self.d,{'Chin':'Face','EarCup':'Face'} if self.kind=='lion' else None)
             cheek=regions.project_region(snout[1],paper,inset=True)
             mapped=[q if x>snout[2] and abs(y)<.15 and math.dist(p,q)<.019
                     else m for (x,y,z),p,q,m in zip(vertices,paper,cheek,mapped)]

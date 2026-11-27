@@ -12,7 +12,7 @@ import {zooMeshes} from './zooMeshes.js';
 import {createLandRig,rigLegacyLegs} from './zooRig.js';
 const loader=new GLTFLoader(),cache=new Map();
 const asset=name=>{
- const revision=name.includes('/')||name==='zoo-habitat'?'zoo-walking-joints-7':'zoo-crayon-11';
+ const revision=name.includes('/')||name==='zoo-habitat'?'zoo-walking-joints-7':'zoo-contours-12';
  if(!cache.has(name))cache.set(name,loader.loadAsync(`/models/${name}.glb?v=${revision}`).catch(e=>{cache.delete(name);throw e;}));
  return cache.get(name);
 };
