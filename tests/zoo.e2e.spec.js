@@ -29,6 +29,44 @@ test('a coloured animal previews, walks into the meadow, and keeps its artwork i
  await expect(page.locator('.detail-preview [data-ready="true"]')).toBeVisible();
 });
 
+test('printed faces have single contours and the butterfly spots stay inside the wings',async({page})=>{
+ await page.goto('/');
+ const result=await page.evaluate(async()=>{
+  const {SHEET}=await import('/src/templateMarkers.js');
+  const {ALL_TYPES,toPaper}=await import('/src/fish.js');
+  // Count separate ink strokes on vertical slices through the actual print.
+  // These locations cross the smile and jaw, muzzle rim, forehead, and ruff.
+  const slices={lion:[815,293,360],buffalo:[865,300,360],pangolin:[914,412,445],eagle:[580,195,355]};
+  const canvas=document.createElement('canvas');canvas.width=1000;canvas.height=640;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true}),crossings={};
+  for(const [type,[x,y,end]] of Object.entries(slices)){
+   const image=new Image();image.src='/templates/'+type+'.svg';await image.decode();
+   ctx.drawImage(image,-SHEET.x,-SHEET.y);
+   const pixels=ctx.getImageData(x,y,1,end-y).data;
+   let count=0,wasInk=false;
+   for(let i=0;i<pixels.length;i+=4){
+    const ink=Math.max(pixels[i],pixels[i+1],pixels[i+2])<170;
+    if(ink&&!wasInk)count++;
+    wasInk=ink;
+   }
+   crossings[type]=count;
+  }
+  const parts=ALL_TYPES.butterfly.parts;
+  const insetSpots=[['Wing_Left','Pattern_02'],['Wing_Right','Pattern_05']].map(([wing,spot])=>{
+   const path=new Path2D();
+   parts.find(p=>p.name===wing).points.forEach((point,i)=>path[i?'lineTo':'moveTo'](...toPaper(point)));
+   path.closePath();ctx.lineWidth=20;
+   return parts.find(p=>p.name===spot).points.every(point=>{
+    const [x,y]=toPaper(point);
+    return ctx.isPointInPath(path,x,y)&&!ctx.isPointInStroke(path,x,y);
+   });
+  });
+  return {crossings,insetSpots};
+ });
+ expect(result.crossings).toEqual({lion:2,buffalo:2,pangolin:1,eagle:2});
+ expect(result.insetSpots).toEqual([true,true]);
+});
+
 test('the six land silhouettes and visible ink register to their printed coordinates',async({page},testInfo)=>{
  await page.goto('/');
  const registration=await page.evaluate(async()=>{
