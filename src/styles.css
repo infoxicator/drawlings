@@ -109,8 +109,11 @@ body:has(.patrol){overflow:hidden}.aquarium-stage:has(.patrol) :is(.stage-top,.s
 .safari-hud{--panel:#283c2ce8;--yellow:#f7d47a;color:#f6f1dc}
 .safari-hud .snack{background:#e3ca83;border-color:#fff1af}
 .safari-hud .snack.in-range{background:#ffe0a0;box-shadow:0 0 0 5px #ffe0a04d}
+.safari-stop{display:block;margin:1px 0 3px;color:#e5d5a7;font-size:10px;font-weight:650;line-height:1.2}
 .safari-hud .target-symbol{border-color:#c6d296;color:#e2edb8}
 .safari-hud .fish-contact::after{background:#283c2c}
+.safari-hud .fish-contact{max-width:172px}
+.safari-hud .fish-contact>span:last-child{overflow:hidden;text-overflow:ellipsis}
 .safari-hud .patrol-dock{background:#2b432df5;color:#f7f0d7}
 .safari-hud .equipment button{background:#435d3d;color:inherit}
 .safari-hud .next-patrol{background:#deedb7;color:#2d462b}

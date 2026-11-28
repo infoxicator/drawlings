@@ -14,7 +14,7 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
   const root=new THREE.Group(),vehicle=new THREE.Group(),hull=safari?.car.group??model.clone(true);
   root.add(vehicle);vehicle.add(hull);scene.add(root);
   const lights=safari?null:diveLighting(scene,root,renderer);
-  const camera=new THREE.PerspectiveCamera(safari?62:58,aspect,.08,110);
+  const camera=new THREE.PerspectiveCamera(safari?65:58,aspect,.08,110);
   const props=['Impeller_L','Impeller_R'].map(name=>hull.getObjectByName(name));
   const dock=safari?.station??supplyBuoy();
   if(safari)root.add(safari.road,safari.birds);
@@ -69,6 +69,7 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
   let message='',until=0,lastUI=null,comboUntil=0;
   let snackHeld=false,nextBurst=0,carSteering=0,offTrail=false;
   let snackRangeUntil=0,snackRangeTarget=null;
+  let lastStop=null;
   function foodRange(){return safari?(log.feeder?9.5:5.4):(log.feeder?8.4:4.6);}
   function residentId(resident){return resident?record(resident).id:null;}
   function say(line){message=line;until=t+2.6;}
@@ -80,7 +81,8 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
     // Start with a child's own drawing. Later deliveries visit different residents.
     const custom=candidates.filter(f=>!record(f).id.startsWith(safari?'zoo-sample-':'sample-'));
     const choices=fed===0&&custom.length?custom:candidates;
-    const offshore=choices.filter(f=>distanceBetween(f.group.position,vehicle.position)>5&&(safari||f.group.position.z<vehicle.position.z-2));
+    if(safari){target=safari.nextTarget(choices,vehicle.position,lastStop);return;}
+    const offshore=choices.filter(f=>distanceBetween(f.group.position,vehicle.position)>5&&f.group.position.z<vehicle.position.z-2);
     const ordered=(offshore.length?offshore:choices).slice().sort((a,b)=>a.group.position.distanceToSquared(vehicle.position)-b.group.position.distanceToSquared(vehicle.position));
     target=ordered.length?ordered[(log.trips+fed)%Math.min(3,ordered.length)]:null;
   }
@@ -103,6 +105,7 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
   function publish(){
     const view={phase,fed,quota,shells:log.shells,trips:log.trips,motor:log.motor,feeder:log.feeder,buddy:log.buddy,earned,
       name:phase==='return'?(safari?'Ranger station':'Supply buoy'):(target?record(target).name:null)??(safari?'Meadow birds':'Silverside school'),range,pilot,offTrail,
+      stop:phase==='feed'?safari?.stopName(target):null,
       boost:Math.max(0,Math.ceil(boostReady-t)),message:t<until?message:''};
     for(const key in view){
       if(view[key]===lastUI?.[key])continue;
@@ -117,6 +120,7 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
   function setOrientation(dir){yaw=Math.atan2(-dir.x,-dir.z);pitch=Math.asin(clamp(dir.y,-.76,.76));}
   function begin(){
     phase='feed';fed=0;earned=0;visited.clear();quota=Math.min(5,3+Math.floor(log.trips/2));pilot=false;
+    lastStop=null;safari?.setBirdStop(0);
     if(safari)safari.start(vehicle.position);else vehicle.position.set(.25,-.7,4.5);
     route=[];routeIndex=0;carSteering=0;offTrail=false;
     selectFriend();
@@ -141,9 +145,9 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
     // Over the starboard shoulder. Keep the horizon level as the vehicle banks.
     nose.set(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch));
     const pace=safari?THREE.MathUtils.smoothstep(Math.abs(speed),3.5,6.8):0;
-    const distance=safari?(camera.aspect<1?5.1:4.35)+.55*pace:(camera.aspect<1?5.6:4.8);
+    const distance=safari?(camera.aspect<1?5.35:4.6)+.55*pace:(camera.aspect<1?5.6:4.8);
     mount.copy(vehicle.position).addScaledVector(nose,-distance);
-    mount.y=safari?vehicle.position.y+2.55:Math.max(-3.55,mount.y+1.30);
+    mount.y=safari?vehicle.position.y+2.72:Math.max(-3.55,mount.y+1.30);
     const shoulder=safari ? .40 : 1.18;
     mount.x+=shoulder*Math.cos(yaw);mount.z-=shoulder*Math.sin(yaw);
     camera.position.lerp(mount,blend);
@@ -171,7 +175,7 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
       for(let i=0;i<routeGateCount;i++)gates[i].visible=false;
       return;
     }
-    const path=[vehicle.position,...safari.route(vehicle.position,end)];
+    const path=[vehicle.position,...safari.route(vehicle.position,end,phase==='return')];
     const lengths=path.slice(1).map((point,i)=>distanceBetween(path[i],point));
     const distance=lengths.reduce((sum,length)=>sum+length,0);
     const count=Math.min(routeGateCount,Math.floor(distance/3.1));
@@ -191,7 +195,7 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
   }
   function driveWaypoint(destination){
     if(!route.length||distanceBetween(destination,routeTarget)>.9){
-      routeTarget.copy(destination);route=safari.route(vehicle.position,destination);routeIndex=0;
+      routeTarget.copy(destination);route=safari.route(vehicle.position,destination,phase==='return');routeIndex=0;
     }
     while(routeIndex<route.length-1&&distanceBetween(vehicle.position,route[routeIndex])<.85)routeIndex++;
     return route[routeIndex];
@@ -232,7 +236,7 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
       const recipientId=residentId(shot.recipient);
       // Pellets from an earlier volley can still land after its delivery scores.
       const currentDelivery=shot.delivery===fed&&recipientId===residentId(target);
-      if(shot.locked)feedingPoint(shot.end,currentDelivery?target:shot.recipient);
+      if(shot.locked&&(currentDelivery||shot.recipient))feedingPoint(shot.end,currentDelivery?target:shot.recipient);
       shot.age+=dt;
       const progress=Math.min(1,shot.age/shot.duration);
       if(progress===1){
@@ -267,10 +271,13 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
   function finishTrip(){phase='dock';pilot=false;release();keys.clear();log.trips++;award(2);cue('dock');gates.forEach(g=>g.visible=false);publish();}
   function feedFriend(){
     const name=(target?record(target).name:null)??(safari?'Meadow birds':'Silversides');if(target){visited.add(record(target).id);celebrate(target);}
+    lastStop=safari?.stopName(target);
     cue('feed');const reward=t<comboUntil?3:2;comboUntil=t+14;award(reward);fed++;
     feedback(destination());say(name+' fed!  +'+reward+' '+currency);pilot=false;
     snackRangeUntil=t;
-    if(fed===quota){phase='return';target=null;snackHeld=false;keys.delete(' ');}else selectFriend();layGates();
+    if(fed===quota){phase='return';target=null;snackHeld=false;keys.delete(' ');}
+    else{safari?.setBirdStop(fed);selectFriend();}
+    layGates();
   }
   function update(dt){
     t+=dt;lights?.update(t);

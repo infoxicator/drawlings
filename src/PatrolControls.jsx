@@ -25,11 +25,12 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
   const engine=()=>controlRef.current?.state.patrol;
   const track=useCallback((x,y,meters,edge)=>{
     if(!beacon.current)return;
-    beacon.current.style.transform=`translate(${50+x*50}%,${50-y*50}%)`;
+    const left=50+x*50+'%';
+    beacon.current.style.transform=`translate(${safari?`clamp(92px, ${left}, calc(100% - 92px))`:left},${50-y*50}%)`;
     const edgeValue=String(edge),label=meters+' m';
     if(marker.current.dataset.edge!==edgeValue)marker.current.dataset.edge=edgeValue;
     if(distance.current.textContent!==label)distance.current.textContent=label;
-  },[]);
+  },[safari]);
   const leave=useCallback((restoreFocus=true)=>{
     attempt.current++;setRewards([]);controlRef.current?.endPatrol();setView(null);setLoading(false);
     snackPointer.current=null;stickPointer.current=null;
@@ -112,6 +113,7 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
       <div className="mission">
         <div className="mission-type"><span className="signal"/> {safari?'Safari patrol':'Reef patrol'} <span> / {String(view.trips+(docked?0:1)).padStart(2,'0')}</span></div>
         <strong>{docked?'Patrol complete':home?(safari?'Return to the ranger station':'Return to the supply buoy'):'Feed '+view.name}</strong>
+        {view.stop&&<small className="safari-stop">{view.stop}</small>}
         <div className="meal-meter" aria-label={view.fed+' of '+view.quota+' '+guest+' fed'}>{Array.from({length:view.quota},(_,i)=><i key={i} className={i<view.fed?'filled':''}/>)}</div>
         {safari&&!docked&&<button className="mission-guide" aria-pressed={view.pilot}
           aria-label={'Follow '+view.name} onClick={()=>engine()?.guide()}><Navigation size={14}/></button>}

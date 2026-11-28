@@ -1,14 +1,13 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {groundHeight} from './zooMotion.js';
+import {makeWalker} from './zooMotion.js';
 import {createSafariRoad} from './safariRoad.js';
-import {pondLookout,rangerStation,safariArches} from './safariProps.js';
+import {COURSE_BACK,COURSE_EDGE,COURSE_FRONT,COURSE_SCALE_X,COURSE_SCALE_Z,LOOKOUT,STATION,courseHeight,viewingAreas} from './safariCourse.js';
+import {pondLookout,rangerStation,safariArches,safariCourseSigns} from './safariProps.js';
 import {SAFARI_EQUIPMENT,SAFARI_LOG} from './diveProgress.js';
 
 const {clamp,damp}=THREE.MathUtils;
-const EDGE=9.5,MIN_Z=-3.85,MAX_Z=4.45;
 export const SAFARI_ANIMAL_BOUNDS=8.0;
-export const SAFARI_ANIMAL_MIN_Z=-.98,SAFARI_ANIMAL_MAX_Z=1.55;
 
 function material(color,options={}){
  return new THREE.MeshStandardMaterial({color,roughness:.75,...options});
@@ -58,13 +57,15 @@ function tokenInstances(count){
 
 // The expanded shoreline keeps the car's wheels clear of reeds and shallow water.
 function place(position){
- let x=clamp(position.x,-EDGE,EDGE),z=clamp(position.z,MIN_Z,MAX_Z);
+ let x=clamp(position.x/COURSE_SCALE_X,-COURSE_EDGE,COURSE_EDGE);
+ let z=clamp(position.z/COURSE_SCALE_Z,COURSE_BACK,COURSE_FRONT);
  const dx=(x-5)/3.7,dz=(z-.8)/2.6,radius=Math.hypot(dx,dz);
  if(radius<1){
   if(radius<.001)x=1.3;
   else{x=5+3.7*dx/radius;z=.8+2.6*dz/radius;}
  }
- return position.set(x,groundHeight(x,z),z);
+ x*=COURSE_SCALE_X;z*=COURSE_SCALE_Z;
+ return position.set(x,courseHeight(x,z),z);
 }
 
 function animalClearance(animal){return 1.18+animal.group.scale.x*.45;}
@@ -113,7 +114,19 @@ function trailDog(){
 
 export function createSafariWorld(shadowTexture,model){
  const car=safariCar(shadowTexture,model),base=rangerStation(),road=createSafariRoad();
- const lookout=pondLookout();road.group.add(lookout);
+ const lookout=pondLookout();place(lookout.position.set(LOOKOUT.x,0,LOOKOUT.z));road.group.add(lookout);
+ const zones=viewingAreas.map(area=>({...area,progress:road.progressAt(area),occupancy:0}));
+ const signs=safariCourseSigns(zones.map(area=>{
+  const position=road.sample(new THREE.Vector3(),area.progress-.016);
+  const ahead=road.sample(new THREE.Vector3(),area.progress);
+  const dx=ahead.x-position.x,dz=ahead.z-position.z,distance=Math.hypot(dx,dz);
+  const side=Math.sign((area.x-position.x)*dz-(area.z-position.z)*dx)||1;
+  position.x+=side*1.97*dz/distance;position.z-=side*1.97*dx/distance;
+  position.y=courseHeight(position.x,position.z);
+  return {name:area.name,position,heading:Math.atan2(-dx,-dz)};
+ }));
+ road.group.add(signs.group);
+ const motions=new Map();
  const birds=new THREE.Group();birds.name='Meadow birds';birds.visible=false;
  const plumage=material('#97704e'),wings=material('#64513c'),gold=material('#e6ab59');
  const sphere=new THREE.SphereGeometry(1,10,7);
@@ -124,12 +137,57 @@ export function createSafariWorld(shadowTexture,model){
   mesh(bird,sphere,plumage,0,.165,-.085).scale.set(.064,.061,.063);
   mesh(bird,new THREE.ConeGeometry(.028,.062,8),gold,0,.163,-.15).rotation.x=-Math.PI/2;
  }
- base.group.position.set(-7.1,groundHeight(-7.1,5.55),5.55);base.group.rotation.y=Math.PI;
- place(birds.position.set(-1.65,0,-.5));
+ place(base.group.position.set(STATION.x,0,STATION.z));base.group.rotation.y=Math.PI;
+ const birdStops=[zones[0],zones[2],zones[4],zones[5],zones[1]];
+ let birdStop=birdStops[0];
+ function setBirdStop(index){
+  birdStop=birdStops[index%birdStops.length];
+  place(birds.position.set(birdStop.x,0,birdStop.z));
+ }
+ function assignArea(animal){
+  const preferred=zones.find(zone=>zone.types.includes(animal.f.type));
+  const lightest=zones.reduce((best,zone)=>zone.occupancy<best.occupancy?zone:best);
+  const area=preferred&&preferred.occupancy<=lightest.occupancy+1?preferred:lightest;
+  const index=area.occupancy++;
+  const motion=makeWalker(animal.f.type,index,SAFARI_ANIMAL_BOUNDS);
+  const angle=index*2.399;
+  const offset=index===0?.16:.73;
+  Object.assign(motion,{area,x:area.x+Math.cos(angle)*area.width*offset,z:area.z+Math.sin(angle)*area.depth*offset});
+  return motion;
+ }
+ setBirdStop(0);
  return {
   car,station:base.group,birds,road:road.group,place,arches:safariArches,tokenInstances,createBuddy:trailDog,saveKey:SAFARI_LOG,equipment:SAFARI_EQUIPMENT,
-  start(out){return road.sample(out,.031);},
-  startHeading(out){return road.sample(out,.052);},
+  start(out){return road.sample(out,.013);},
+  startHeading(out){return road.sample(out,.030);},
+  syncResidents(animals){
+   const ids=new Set(animals.map(animal=>animal.f.id));
+   for(const [id,motion] of motions)if(!ids.has(id)){motion.area.occupancy--;motions.delete(id);}
+   for(const animal of animals){
+    if(motions.has(animal.f.id))continue;
+    const motion=assignArea(animal);
+    motions.set(animal.f.id,motion);
+    animal.group.position.set(motion.x,courseHeight(motion.x,motion.z),motion.z);
+   }
+  },
+  motionFor(animal){return motions.get(animal.f.id);},
+  stopName(animal){return motions.get(animal?.f.id)?.area.name??birdStop.name;},
+  nextTarget(choices,vehicle,previousStop){
+   const progress=road.progressAt(vehicle);
+   const prior=zones.find(area=>area.name===previousStop);
+   let nearest=null,best=Infinity;
+   for(const animal of choices){
+    const area=motions.get(animal.f.id)?.area;
+    if(!area)continue;
+    const distance=(area.progress-progress+1.02)%1;
+    const separation=prior?(area.progress-prior.progress+1)%1:1;
+    // Prefer spaced stops in course order when enough residents are present.
+    const cost=distance+(separation<.18?1:0);
+    if(cost<best){best=cost;nearest=animal;}
+   }
+   return nearest;
+  },
+  setBirdStop,
   speedFactor:road.speedFactor,
   destination(out,animal){
    out.copy(animal?.group.position??birds.position);
@@ -167,9 +225,10 @@ export function createSafariWorld(shadowTexture,model){
    road.sample(out,(trail+.31+step*.14)/6);
    out.y+=.60;
   },
-  route(start,end){
+  route(start,end,returning){
    const goal=place(end.clone());
-   return road.route(start,goal,EDGE+1.6,MIN_Z,MAX_Z);
+   const progress=road.progressAt(start);
+   return road.route(start,goal,returning&&progress>.28);
   },
   update(time,fallback){
    birds.visible=fallback;
@@ -178,6 +237,6 @@ export function createSafariWorld(shadowTexture,model){
     bird.rotation.y=i*1.55+.22*Math.sin(time*3+i);
    });
   },
-  dispose(){car.detach();base.dispose();road.dispose();}
+  dispose(){car.detach();base.dispose();road.dispose();signs.dispose();motions.clear();}
  };
 }
