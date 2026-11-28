@@ -1,9 +1,12 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {ArrowUp,ChevronLeft,ChevronsUp,Compass,Crosshair,Flag,Fish,Radio,Volume2,VolumeX,Shell,Ship,Utensils,Check,Navigation,Maximize,Minimize} from 'lucide-react';
+import {ArrowUp,ChevronLeft,ChevronsUp,Compass,Crosshair,Flag,Fish,Radio,Volume2,VolumeX,Shell,Ship,Utensils,Check,Navigation,Maximize,Minimize,CarFront,Leaf} from 'lucide-react';
 import {playPatrolCue} from './diveScenery.js';
-import {EQUIPMENT} from './diveProgress.js';
+import {EQUIPMENT,SAFARI_EQUIPMENT} from './diveProgress.js';
 
-export default function DiveControls({ocean,stageRef,unpause,blocked,audio,sound,toggleSound}){
+export default function PatrolControls({controlRef,stageRef,unpause,blocked,audio,sound,toggleSound,safari=false}){
+  const Currency=safari?Leaf:Shell,Vehicle=safari?CarFront:Ship;
+  const mode=safari?'safari':'dive',currency=safari?'tokens':'shells',guest=safari?'animals':'fish';
+  const equipment=safari?SAFARI_EQUIPMENT:EQUIPMENT;
   const [view,setView]=useState(null),[loading,setLoading]=useState(false),[error,setError]=useState('');
   const [fullscreen,setFullscreen]=useState(false),[fullscreenError,setFullscreenError]=useState('');
   const snackPointer=useRef(null),wasFullscreen=useRef(false);
@@ -19,7 +22,7 @@ export default function DiveControls({ocean,stageRef,unpause,blocked,audio,sound
       wallet.current?.animate([{transform:'scale(1)'},{transform:'scale(1.14)',offset:.32},{transform:'scale(1)'}],{duration:380});
     }
   },[]);
-  const engine=()=>ocean.current?.state.dive;
+  const engine=()=>controlRef.current?.state.patrol;
   const track=useCallback((x,y,meters,edge)=>{
     if(!beacon.current)return;
     beacon.current.style.transform=`translate(${50+x*50}%,${50-y*50}%)`;
@@ -28,18 +31,22 @@ export default function DiveControls({ocean,stageRef,unpause,blocked,audio,sound
     if(distance.current.textContent!==label)distance.current.textContent=label;
   },[]);
   const leave=useCallback((restoreFocus=true)=>{
-    attempt.current++;setRewards([]);ocean.current?.endDive();setView(null);setLoading(false);
+    attempt.current++;setRewards([]);controlRef.current?.endPatrol();setView(null);setLoading(false);
     snackPointer.current=null;stickPointer.current=null;
     if(!wasFullscreen.current&&document.fullscreenElement&&document.fullscreenElement===stageRef.current){
       void document.exitFullscreen().catch(()=>{});
     }
     if(restoreFocus)requestAnimationFrame(()=>launch.current?.focus());
-  },[ocean,stageRef]);
+  },[controlRef,stageRef]);
   async function start(){
     const token=++attempt.current;setLoading(true);setError('');setFullscreenError('');
     wasFullscreen.current=document.fullscreenElement===stageRef.current;
-    try{unpause();await ocean.current?.startDive(setView,track,kind=>playPatrolCue(audio.current,kind),showReward);}
-    catch{if(attempt.current===token){setView(null);setError('Couldn’t load the submarine. Try again.');}}
+    try{
+      unpause();
+      const started=await controlRef.current?.startPatrol(setView,track,kind=>playPatrolCue(audio.current,kind),showReward);
+      if(started===false&&attempt.current===token)throw new Error('Patrol unavailable');
+    }
+    catch{if(attempt.current===token){setView(null);setError(safari?'Couldn’t start the safari. Try again.':'Couldn’t load the submarine. Try again.');}}
     finally{if(attempt.current===token)setLoading(false);}
   }
   const active=loading||view!==null;
@@ -67,7 +74,7 @@ export default function DiveControls({ocean,stageRef,unpause,blocked,audio,sound
     try{
       if(document.fullscreenElement===stage)await document.exitFullscreen();
       else await stage.requestFullscreen();
-      if(attempt.current===token)ocean.current?.state.renderer.domElement.focus({preventScroll:true});
+      if(attempt.current===token)controlRef.current?.state.renderer.domElement.focus({preventScroll:true});
     }catch{
       if(attempt.current===token)setFullscreenError('Fullscreen is unavailable.');
     }
@@ -94,29 +101,36 @@ export default function DiveControls({ocean,stageRef,unpause,blocked,audio,sound
     thumb.current.style.transform=`translate(${x/len*travel}px,${-y/len*travel}px)`;
     engine()?.steer(x/len,y/len);
   }
-  function release(e){if(e.pointerId!==stickPointer.current)return;stickPointer.current=null;engine()?.release();thumb.current.style.transform='';}
-  if(!view)return <><button ref={launch} className="dive-launch" disabled={loading} onClick={start}><Ship size={19}/>{loading?'Boarding…':'Submarine dive'}</button>{error&&<span className="dive-error" role="alert">{error}</span>}</>;
+  function release(e){if(e.pointerId!==stickPointer.current)return;stickPointer.current=null;engine()?.release();if(thumb.current)thumb.current.style.transform='';}
+  if(!view)return <><button ref={launch} className={'dive-launch'+(safari?' safari-launch':'')} disabled={loading} onClick={start}><Vehicle size={19}/>{loading?'Boarding…':safari?'Safari drive':'Submarine dive'}</button>{error&&<span className={'dive-error'+(safari?' safari-error':'')} role="alert">{error}</span>}</>;
   const docked=view.phase==='dock',home=view.phase==='return';
-  return <div className="dive-hud patrol">
+  return <div className={'dive-hud patrol'+(safari?' safari-hud':'')}>
     <header className="patrol-top">
-      <button className="surface" onClick={()=>leave()}><ChevronLeft size={19}/> Surface</button>
-      <div className="mission"><div className="mission-type"><span className="signal"/> Reef patrol <span> / {String(view.trips+(docked?0:1)).padStart(2,'0')}</span></div><strong>{docked?'Patrol complete':home?'Return to the supply buoy':'Feed '+view.name}</strong>
-      <div className="meal-meter" aria-label={view.fed+' of '+view.quota+' fish fed'}>{Array.from({length:view.quota},(_,i)=><i key={i} className={i<view.fed?'filled':''}/>)}</div></div>
+      <button className="surface" aria-label={safari?'Leave safari':'Surface'} onClick={()=>leave()}>
+        <ChevronLeft size={19}/><span>{safari?'Leave safari':'Surface'}</span>
+      </button>
+      <div className="mission">
+        <div className="mission-type"><span className="signal"/> {safari?'Safari patrol':'Reef patrol'} <span> / {String(view.trips+(docked?0:1)).padStart(2,'0')}</span></div>
+        <strong>{docked?'Patrol complete':home?(safari?'Return to the ranger station':'Return to the supply buoy'):'Feed '+view.name}</strong>
+        <div className="meal-meter" aria-label={view.fed+' of '+view.quota+' '+guest+' fed'}>{Array.from({length:view.quota},(_,i)=><i key={i} className={i<view.fed?'filled':''}/>)}</div>
+        {safari&&!docked&&<button className="mission-guide" aria-pressed={view.pilot}
+          aria-label={'Follow '+view.name} onClick={()=>engine()?.guide()}><Navigation size={14}/></button>}
+      </div>
       <div className="patrol-tools">
         {document.fullscreenEnabled&&<button className="patrol-fullscreen" onClick={toggleFullscreen}
-          aria-label={fullscreen?'Exit fullscreen dive':'Enter fullscreen dive'} title={fullscreen?'Exit fullscreen':'Fullscreen'}>
+          aria-label={(fullscreen?'Exit fullscreen ':'Enter fullscreen ')+mode} title={fullscreen?'Exit fullscreen':'Fullscreen'}>
           {fullscreen?<Minimize size={22}/>:<Maximize size={22}/>}
         </button>}
-        <button className="patrol-audio" aria-label={sound?'Mute dive sound':'Enable dive sound'} aria-pressed={sound} onClick={toggleSound}>
+        <button className="patrol-audio" aria-label={(sound?'Mute ':'Enable ')+mode+' sound'} aria-pressed={sound} onClick={toggleSound}>
           {sound?<Volume2 size={20}/>:<VolumeX size={20}/>}
         </button>
-        <div ref={wallet} className="wallet"><Shell size={20}/><b>{view.shells}</b></div>
+        <div ref={wallet} className="wallet"><Currency size={20}/><b>{view.shells}</b></div>
       </div>
     </header>
     <div ref={overlay} className="pickup-layer" aria-hidden="true">{rewards.map(r=><div key={r.id}
       className={'pickup-origin '+(r.gate?'gate-points':'coin-points')} style={{left:(50+r.x*50)+'%',top:(50-r.y*50)+'%','--bank-x':r.dx+'px','--bank-y':r.dy+'px'}}
       onAnimationEnd={e=>{if(e.animationName==='pickup-rise'||e.animationName==='pickup-fade')setRewards(old=>old.filter(item=>item.id!==r.id));}}>
-      <span className="pickup-token"/><span className="pickup-points"><strong>+{r.points}</strong><Shell size={18}/>{Array.from({length:8},(_,i)=><i key={i} style={{'--dx':Math.cos(i*Math.PI/4)*53+'px','--dy':Math.sin(i*Math.PI/4)*40+'px'}}/>)}</span>
+      <span className="pickup-token"/><span className="pickup-points"><strong>+{r.points}</strong><Currency size={18}/>{Array.from({length:8},(_,i)=><i key={i} style={{'--dx':Math.cos(i*Math.PI/4)*53+'px','--dy':Math.sin(i*Math.PI/4)*40+'px'}}/>)}</span>
     </div>)}</div>
     {fullscreenError&&<div className="patrol-fullscreen-error" role="status">{fullscreenError}</div>}
     {!docked&&<>
@@ -125,14 +139,14 @@ export default function DiveControls({ocean,stageRef,unpause,blocked,audio,sound
       </button></div>
       <div className="patrol-feedback" role="status">{view.message}</div>
       <div className="pilot-panel"><div className="helm-group">
-        <button className="helm" aria-label="Helm. Hold to cruise, slide to turn or dive" onPointerDown={e=>{e.preventDefault();stickPointer.current=e.pointerId;e.currentTarget.setPointerCapture(e.pointerId);drive(e);}} onPointerMove={drive} onLostPointerCapture={release} onKeyDown={e=>{if(e.key==='Enter'){engine()?.guide();}}}>
+        <button className="helm" aria-label={safari?'Steering. Hold to drive, slide to turn or reverse':'Helm. Hold to cruise, slide to turn or dive'} onPointerDown={e=>{e.preventDefault();stickPointer.current=e.pointerId;e.currentTarget.setPointerCapture(e.pointerId);drive(e);}} onPointerMove={drive} onLostPointerCapture={release} onKeyDown={e=>{if(e.key==='Enter'){engine()?.guide();}}}>
           <span className="helm-tick north"/><span className="helm-tick east"/><span className="helm-tick south"/><span className="helm-tick west"/><span className="helm-thumb" ref={thumb}><Navigation size={28}/></span>
-        </button><small>Hold to pilot</small></div>
+        </button><small>{safari?'Hold to drive':'Hold to pilot'}</small></div>
         <div className="action-group">
           <button className={'boost '+(view.boost?'cooling':'')} disabled={!!view.boost} onClick={()=>engine()?.boost()}>
             <ChevronsUp size={26}/>{view.boost?view.boost+'s':'Boost'}
           </button>
-          {home?<button key="dock" className="snack" onClick={()=>engine()?.guide()}><Compass size={29}/><span>Dock</span></button>:
+          {home?<button key="dock" className="snack" onClick={()=>engine()?.guide()}><Compass size={29}/><span>{safari?'Park':'Dock'}</span></button>:
             <button key="snack" className={'snack '+(view.range?'in-range':'')} onPointerDown={pressSnack}
               onPointerUp={releaseSnack} onPointerCancel={releaseSnack} onLostPointerCapture={releaseSnack}
               onKeyDown={snackKey} onKeyUp={snackKey} onBlur={()=>engine()?.setSnackHeld(false)}
@@ -141,11 +155,11 @@ export default function DiveControls({ocean,stageRef,unpause,blocked,audio,sound
             </button>}
         </div>
       </div>
-      <div className="pilot-tip">{view.pilot?'Following beacon':home?'Dock to collect your bonus':view.range?'Tap or hold Snack to feed':'Pilot closer or tap the fish beacon'}</div>
+      <div className="pilot-tip">{view.pilot?'Following beacon':home?(safari?'Park to collect your bonus':'Dock to collect your bonus'):view.range?'Tap or hold Snack to feed':safari?(view.offTrail?'Follow the dirt road for more speed':'Drive closer or tap the mission to follow'):'Pilot closer or tap the fish beacon'}</div>
     </>}
-    {docked&&<section className="patrol-dock" aria-label="Supply dock"><div className="dock-stamp"><Flag/></div><p>Supply dock</p><h2>Lunch delivered!</h2><div className="payout"><Shell size={17}/> {view.earned} shells earned</div>
-      <div className="equipment">{EQUIPMENT.map(item=><button key={item.id} disabled={view[item.id]||view.shells<item.cost} onClick={()=>engine()?.buy(item.id)}>
-        {item.id==='motor'?<ChevronsUp/>:item.id==='buddy'?<Fish/>:<Radio/>}<span><b>{item.name}</b><small>{item.benefit}</small></span><em>{view[item.id]?<Check aria-label="Installed"/>:<><Shell size={14}/>{item.cost}</>}</em>
+    {docked&&<section className="patrol-dock" aria-label={safari?'Ranger station':'Supply dock'}><div className="dock-stamp"><Flag/></div><p>{safari?'Ranger station':'Supply dock'}</p><h2>Lunch delivered!</h2><div className="payout"><Currency size={17}/> {view.earned} {currency} earned</div>
+      <div className="equipment">{equipment.map(item=><button key={item.id} disabled={view[item.id]||view.shells<item.cost} onClick={()=>engine()?.buy(item.id)}>
+        {item.id==='motor'?<ChevronsUp/>:item.id==='buddy'?<Fish/>:<Radio/>}<span><b>{item.name}</b><small>{item.benefit}</small></span><em>{view[item.id]?<Check aria-label="Installed"/>:<><Currency size={14}/>{item.cost}</>}</em>
       </button>)}</div><button className="next-patrol" onClick={()=>engine()?.again()}>Next patrol <ArrowUp size={17}/></button></section>}
   </div>;
 }

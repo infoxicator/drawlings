@@ -93,3 +93,35 @@ body:has(.patrol){overflow:hidden}.aquarium-stage:has(.patrol) :is(.stage-top,.s
 @keyframes pickup-rise{0%{transform:translate(-50%,-10%) scale(.5);opacity:0}15%{transform:translate(-50%,-55%) scale(1.18);opacity:1}32%{transform:translate(-50%,-82%) scale(1)}74%{opacity:1}100%{transform:translate(-50%,-185%) scale(.88);opacity:0}}
 @keyframes pickup-spark{0%{transform:scale(.2);opacity:0}16%{opacity:.95}100%{transform:translate(var(--dx),var(--dy)) rotate(60deg) scale(.36);opacity:0}}
 @media(prefers-reduced-motion:reduce){.pickup-points{animation:pickup-fade .8s both;transform:translate(-50%,-60%)}.pickup-points i,.pickup-token{display:none}@keyframes pickup-fade{0%,75%{opacity:1}100%{opacity:0}}}
+
+.zoo-stage .safari-launch,.zoo-stage .safari-error{
+ top:84px;
+ background:#dfedb8;
+ color:#29482c;
+ border:1px solid #f0f7d2;
+ box-shadow:0 4px 16px #23392033;
+}
+.zoo-stage .safari-error{top:136px}
+.zoo-stage:has(.safari-hud){
+ background:#aec394;
+}
+.zoo-stage:has(.safari-hud) .zoo-scene-label{display:none}
+.safari-hud{--panel:#283c2ce8;--yellow:#f7d47a;color:#f6f1dc}
+.safari-hud .snack{background:#e3ca83;border-color:#fff1af}
+.safari-hud .snack.in-range{background:#ffe0a0;box-shadow:0 0 0 5px #ffe0a04d}
+.safari-hud .target-symbol{border-color:#c6d296;color:#e2edb8}
+.safari-hud .fish-contact::after{background:#283c2c}
+.safari-hud .patrol-dock{background:#2b432df5;color:#f7f0d7}
+.safari-hud .equipment button{background:#435d3d;color:inherit}
+.safari-hud .next-patrol{background:#deedb7;color:#2d462b}
+@media(max-width:550px){
+ .safari-hud .surface{width:52px;height:52px;justify-content:center;padding:0;border-radius:50%}
+ .safari-hud .surface span{display:none}
+}
+
+.safari-hud .mission-guide{
+ position:absolute;inset:0;display:flex;align-items:center;justify-content:flex-end;
+ padding:0 8px;border-radius:inherit;color:#d9e7af;background:transparent;
+}
+.safari-hud .mission-guide:hover,.safari-hud .mission-guide[aria-pressed=true]{background:#e3edbb17}
+.safari-hud .mission:has(.mission-guide){padding-right:32px}

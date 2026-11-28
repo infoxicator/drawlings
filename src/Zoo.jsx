@@ -7,9 +7,12 @@ import {cleanTemplateTexture} from './textureCleanup.js';
 import {createPetting,PET_DURATION} from './petting.js';
 import {createArrival,EFFECT_TIME} from './arrival.js';
 import {makeWalker,advanceWalker,stepFeet,walkBodyPose,groundHeight,resolveWalkerContacts,WALK,flightPose} from './zooMotion.js';
-import {batchHabitat,resizeMeadowCoats} from './zooMeshes.js';
+import {batchHabitat,resizeMeadowCoats,startSafariHabitat} from './zooMeshes.js';
 import {createLandRig,rigLegacyLegs} from './zooRig.js';
 import {createModelCache,reconcileResidents,sizeRenderer} from './sceneResources.js';
+import {createPatrol} from './patrol.js';
+import {createSafariWorld,SAFARI_ANIMAL_BOUNDS,SAFARI_ANIMAL_MIN_Z,SAFARI_ANIMAL_MAX_Z} from './safariScenery.js';
+import {bindPatrolInput} from './patrolInput.js';
 
 const modelUrl=name=>{
  const revision=name.includes('/')||name==='zoo-habitat'?'zoo-walking-joints-7':'zoo-contours-12';
@@ -47,13 +50,14 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
   sun.shadow.camera.updateProjectionMatrix();sun.shadow.mapSize.set(2048,2048);sun.shadow.normalBias=.018;sun.shadow.bias=-.00025;
  }
  let disposed=false,version=0,animals=[],time=0,last=null,frame,paused=false,suspended=false,dirty=true,bounds=10,feeding=0,target=null;const effects=new Map(),pets=new Map(),seen=new Set();
- const state={scene,camera,renderer,animals,ready:false,paused:false,petCount:0,feedCount:0};if(import.meta.env.DEV&&!preview)window.__littleZoo=state;
+ let safari=null,safariHabitat=null,carAsset=null,patrolRequest=0;
+ const state={scene,camera,renderer,animals,ready:false,paused:false,petCount:0,feedCount:0,patrol:null};if(import.meta.env.DEV&&!preview)window.__littleZoo=state;
  const retainModel=createModelCache(),habitat=showHabitat?retainModel(modelUrl('zoo-habitat'),batchHabitat):null;
  habitat?.model.then(model=>{
   if(disposed)return;
   scene.add(model);renderer.shadowMap.needsUpdate=true;state.habitatLoaded=true;dirty=true;
  }).catch(e=>{if(!disposed)onError?.(e);});
- function resize(){const {width,height}=host.getBoundingClientRect();if(!width||!height)return;sizeRenderer(renderer,width,height);dirty=true;camera.aspect=width/height;camera.updateProjectionMatrix();bounds=Math.max(2,camera.aspect*6.8);}
+ function resize(){const {width,height}=host.getBoundingClientRect();if(!width||!height)return;sizeRenderer(renderer,width,height);dirty=true;camera.aspect=width/height;camera.updateProjectionMatrix();bounds=Math.max(2,camera.aspect*6.8);safari?.resize(camera.aspect);}
  let controls,portraitType;
  const portraitCenter=new THREE.Vector3(),cameraTravel=new THREE.Vector3();
  if(preview){
@@ -176,7 +180,36 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
  }
  const solePose=new THREE.Object3D();solePose.rotation.x=-Math.PI/2;
  const ray=new THREE.Raycaster(),pointer=new THREE.Vector2();
- function tap(e){const box=renderer.domElement.getBoundingClientRect();pointer.set((e.clientX-box.left)/box.width*2-1,-(e.clientY-box.top)/box.height*2+1);ray.setFromCamera(pointer,camera);const hit=ray.intersectObjects(animals.map(a=>a.group),true).find(h=>!h.object.userData.contactShadow);if(hit){const a=animals.find(a=>a.f.id===hit.object.userData.animalId);if(a){a.happy=time;state.petCount++;pets.get(a.f.id)?.effect.dispose();pets.set(a.f.id,{effect:createPetting(scene,a,Math.random),start:time});}}else{target=ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),new THREE.Vector3());if(target){target.x=THREE.MathUtils.clamp(target.x,-bounds,bounds);target.z=THREE.MathUtils.clamp(target.z,-2,3);feeding=time+8;}}paused=false;state.paused=false;onTap?.();}
+ function celebrate(animal){
+  animal.happy=time;pets.get(animal.f.id)?.effect.dispose();
+  pets.set(animal.f.id,{effect:createPetting(scene,animal,Math.random),start:time});
+ }
+ const input=preview?null:bindPatrolInput(renderer.domElement,()=>safari);
+ function endPatrol(){
+  patrolRequest++;input?.deactivate();safari?.dispose();safari=null;state.patrol=null;
+  if(safariHabitat){
+   safariHabitat.dispose();safariHabitat=null;renderer.shadowMap.needsUpdate=true;
+  }
+  carAsset?.release();carAsset=null;dirty=true;
+ }
+ async function startPatrol(onChange,onTrack,cue,onReward){
+  if(preview||disposed||!state.ready)return false;
+  endPatrol();const request=patrolRequest;
+  carAsset=retainModel('/models/safari-car.glb?v=1');
+  try{
+   const [model,habitatModel]=await Promise.all([carAsset.model,habitat.model]);
+   if(disposed||request!==patrolRequest)return false;
+   const world=createSafariWorld(shadowTexture,model);
+   safariHabitat=startSafariHabitat(habitatModel);
+   safari=createPatrol({scene,renderer,aspect:camera.aspect,safari:world,residents:()=>animals,
+    onChange,onTrack,cue,onReward,celebrate});
+   renderer.shadowMap.needsUpdate=true;state.patrol=safari;input.activate();return true;
+  }catch(error){
+   if(disposed||request!==patrolRequest)return false;
+   endPatrol();throw error;
+  }
+ }
+ function tap(e){if(safari)return;const box=renderer.domElement.getBoundingClientRect();pointer.set((e.clientX-box.left)/box.width*2-1,-(e.clientY-box.top)/box.height*2+1);ray.setFromCamera(pointer,camera);const hit=ray.intersectObjects(animals.map(a=>a.group),true).find(h=>!h.object.userData.contactShadow);if(hit){const a=animals.find(a=>a.f.id===hit.object.userData.animalId);if(a){state.petCount++;celebrate(a);}}else{target=ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),new THREE.Vector3());if(target){target.x=THREE.MathUtils.clamp(target.x,-bounds,bounds);target.z=THREE.MathUtils.clamp(target.z,-2,3);feeding=time+8;}}paused=false;state.paused=false;onTap?.();}
  if(!preview)renderer.domElement.addEventListener('click',tap);
  function animate(now){
   frame=requestAnimationFrame(animate);
@@ -184,17 +217,19 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
   if(idle&&!dirty&&!orbiting){last=null;return;}
   const dt=idle?0:last===null?1/60:Math.max(0,Math.min((now-last)/1000,.05));
   last=idle?null:now;time+=dt;dirty=false;
-  const neighbors=animals.map(a=>a.motion);
+  const neighbors=animals.map(a=>a.motion),walkBounds=safari?SAFARI_ANIMAL_BOUNDS:bounds;
+  const minZ=safari?SAFARI_ANIMAL_MIN_Z:undefined,maxZ=safari?SAFARI_ANIMAL_MAX_Z:undefined;
   for(const a of animals){
-   const scale=preview?1:Math.min(1,bounds/6)*({elephant:1.35,rhino:1.25,buffalo:1.2,lion:1.15,zebra:1.15,pangolin:.95,eagle:1.05,butterfly:.65}[a.f.type]||1);
+   const scale=preview?1:Math.min(1,walkBounds/6)*({elephant:1.35,rhino:1.25,buffalo:1.2,lion:1.15,zebra:1.15,pangolin:.95,eagle:1.05,butterfly:.65}[a.f.type]||1);
    a.motion.scale=scale;
-   if(!preview||habitatPortrait&&!a.fly)advanceWalker(a.motion,dt,{bounds,scale,feed:feeding>time&&target?{x:target.x+Math.sin(a.phase)*2.6,z:target.z+Math.cos(a.phase)*2}:null,neighbors});
+   const snack=safari?.baitFor(a);
+   if(!preview||habitatPortrait&&!a.fly)advanceWalker(a.motion,dt,{bounds:walkBounds,minZ,maxZ,scale,feed:snack??(feeding>time&&target?{x:target.x+Math.sin(a.phase)*2.6,z:target.z+Math.cos(a.phase)*2}:null),neighbors});
    else if(!a.fly){
     a.motion.speed=WALK[a.f.type].speed*.86;
     a.motion.x+=a.motion.speed*dt;
    }
   }
-  if(!preview&&dt)resolveWalkerContacts(neighbors,bounds);
+  if(!preview&&dt)resolveWalkerContacts(neighbors,walkBounds,minZ,maxZ);
   for(const a of animals){
    const w=a.motion,scale=w.scale,age=time-a.born,arrival=a.newborn?THREE.MathUtils.smoothstep(age,0,1.5):1;
    a.group.scale.setScalar(scale*arrival);
@@ -273,13 +308,16 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
     }
    }
   }
-  for(const [id,e] of effects){e.effect.update(time-e.start,camera,1);if(time-e.start>EFFECT_TIME){e.effect.dispose();effects.delete(id);}}
+  if(dt)safari?.update(dt);
+  safariHabitat?.update(time);
+  const currentCamera=safari?.camera??camera;
+  for(const [id,e] of effects){e.effect.update(time-e.start,currentCamera,1);if(time-e.start>EFFECT_TIME){e.effect.dispose();effects.delete(id);}}
   for(const [id,p] of pets){const a=animals.find(a=>a.f.id===id);if(!a||time-p.start>PET_DURATION){p.effect.dispose();pets.delete(id);}else p.effect.update(time-p.start,a);}
-  renderer.render(scene,camera);state.time=time;
+  renderer.render(scene,currentCamera);state.time=time;
  }
  frame=requestAnimationFrame(animate);
  return {
-  setFish,state,
+  setFish,state,startPatrol,endPatrol,
   setPaused(value){paused=value;state.paused=value;last=null;},
   setSuspended(value){suspended=value;last=null;},
   feed(){feeding=time+8;target=new THREE.Vector3(0,0,2);state.feedCount++;},
@@ -288,7 +326,7 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
    if(disposed)return;
    disposed=true;version++;cancelAnimationFrame(frame);observer.disconnect();controls?.dispose();
    if(import.meta.env.DEV&&window.__littleZoo===state)delete window.__littleZoo;
-   shadowTexture.dispose();sky?.dispose();sun.shadow.dispose();
+   endPatrol();input?.dispose();shadowTexture.dispose();sky?.dispose();sun.shadow.dispose();
    renderer.domElement.removeEventListener('click',tap);
    animals.forEach(disposeAnimal);animals=[];state.animals=animals;
    effects.forEach(e=>e.effect.dispose());effects.clear();pets.forEach(e=>e.effect.dispose());pets.clear();
