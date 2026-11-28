@@ -1,0 +1,76 @@
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+
+function disposeModel(scene){
+ const geometries=new Set(),materials=new Set(),textures=new Set(),images=new Set(),skeletons=new Set();
+ scene.traverse(object=>{
+  if(object.geometry)geometries.add(object.geometry);
+  if(object.material)for(const material of [object.material].flat())materials.add(material);
+  if(object.skeleton)skeletons.add(object.skeleton);
+ });
+ for(const material of materials){
+  for(const value of Object.values(material))if(value?.isTexture)textures.add(value);
+  material.dispose();
+ }
+ for(const texture of textures){
+  if(texture.image?.close)images.add(texture.image);
+  texture.dispose();
+ }
+ for(const image of images)image.close();
+ for(const geometry of geometries)geometry.dispose();
+ for(const skeleton of skeletons)skeleton.dispose();
+}
+
+// Keep decoded models only while this renderer has a live or pending user of
+// them. The browser can cache the GLB response independently of its WebGL data.
+export function createModelCache(){
+ const loader=new GLTFLoader(),models=new Map();
+ return function retainModel(url,prepare){
+  let entry=models.get(url);
+  if(!entry){
+   const model={users:0,scene:null};
+   model.promise=loader.loadAsync(url).then(({scene})=>{
+    try{if(model.users){prepare?.(scene);model.scene=scene;}else disposeModel(scene);return scene;}
+    catch(error){disposeModel(scene);throw error;}
+   });
+   entry=model;models.set(url,entry);
+  }
+  entry.users++;
+  return {
+   model:entry.promise,
+   release(){
+    if(--entry.users!==0)return;
+    models.delete(url);
+    if(entry.scene)disposeModel(entry.scene);
+   }
+  };
+ };
+}
+
+export function sizeRenderer(renderer,width,height){
+ // Cap both high-DPI scaling and the total backing buffer on large displays.
+ const ratio=Math.min(window.devicePixelRatio||1,1.5,Math.sqrt(1500000/(width*height)));
+ renderer.setDrawingBufferSize(width,height,ratio);
+}
+
+// A failed or superseded batch leaves the current residents intact and
+// releases everything built for that batch, including late completions.
+export async function reconcileResidents(list,current,{record,matches,build,dispose,isCurrent,commit}){
+ const previous=new Map(current.map(resident=>[record(resident).id,resident]));
+ const created=[];
+ const results=await Promise.allSettled(list.map(async (item,index)=>{
+  const prior=previous.get(item.id);
+  if(prior&&matches(record(prior),item))return prior;
+  const resident=await build(item,index,prior);
+  if(resident)created.push(resident);
+  return resident;
+ }));
+ const failure=results.find(result=>result.status==='rejected');
+ if(!isCurrent()||failure){
+  created.forEach(dispose);
+  if(failure&&isCurrent())throw failure.reason;
+  return;
+ }
+ const next=results.map(result=>result.value),retained=new Set(next);
+ for(const resident of current)if(!retained.has(resident))dispose(resident);
+ commit(next);
+}

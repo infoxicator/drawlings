@@ -19,7 +19,7 @@ export function diveLighting(scene,root,renderer){
       #include <colorspace_fragment>
     }`}));
   sky.add(dome);
-  const baker=new THREE.PMREMGenerator(renderer),map=baker.fromScene(sky,.025,.1,100);
+  const baker=new THREE.PMREMGenerator(renderer),map=baker.fromScene(sky,.025,.1,100,{size:128});
   baker.dispose();scene.environment=map.texture;scene.fog=new THREE.FogExp2('#167593',.054);
   root.add(dome);dome.renderOrder=-1000;
   const light=new THREE.DirectionalLight('#fff1ca',2.0);light.position.set(-5,10,3);root.add(light);
@@ -67,7 +67,7 @@ export function diveLighting(scene,root,renderer){
     stone.position.set(radius*Math.cos(a),-4.86,-4+radius*Math.sin(a));stone.scale.set(1.3+1.1*Math.sin(i)**2,.52+1.6*Math.cos(i*1.2)**4,1.1+Math.sin(i*.55)**2);stone.rotation.y=i;stone.updateMatrix();rocks.setMatrixAt(i,stone.matrix);
   }
   root.add(rocks);
-  return {update(t){tide.value=t;},restore(){scene.environment=oldEnvironment;scene.fog=oldFog;map.dispose();rocks.dispose();}};
+  return {update(t){tide.value=t;},restore(){scene.environment=oldEnvironment;scene.fog=oldFog;map.dispose();}};
 }
 
 export function supplyBuoy(){

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 export function silversides(count){
-  const pos=[],colors=[],tri=[],segs=28,sides=20;
+  const pos=[],colors=[],tri=[],segs=16,sides=12;
   const dorsal=new THREE.Color('#476c74'),flank=new THREE.Color('#97b8ac'),belly=new THREE.Color('#d9d9c2'),silver=new THREE.Color('#dce4cc');
   for(let j=0;j<=segs;j++)for(let i=0;i<=sides;i++){
     const s=j/segs,a=i/sides*2*Math.PI,v=Math.sin(a),x=-.26+.58*s;
@@ -24,8 +24,8 @@ export function silversides(count){
   for(const sign of [-1,1]){
     fin([[-.24,0,0],[-.37,sign*.123,0],[-.32,sign*.028,.005]],'#b4b496');
     fin([[.09,-.012,sign*.042],[.006,-.067,sign*.068],[-.038,-.055,sign*.062]],'#859e94');
-    const iris=new THREE.SphereGeometry(.015,10,7);iris.scale(1,1,.44);iris.translate(.226,.016,sign*.039);solid(iris,'#dfc994');
-    const pupil=new THREE.SphereGeometry(.010,9,6);pupil.scale(1,1,.46);pupil.translate(.228,.017,sign*.045);solid(pupil,'#162b30');
+    const iris=new THREE.SphereGeometry(.015,8,5);iris.scale(1,1,.44);iris.translate(.226,.016,sign*.039);solid(iris,'#dfc994');
+    const pupil=new THREE.SphereGeometry(.010,7,4);pupil.scale(1,1,.46);pupil.translate(.228,.017,sign*.045);solid(pupil,'#162b30');
   }
   fin([[.026,.07,0],[-.061,.121,0],[-.119,.045,0]],'#7a9992');
   const geometry=mergeGeometries(pieces);pieces.forEach(p=>p.dispose());

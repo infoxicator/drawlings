@@ -5,7 +5,7 @@ import {EQUIPMENT} from './diveProgress.js';
 
 export default function DiveControls({ocean,unpause,blocked,audio,sound,toggleSound}){
   const [view,setView]=useState(null),[loading,setLoading]=useState(false),[error,setError]=useState('');
-  const marker=useRef(null),distance=useRef(null),thumb=useRef(null),launch=useRef(null),stickPointer=useRef(null),attempt=useRef(0);
+  const beacon=useRef(null),marker=useRef(null),distance=useRef(null),thumb=useRef(null),launch=useRef(null),stickPointer=useRef(null),attempt=useRef(0);
   const [rewards,setRewards]=useState([]),rewardId=useRef(0),wallet=useRef(null),overlay=useRef(null);
   const showReward=useCallback((points,x,y,gate)=>{
     const id=++rewardId.current;
@@ -19,9 +19,11 @@ export default function DiveControls({ocean,unpause,blocked,audio,sound,toggleSo
   },[]);
   const engine=()=>ocean.current?.state.dive;
   const track=useCallback((x,y,meters,edge)=>{
-    if(!marker.current)return;
-    marker.current.style.left=(50+x*50)+'%';marker.current.style.top=(50-y*50)+'%';
-    marker.current.dataset.edge=String(edge);if(distance.current)distance.current.textContent=meters+' m';
+    if(!beacon.current)return;
+    beacon.current.style.transform=`translate(${50+x*50}%,${50-y*50}%)`;
+    const edgeValue=String(edge),label=meters+' m';
+    if(marker.current.dataset.edge!==edgeValue)marker.current.dataset.edge=edgeValue;
+    if(distance.current.textContent!==label)distance.current.textContent=label;
   },[]);
   const leave=useCallback((restoreFocus=true)=>{
     attempt.current++;setRewards([]);ocean.current?.endDive();setView(null);setLoading(false);
@@ -63,9 +65,9 @@ export default function DiveControls({ocean,unpause,blocked,audio,sound,toggleSo
       <span className="pickup-token"/><span className="pickup-points"><strong>+{r.points}</strong><Shell size={18}/>{Array.from({length:8},(_,i)=><i key={i} style={{'--dx':Math.cos(i*Math.PI/4)*53+'px','--dy':Math.sin(i*Math.PI/4)*40+'px'}}/>)}</span>
     </div>)}</div>
     {!docked&&<>
-      <button ref={marker} className="fish-contact" onClick={()=>engine()?.guide()} aria-label={view.pilot?'Stop tracking':'Track '+view.name}>
+      <div ref={beacon} className="beacon-position"><button ref={marker} className="fish-contact" onClick={()=>engine()?.guide()} aria-label={view.pilot?'Stop tracking':'Track '+view.name}>
         <span className="target-symbol">{home?<Flag size={17}/>:<Crosshair size={19}/>}</span><span>{view.name} <small ref={distance}/></span>
-      </button>
+      </button></div>
       <div className="patrol-feedback" role="status">{view.message}</div>
       <div className="pilot-panel"><div className="helm-group">
         <button className="helm" aria-label="Helm. Hold to cruise, slide to turn or dive" onPointerDown={e=>{e.preventDefault();stickPointer.current=e.pointerId;e.currentTarget.setPointerCapture(e.pointerId);drive(e);}} onPointerMove={drive} onLostPointerCapture={release} onKeyDown={e=>{if(e.key==='Enter'){engine()?.guide();}}}>

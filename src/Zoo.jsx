@@ -1,28 +1,29 @@
 import React,{useEffect,useRef,useState} from 'react';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {clone as cloneRig} from 'three/addons/utils/SkeletonUtils.js';
 import {colourZooPanels} from './zooDrawing.js';
 import {cleanTemplateTexture} from './textureCleanup.js';
 import {createPetting,PET_DURATION} from './petting.js';
 import {createArrival,EFFECT_TIME} from './arrival.js';
 import {makeWalker,advanceWalker,stepFeet,walkBodyPose,groundHeight,resolveWalkerContacts,WALK,flightPose} from './zooMotion.js';
-import {zooMeshes} from './zooMeshes.js';
+import {batchHabitat,resizeMeadowCoats} from './zooMeshes.js';
 import {createLandRig,rigLegacyLegs} from './zooRig.js';
-const loader=new GLTFLoader(),cache=new Map();
-const asset=name=>{
+import {createModelCache,reconcileResidents,sizeRenderer} from './sceneResources.js';
+
+const modelUrl=name=>{
  const revision=name.includes('/')||name==='zoo-habitat'?'zoo-walking-joints-7':'zoo-contours-12';
- if(!cache.has(name))cache.set(name,loader.loadAsync(`/models/${name}.glb?v=${revision}`).catch(e=>{cache.delete(name);throw e;}));
- return cache.get(name);
+ return `/models/${name}.glb?v=${revision}`;
 };
+const sameCoat=(a,b)=>a.type===b.type&&a.artwork===b.artwork&&
+ a.modelVersion===b.modelVersion&&a.templateLines===b.templateLines;
 const studioFloor=()=>0;
 const colours={zebra:'#eee9db',lion:'#e4ae54',pangolin:'#a37a50',elephant:'#a7b5b1',buffalo:'#716553',rhino:'#a7a89a',butterfly:'#e69ac7',eagle:'#668dca'};
 export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onError,onTap,onArrivalStarted}={}){
  const showHabitat=!preview||habitatPortrait;
  const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(preview?36:39,1,.1,100);
  camera.position.set(0,preview?1.5:7,preview?5.8:20);camera.lookAt(0,preview?1:1,0);
- const renderer=new THREE.WebGLRenderer({antialias:true,alpha:preview,preserveDrawingBuffer:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));renderer.setClearColor('#b8dbca',preview?0:1);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.NeutralToneMapping;host.appendChild(renderer.domElement);renderer.domElement.setAttribute('aria-label',preview?'3D preview of your animal':'Interactive 3D zoo');
+ const renderer=new THREE.WebGLRenderer({antialias:true,alpha:preview,preserveDrawingBuffer:preview});renderer.setClearColor('#b8dbca',preview?0:1);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.NeutralToneMapping;host.appendChild(renderer.domElement);renderer.domElement.setAttribute('aria-label',preview?'3D preview of your animal':'Interactive 3D zoo');
  scene.add(new THREE.HemisphereLight(showHabitat?'#e5f2ff':'#fff5e4',showHabitat?'#c0ad90':'#c2b3a3',showHabitat?1.28:1.55));
  const sun=new THREE.DirectionalLight(showHabitat?'#fff1d6':'#ffebd0',showHabitat?2.16:2.05);sun.position.set(4,7,5);scene.add(sun);
  const rim=new THREE.DirectionalLight('#d4e8ff',1.55);rim.position.set(-4,4,-5);scene.add(rim);let sky;
@@ -45,10 +46,14 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
   Object.assign(sun.shadow.camera,{left:-18,right:18,top:13,bottom:-13,near:.5,far:49});
   sun.shadow.camera.updateProjectionMatrix();sun.shadow.mapSize.set(2048,2048);sun.shadow.normalBias=.018;sun.shadow.bias=-.00025;
  }
- let disposed=false,version=0,animals=[],time=0,last=performance.now(),frame,paused=false,bounds=10,feeding=0,target=null;const effects=new Map(),pets=new Map(),seen=new Set();
+ let disposed=false,version=0,animals=[],time=0,last=null,frame,paused=false,suspended=false,dirty=true,bounds=10,feeding=0,target=null;const effects=new Map(),pets=new Map(),seen=new Set();
  const state={scene,camera,renderer,animals,ready:false,paused:false,petCount:0,feedCount:0};if(import.meta.env.DEV&&!preview)window.__littleZoo=state;
- if(showHabitat)asset('zoo-habitat').then(g=>{if(!disposed){scene.add(zooMeshes(g.scene).clone(true));renderer.shadowMap.needsUpdate=true;state.habitatLoaded=true;}}).catch(onError);
- function resize(){const {width,height}=host.getBoundingClientRect();if(!width||!height)return;renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();bounds=Math.max(2,camera.aspect*6.8);}
+ const retainModel=createModelCache(),habitat=showHabitat?retainModel(modelUrl('zoo-habitat'),batchHabitat):null;
+ habitat?.model.then(model=>{
+  if(disposed)return;
+  scene.add(model);renderer.shadowMap.needsUpdate=true;state.habitatLoaded=true;dirty=true;
+ }).catch(e=>{if(!disposed)onError?.(e);});
+ function resize(){const {width,height}=host.getBoundingClientRect();if(!width||!height)return;sizeRenderer(renderer,width,height);dirty=true;camera.aspect=width/height;camera.updateProjectionMatrix();bounds=Math.max(2,camera.aspect*6.8);}
  let controls,portraitType;
  const portraitCenter=new THREE.Vector3(),cameraTravel=new THREE.Vector3();
  if(preview){
@@ -75,68 +80,110 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
  context.fillStyle=gradient;context.fillRect(0,0,96,96);
  const shadowTexture=new THREE.CanvasTexture(shade);shadowTexture.colorSpace=THREE.SRGBColorSpace;
  const observer=new ResizeObserver(resize);observer.observe(host);resize();
- function disposeAnimal(a){a.materials.forEach(m=>m.dispose());a.texture?.dispose();a.model.traverse(o=>{if(o.isSkinnedMesh)o.skeleton.dispose();if(o.userData.generatedLeg)o.geometry.dispose();});a.shadow?.geometry.dispose();a.shadow?.material.dispose();a.soleShadows?.geometry.dispose();a.soleShadows?.material.dispose();a.soleShadows?.dispose();}
- async function setFish(list,{arrivalId}={}){const token=++version;const loaded=[];try{
-  await Promise.all(list.map(async(f,i)=>{
-   const legacy=!!f.artwork&&(f.modelVersion??1)===1;
-   const previousSheet=f.artwork&&f.modelVersion===2&&['buffalo','lion'].includes(f.type);
-   const g=await asset(legacy?`zoo-v1/${f.type}`:previousSheet?`zoo-v2/${f.type}`:f.type);let texture;
-   if(f.artwork){
-    const img=new Image();img.src=f.artwork;await img.decode();
-    const layout=g.scene.getObjectByName('Animal_'+f.type)?.userData.drawingPanels;
-    const sheet=layout?colourZooPanels(img,f.type,JSON.parse(layout)):
-     legacy&&f.templateLines!==false?cleanTemplateTexture(img,f.type,'zoo-v1'):img;
-    texture=new THREE.CanvasTexture(sheet);texture.channel=layout?2:legacy?0:1;
-    texture.flipY=false;texture.colorSpace=THREE.SRGBColorSpace;
-   }
-   const model=legacy?g.scene.clone(true):cloneRig(g.scene),materials=[],legs=[],wings=[],wrists=[];let head,tail,trunk;
-   model.traverse(o=>{
-    if(o.name.startsWith('LookHead'))head=o;
-    if(o.name.startsWith('TrunkTip'))trunk=o;
-    if(o.name.startsWith('TailBase'))tail=o;
-    if(o.name.startsWith('FlightWrist_'))wrists.push(o);
-    if(o.name.startsWith('Wing_'))wings.push(o);
-    if(legacy&&o.isMesh&&o.name.startsWith('Leg'))legs.push(o);
-    if(!o.isMesh)return;o.receiveShadow=showHabitat;o.userData.animalId=f.id;const m=o.material.clone();materials.push(m);
-    if(o.name.startsWith('Paint_')||o.name.startsWith('Mapped_')||legacy&&o.name.startsWith('Leg')){
-     if(texture){m.color.set('white');m.map=texture;}else if(legacy)m.color.set(colours[f.type]);
-
+ function disposeAnimal(a){
+  a.group?.removeFromParent();
+  a.materials.forEach(m=>m.dispose());a.texture?.dispose();
+  a.model?.traverse(o=>{if(o.isSkinnedMesh)o.skeleton.dispose();if(o.userData.generatedLeg)o.geometry.dispose();});
+  a.shadow?.geometry.dispose();a.shadow?.material.dispose();
+  a.soleShadows?.geometry.dispose();a.soleShadows?.material.dispose();a.soleShadows?.dispose();
+  a.modelAsset.release();
+ }
+ async function setFish(list,{arrivalId}={}){
+  if(disposed)return;
+  const token=++version,isCurrent=()=>!disposed&&token===version;
+  try{
+   await reconcileResidents(list,animals,{
+    record:a=>a.f,matches:sameCoat,dispose:disposeAnimal,isCurrent,
+    async build(f,i,previous){
+     const prior=previous?.f.type===f.type?previous:null;
+     const legacy=!!f.artwork&&(f.modelVersion??1)===1;
+     const previousSheet=f.artwork&&f.modelVersion===2&&['buffalo','lion'].includes(f.type);
+     const name=legacy?`zoo-v1/${f.type}`:previousSheet?`zoo-v2/${f.type}`:f.type;
+     const modelAsset=retainModel(modelUrl(name),preview?undefined:resizeMeadowCoats);
+     const a={f,modelAsset,materials:[]};
+     try{
+      const source=await modelAsset.model;
+      if(!isCurrent()){modelAsset.release();return;}
+      if(f.artwork){
+       const img=new Image();img.src=f.artwork;await img.decode();
+       if(!isCurrent()){modelAsset.release();return;}
+       const layout=source.getObjectByName('Animal_'+f.type)?.userData.drawingPanels;
+       const sheet=layout?colourZooPanels(img,f.type,JSON.parse(layout)):
+        legacy&&f.templateLines!==false?cleanTemplateTexture(img,f.type,'zoo-v1'):img;
+       a.texture=new THREE.CanvasTexture(sheet);const texture=a.texture;texture.channel=layout?2:legacy?0:1;
+       texture.flipY=false;texture.colorSpace=THREE.SRGBColorSpace;
+      }
+      const model=a.model=legacy?source.clone(true):cloneRig(source),legs=[],wings=[],wrists=[];let head,tail,trunk;
+      model.traverse(o=>{
+       if(o.name.startsWith('LookHead'))head=o;
+       if(o.name.startsWith('TrunkTip'))trunk=o;
+       if(o.name.startsWith('TailBase'))tail=o;
+       if(o.name.startsWith('FlightWrist_'))wrists.push(o);
+       if(o.name.startsWith('Wing_'))wings.push(o);
+       if(legacy&&o.isMesh&&o.name.startsWith('Leg'))legs.push(o);
+       if(!o.isMesh)return;
+       o.receiveShadow=showHabitat;o.userData.animalId=f.id;
+       const painted=o.name.startsWith('Paint_')||o.name.startsWith('Mapped_')||legacy&&o.name.startsWith('Leg');
+       if(painted&&(a.texture||legacy)){
+        const material=o.material.clone();a.materials.push(material);o.material=material;
+        if(a.texture){material.color.set('white');material.map=a.texture;}else material.color.set(colours[f.type]);
+       }
+      });
+      const group=a.group=new THREE.Group();group.add(model);if(prior)group.position.copy(prior.group.position);
+      const fly=['eagle','butterfly'].includes(f.type);
+      if(legacy&&!fly)rigLegacyLegs(model,f.type,legs);
+      const rig=fly?null:createLandRig(model,f.type);
+      if(rig&&prior?.rig&&prior.f.modelVersion===f.modelVersion){
+       rig.feet.forEach((foot,i)=>Object.assign(foot,{...prior.rig.feet[i],x:foot.x,y:foot.y,z:foot.z}));
+      }
+      let flightFrame;
+      if(fly){
+       flightFrame=new THREE.Group();flightFrame.position.y=1;
+       group.add(flightFrame);flightFrame.add(model);model.position.y=-1;
+      }
+      if(!fly){const shadow=a.shadow=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.MeshBasicMaterial({map:shadowTexture,transparent:true,opacity:.43,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}));shadow.rotation.x=-Math.PI/2;shadow.scale.set(1.25,.56,1);shadow.userData.contactShadow=true;group.add(shadow);}
+      if(rig){
+       const soleShadows=a.soleShadows=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:shadowTexture,transparent:true,opacity:.56,depthWrite:false}),4);
+       soleShadows.userData.contactShadow=true;soleShadows.frustumCulled=false;group.add(soleShadows);
+      }
+      const motion=prior?.motion||makeWalker(f.type,i,bounds);
+      if(preview&&!prior&&!fly){
+       Object.assign(motion,{x:habitatPortrait?-2.6:0,z:habitatPortrait?1.3:0,heading:0,rest:0});
+       if(habitatPortrait)motion.destination={x:1.3,z:1.5};
+      }
+      return Object.assign(a,{rig,flightFrame,motion,effort:prior?.effort,wings,wrists,head,tail,trunk,legacy,
+       phase:prior?.phase??i*2.399,fly,happy:prior?.happy??-100,born:prior?.born??time,newborn:prior?.newborn??false});
+     }catch(e){disposeAnimal(a);throw e;}
+    },
+    commit(loaded){
+     animals=loaded;state.animals=animals;dirty=true;
+     if(preview&&animals.length)framePortrait(list[0].type,!!animals[0].texture);
+     const ids=new Set(list.map(f=>f.id));
+     for(const id of seen)if(!ids.has(id))seen.delete(id);
+     for(const [id,e] of effects)if(!ids.has(id)){e.effect.dispose();effects.delete(id);}
+     for(const [id,p] of pets)if(!ids.has(id)){p.effect.dispose();pets.delete(id);}
+     loaded.forEach((a,i)=>{
+      a.f=list[i];if(!a.group.parent)scene.add(a.group);
+      if(a.f.id!==arrivalId||seen.has(arrivalId))return;
+      seen.add(arrivalId);a.newborn=true;a.born=time;
+      const effect=createArrival(scene,new THREE.Vector3(0,1.3,2),Math.random);
+      effects.set(arrivalId,{effect,start:time});onArrivalStarted?.(arrivalId);
+     });
+     state.ready=true;onReady?.();
     }
-    o.material=m;
    });
-   const group=new THREE.Group();group.add(model);const prior=animals.find(a=>a.f.id===f.id&&a.f.type===f.type);if(prior)group.position.copy(prior.group.position);
-   const fly=['eagle','butterfly'].includes(f.type);
-   if(legacy&&!fly)rigLegacyLegs(model,f.type,legs);
-   const rig=fly?null:createLandRig(model,f.type);
-   if(rig&&prior?.rig&&prior.f.modelVersion===f.modelVersion){
-    rig.feet.forEach((foot,i)=>Object.assign(foot,{...prior.rig.feet[i],x:foot.x,y:foot.y,z:foot.z}));
-   }
-   let flightFrame;
-   if(fly){
-    flightFrame=new THREE.Group();flightFrame.position.y=1;
-    group.add(flightFrame);flightFrame.add(model);model.position.y=-1;
-   }
-   let shadow;if(!fly){shadow=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.MeshBasicMaterial({map:shadowTexture,transparent:true,opacity:.43,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}));shadow.rotation.x=-Math.PI/2;shadow.scale.set(1.25,.56,1);shadow.userData.contactShadow=true;group.add(shadow);}
-   let soleShadows;
-   if(rig){
-    soleShadows=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:shadowTexture,transparent:true,opacity:.56,depthWrite:false}),4);
-    soleShadows.userData.contactShadow=true;soleShadows.frustumCulled=false;group.add(soleShadows);
-   }
-   const motion=prior?.motion||makeWalker(f.type,i,bounds);
-   if(preview&&!prior&&!fly){
-    Object.assign(motion,{x:habitatPortrait?-2.6:0,z:habitatPortrait?1.3:0,heading:0,rest:0});
-    if(habitatPortrait)motion.destination={x:1.3,z:1.5};
-   }
-   const a={f,group,rig,shadow,soleShadows,flightFrame,motion,effort:prior?.effort,materials,texture,wings,wrists,model,head,tail,trunk,legacy,index:i,phase:i*2.399,fly:['eagle','butterfly'].includes(f.type),happy:-100,born:time,newborn:f.id===arrivalId&&!seen.has(f.id)};loaded.push(a);
-  }));
-  if(disposed||token!==version){loaded.forEach(disposeAnimal);return;}
-  animals.forEach(a=>{scene.remove(a.group);disposeAnimal(a);});animals=loaded.sort((a,b)=>a.index-b.index);state.animals=animals;if(preview&&animals.length)framePortrait(animals[0].f.type,!!animals[0].texture);animals.forEach(a=>{scene.add(a.group);if(a.newborn){seen.add(a.f.id);const effect=createArrival(scene,new THREE.Vector3(0,1.3,2),Math.random);effects.set(a.f.id,{effect,start:time});onArrivalStarted?.(a.f.id);}});state.ready=true;onReady?.();
- }catch(e){loaded.forEach(disposeAnimal);onError?.(e);}}
+  }catch(e){if(isCurrent())onError?.(e);}
+ }
  const solePose=new THREE.Object3D();solePose.rotation.x=-Math.PI/2;
  const ray=new THREE.Raycaster(),pointer=new THREE.Vector2();
  function tap(e){const box=renderer.domElement.getBoundingClientRect();pointer.set((e.clientX-box.left)/box.width*2-1,-(e.clientY-box.top)/box.height*2+1);ray.setFromCamera(pointer,camera);const hit=ray.intersectObjects(animals.map(a=>a.group),true).find(h=>!h.object.userData.contactShadow);if(hit){const a=animals.find(a=>a.f.id===hit.object.userData.animalId);if(a){a.happy=time;state.petCount++;pets.get(a.f.id)?.effect.dispose();pets.set(a.f.id,{effect:createPetting(scene,a,Math.random),start:time});}}else{target=ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),new THREE.Vector3());if(target){target.x=THREE.MathUtils.clamp(target.x,-bounds,bounds);target.z=THREE.MathUtils.clamp(target.z,-2,3);feeding=time+8;}}paused=false;state.paused=false;onTap?.();}
  if(!preview)renderer.domElement.addEventListener('click',tap);
- function animate(now){frame=requestAnimationFrame(animate);const dt=paused?0:Math.max(0,Math.min((now-last)/1000,.05));last=now;time+=dt;
+ function animate(now){
+  frame=requestAnimationFrame(animate);
+  const idle=paused||suspended,orbiting=controls?.update();
+  if(idle&&!dirty&&!orbiting){last=null;return;}
+  const dt=idle?0:last===null?1/60:Math.max(0,Math.min((now-last)/1000,.05));
+  last=idle?null:now;time+=dt;dirty=false;
   const neighbors=animals.map(a=>a.motion);
   for(const a of animals){
    const scale=preview?1:Math.min(1,bounds/6)*({elephant:1.35,rhino:1.25,buffalo:1.2,lion:1.15,zebra:1.15,pangolin:.95,eagle:1.05,butterfly:.65}[a.f.type]||1);
@@ -228,14 +275,30 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
   }
   for(const [id,e] of effects){e.effect.update(time-e.start,camera,1);if(time-e.start>EFFECT_TIME){e.effect.dispose();effects.delete(id);}}
   for(const [id,p] of pets){const a=animals.find(a=>a.f.id===id);if(!a||time-p.start>PET_DURATION){p.effect.dispose();pets.delete(id);}else p.effect.update(time-p.start,a);}
-  controls?.update();renderer.render(scene,camera);state.time=time;
+  renderer.render(scene,camera);state.time=time;
  }
  frame=requestAnimationFrame(animate);
- return {setFish,state,setPaused(v){paused=v;state.paused=v;},feed(){feeding=time+8;target=new THREE.Vector3(0,0,2);state.feedCount++;},capture(){renderer.render(scene,camera);return renderer.domElement.toDataURL('image/png');},dispose(){disposed=true;version++;cancelAnimationFrame(frame);observer.disconnect();controls?.dispose();shadowTexture.dispose();sky?.dispose();sun.shadow.map?.dispose();renderer.domElement.removeEventListener('click',tap);animals.forEach(disposeAnimal);effects.forEach(e=>e.effect.dispose());pets.forEach(e=>e.effect.dispose());renderer.dispose();renderer.forceContextLoss();renderer.domElement.remove();}};
+ return {
+  setFish,state,
+  setPaused(value){paused=value;state.paused=value;last=null;},
+  setSuspended(value){suspended=value;last=null;},
+  feed(){feeding=time+8;target=new THREE.Vector3(0,0,2);state.feedCount++;},
+  capture(){renderer.render(scene,camera);return renderer.domElement.toDataURL('image/png');},
+  dispose(){
+   if(disposed)return;
+   disposed=true;version++;cancelAnimationFrame(frame);observer.disconnect();controls?.dispose();
+   if(import.meta.env.DEV&&window.__littleZoo===state)delete window.__littleZoo;
+   shadowTexture.dispose();sky?.dispose();sun.shadow.dispose();
+   renderer.domElement.removeEventListener('click',tap);
+   animals.forEach(disposeAnimal);animals=[];state.animals=animals;
+   effects.forEach(e=>e.effect.dispose());effects.clear();pets.forEach(e=>e.effect.dispose());pets.clear();
+   habitat?.release();scene.clear();renderer.dispose();renderer.forceContextLoss();renderer.domElement.remove();
+  }
+ };
 }
-export default function Zoo({fish,animal,preview=false,habitatPortrait=false,paused=false,feedSignal=0,controlRef,onReady,onTap,arrivalId,onArrivalStarted}){
+export default function Zoo({fish,animal,preview=false,habitatPortrait=false,paused=false,suspended=false,feedSignal=0,controlRef,onReady,onTap,arrivalId,onArrivalStarted}){
  const list=fish||animal,host=useRef(),engine=useRef(),callbacks=useRef(),[error,setError]=useState(''),[ready,setReady]=useState(false);callbacks.current={onReady,onTap,onArrivalStarted};
- useEffect(()=>{try{engine.current=createZoo(host.current,{preview,habitatPortrait,onReady:()=>{setReady(true);callbacks.current.onReady?.();},onTap:()=>callbacks.current.onTap?.(),onArrivalStarted:id=>callbacks.current.onArrivalStarted?.(id),onError:e=>{console.error(e);setError('The zoo could not load. Please refresh and try again.');}});if(controlRef)controlRef.current=engine.current;}catch(e){setError('Your browser could not start 3D. Please enable WebGL.');}return()=>engine.current?.dispose();},[preview,habitatPortrait]);
- useEffect(()=>{engine.current?.setFish(list,{arrivalId});},[list,arrivalId]);useEffect(()=>engine.current?.setPaused(paused),[paused]);useEffect(()=>{if(feedSignal)engine.current?.feed();},[feedSignal]);
+ useEffect(()=>{try{engine.current=createZoo(host.current,{preview,habitatPortrait,onReady:()=>{setReady(true);callbacks.current.onReady?.();},onTap:()=>callbacks.current.onTap?.(),onArrivalStarted:id=>callbacks.current.onArrivalStarted?.(id),onError:e=>{console.error(e);setError('The zoo could not load. Please refresh and try again.');}});if(controlRef)controlRef.current=engine.current;}catch(e){setError('Your browser could not start 3D. Please enable WebGL.');}return()=>{engine.current?.dispose();if(controlRef?.current===engine.current)controlRef.current=null;engine.current=null;};},[preview,habitatPortrait]);
+ useEffect(()=>{engine.current?.setFish(list,{arrivalId});},[list,arrivalId,preview,habitatPortrait]);useEffect(()=>engine.current?.setPaused(paused),[paused,preview,habitatPortrait]);useEffect(()=>engine.current?.setSuspended(suspended),[suspended,preview,habitatPortrait]);useEffect(()=>{if(feedSignal)engine.current?.feed();},[feedSignal,preview,habitatPortrait]);
  return <div ref={host} className={`ocean-canvas ${preview?'fish-preview':''}`} data-ready={ready} data-animal-count={list.length}>{!ready&&!error&&<div className="ocean-loading">Waking up the zoo…</div>}{error&&<div className="ocean-loading error" role="alert">{error}</div>}</div>;
 }
