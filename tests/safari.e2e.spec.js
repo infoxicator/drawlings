@@ -32,8 +32,8 @@ test('drive the Safari car, follow animal beacons, deliver lunch and keep a rang
   }),{min:[Infinity,Infinity],max:[-Infinity,-Infinity]});
   return {width:max[0]-min[0],depth:max[1]-min[1]};
  });
- expect(placement.width).toBeGreaterThan(23);
- expect(placement.depth).toBeGreaterThan(16);
+ expect(placement.width).toBeGreaterThan(70);
+ expect(placement.depth).toBeGreaterThan(40);
  const start=await page.evaluate(()=>{
   const {vehicle}=window.__littleZoo.patrol,wheel=vehicle.getObjectByName('Wheel_FL');
   return {position:vehicle.position.toArray(),roll:wheel.rotation.x};
@@ -48,6 +48,14 @@ test('drive the Safari car, follow animal beacons, deliver lunch and keep a rang
   return movingWheel?Math.hypot(position.x-start.position[0],position.z-start.position[2]):0;
  },start)).toBeGreaterThan(.23);
  await page.mouse.up();
+ const position=await page.evaluate(()=>window.__littleZoo.patrol.vehicle.position.toArray());
+ await page.locator('canvas[aria-label="Interactive 3D zoo"]').focus();
+ await page.keyboard.down('w');
+ await expect.poll(()=>page.evaluate(start=>{
+  const {x,z}=window.__littleZoo.patrol.vehicle.position;
+  return Math.hypot(x-start[0],z-start[2]);
+ },position),{timeout:2300,intervals:[80]}).toBeGreaterThan(10);
+ await page.keyboard.up('w');
 
  await page.getByRole('button',{name:'Enter fullscreen safari'}).tap();
  await expect(page.getByRole('button',{name:'Exit fullscreen safari'})).toBeVisible();
@@ -69,7 +77,8 @@ test('drive the Safari car, follow animal beacons, deliver lunch and keep a rang
  expect(guests.size).toBe(3);
  expect(stops.size).toBe(3);
  expect(await page.evaluate(async()=>{
-  const {viewingAreas}=await import('/src/safariCourse.js');
+  const {getSafariViewingAreas}=await import('/src/safariRoad.js');
+  const viewingAreas=getSafariViewingAreas();
   return window.__littleZoo.animals.every(({f,group})=>{
    const area=viewingAreas.find(area=>area.types.includes(f.type));
    return Math.abs(group.position.x-area.x)<=area.width+.1&&Math.abs(group.position.z-area.z)<=area.depth+.1;
@@ -118,7 +127,7 @@ test('a Safari in an empty zoo has ground-bound driving, trail pickups and meado
  const habitat=()=>page.evaluate(()=>{
   const {scene}=window.__littleZoo,foliage=[];
   scene.traverse(o=>{
-   if(o.userData.roadFoliage)foliage.push(Math.min(o.geometry.drawRange.count,o.geometry.index.count));
+   if(/^(Grasses_and_sedges|Oak_foliage|Pine_boughs|Flower_stems)$/.test(o.name))foliage.push(o.visible);
   });
   const water=scene.getObjectByName('Water');
   return {foliage,pondMaterial:water.material.uuid,scale:water.getWorldScale(water.scale.clone()).toArray()};
@@ -142,7 +151,7 @@ test('a Safari in an empty zoo has ground-bound driving, trail pickups and meado
  const playingHabitat=await habitat();
  expect(playingHabitat.pondMaterial).not.toBe(originalHabitat.pondMaterial);
  expect(playingHabitat.scale[2]).toBeGreaterThan(originalHabitat.scale[2]*2);
- const foliageCount=state=>state.foliage.reduce((sum,count)=>sum+count,0);
+ const foliageCount=state=>state.foliage.filter(Boolean).length;
  expect(foliageCount(playingHabitat)).toBeLessThan(foliageCount(originalHabitat));
  expect(inspection.viewport).toBeLessThanOrEqual(1500000);
  const beacon=page.getByRole('button',{name:'Track Meadow birds'});
@@ -172,9 +181,10 @@ test('a Safari in an empty zoo has ground-bound driving, trail pickups and meado
  await expect(page.locator('.gate-points strong').first()).toHaveText('+1');
  await page.keyboard.up('w');
 
- await page.evaluate(()=>{
+ await page.evaluate(async()=>{
+  const {COURSE_SCALE_X,COURSE_SCALE_Z}=await import('/src/safariCourse.js');
   const {patrol}=window.__littleZoo;
-  patrol.vehicle.position.set(5,4,.8);
+  patrol.vehicle.position.set(4.8*COURSE_SCALE_X,4,.8*COURSE_SCALE_Z);
  });
  await expect.poll(()=>page.evaluate(async()=>{
   const {COURSE_SCALE_X,COURSE_SCALE_Z,courseHeight}=await import('/src/safariCourse.js');

@@ -208,7 +208,7 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
    if(disposed||request!==patrolRequest)return false;
    safariWorld=createSafariWorld(shadowTexture,model);
    safariWorld.syncResidents(animals);
-   safariHabitat=startSafariHabitat(habitatModel);
+   safariHabitat=startSafariHabitat(habitatModel,scene.fog,sun);
    safari=createPatrol({scene,renderer,aspect:camera.aspect,safari:safariWorld,residents:()=>animals,
     onChange,onTrack,cue,onReward,celebrate});
    renderer.shadowMap.needsUpdate=true;state.patrol=safari;input.activate();return true;

@@ -112,13 +112,13 @@ export function safariArches(count){
   prop.box(i%2?green:'#7a9260',.104,.166,.103,x,y-.078,.002,0,a-Math.PI/2);
   prop.box('#d6bc75',.092,.045,.116,x,y-.022,0,0,a-Math.PI/2);
  }
- const geometry=prop.geometry();geometry.scale(1.22,1.67,1);
+ const geometry=prop.geometry();geometry.scale(2.05,1.95,1.28);
  const arches=new THREE.InstancedMesh(geometry,new THREE.MeshStandardMaterial({
   vertexColors:true,roughness:.65,metalness:.09
  }),count);
  arches.name='Safari arch instances';arches.count=0;arches.visible=false;arches.frustumCulled=false;
  arches.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
- const bounds=new THREE.Sphere(new THREE.Vector3(),2.24);
+ const bounds=new THREE.Sphere(new THREE.Vector3(),3.24);
  return {
   mesh:arches,
   sync(gates,frustum){

@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {isOnSafariRoad} from './safariRoad.js';
 import {COURSE_SCALE_X,COURSE_SCALE_Z} from './safariCourse.js';
 
 // The meadow has many small, stationary rocks and tufts. Draw matching
@@ -33,16 +32,6 @@ export function batchHabitat(scene){
    if(geometry){
     const first=meshes[0],batch=new THREE.Mesh(geometry,first.material);
     batch.name=first.name;batch.castShadow=first.castShadow;batch.receiveShadow=first.receiveShadow;
-    if(geometry.index){
-     let start=0;
-     const foliage=[];
-     for(const mesh of meshes){
-      const end=start+mesh.geometry.index.count;
-      if(/^(Grasses_and_sedges|Flower_stems|Meadow_flowers)$/.test(mesh.name))foliage.push([start,end]);
-      start=end;
-     }
-     if(foliage.length)batch.userData.roadFoliage=foliage;
-    }
     for(const mesh of meshes)replaced.add(mesh.geometry);
     parent.remove(...meshes);parent.add(batch);
    }
@@ -69,40 +58,35 @@ export function resizeMeadowCoats(scene){
  for(const image of images.keys())image.close?.();
 }
 
-function clearRoadFoliage(mesh){
- const {geometry}=mesh,{roadFoliage:ranges}=mesh.userData;
- if(mesh.userData.roadDrawCount===undefined){
-  const indices=geometry.index.array,points=geometry.attributes.position;
-  const removed=[],center=new THREE.Vector3();
-  let kept=0,range=0;
-  mesh.updateWorldMatrix(true,false);
-  for(let i=0;i<indices.length;i+=3){
-   const a=indices[i],b=indices[i+1],c=indices[i+2];
-   while(range<ranges.length&&i>=ranges[range][1])range++;
-   if(range<ranges.length&&i>=ranges[range][0]){
-    center.set((points.getX(a)+points.getX(b)+points.getX(c))/3,
-     (points.getY(a)+points.getY(b)+points.getY(c))/3,
-     (points.getZ(a)+points.getZ(b)+points.getZ(c))/3).applyMatrix4(mesh.matrixWorld);
-    if(isOnSafariRoad(center.x,center.z)){removed.push(a,b,c);continue;}
-   }
-   indices[kept++]=a;indices[kept++]=b;indices[kept++]=c;
-  }
-  // Keep the original triangles at the end for the regular zoo and reuse its GPU buffers.
-  indices.set(removed,kept);
-  geometry.index.needsUpdate=true;
-  mesh.userData.roadDrawCount=kept;
- }
- const {start,count}=geometry.drawRange;
- geometry.setDrawRange(0,mesh.userData.roadDrawCount);
- return ()=>geometry.setDrawRange(start,count);
-}
-
-export function startSafariHabitat(model){
+export function startSafariHabitat(model,fog,sun){
  const scale=model.scale.clone(),restore=[()=>model.scale.copy(scale)],clock={value:0};
  model.scale.set(scale.x*COURSE_SCALE_X,scale.y,scale.z*COURSE_SCALE_Z);
+ const {near,far}=fog;
+ fog.near=42;fog.far=112;
+ restore.push(()=>Object.assign(fog,{near,far}));
+ const camera=sun.shadow.camera,position=sun.position.clone();
+ const shadow={left:camera.left,right:camera.right,top:camera.top,bottom:camera.bottom,far:camera.far};
+ Object.assign(camera,{left:-72,right:72,top:60,bottom:-60,far:158});
+ sun.position.multiplyScalar(4);
+ camera.updateProjectionMatrix();
+ restore.push(()=>{sun.position.copy(position);Object.assign(camera,shadow);camera.updateProjectionMatrix();});
  model.traverse(mesh=>{
-  if(mesh.userData.roadFoliage)restore.push(clearRoadFoliage(mesh));
-  if(!mesh.isMesh||mesh.name!=='Water')return;
+  if(!mesh.isMesh)return;
+  if(mesh.name==='Meadow_and_animal_trails'){
+   const original=mesh.material,meadow=original.clone();
+   meadow.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',
+     '#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv *= 3.45;\n#endif');
+   };
+   mesh.material=meadow;
+   restore.push(()=>{mesh.material=original;meadow.dispose();});
+   return;
+  }
+  if(mesh.name!=='Water'){
+   const visible=mesh.visible;
+   mesh.visible=false;restore.push(()=>{mesh.visible=visible;});
+   return;
+  }
   const original=mesh.material,water=original.clone();
   water.roughness=.72;
   water.onBeforeCompile=shader=>{
@@ -111,8 +95,8 @@ export function startSafariHabitat(model){
     '#include <begin_vertex>\nsafariWater=(modelMatrix*vec4(position,1.0)).xz;');
    shader.fragmentShader='uniform float safariTime;varying vec2 safariWater;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
     vec2 ripples=safariWater/vec2(${COURSE_SCALE_X},${COURSE_SCALE_Z})-vec2(5.0,0.8);
-    float slow=sin(ripples.x*6.1+ripples.y*12.0-safariTime*1.5);
-    float crossWave=sin(ripples.x*12.8-ripples.y*16.4+safariTime*1.78);
+    float slow=sin(ripples.x*19.1+ripples.y*39.0-safariTime*1.5);
+    float crossWave=sin(ripples.x*37.8-ripples.y*49.4+safariTime*1.78);
     float highlights=smoothstep(1.25,1.91,slow+crossWave);
     float edge=length(ripples/vec2(2.64,1.37));
     float rings=sin(edge*126.0-safariTime*1.4+0.7*slow);

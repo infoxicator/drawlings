@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {makeWalker} from './zooMotion.js';
-import {createSafariRoad} from './safariRoad.js';
-import {COURSE_BACK,COURSE_EDGE,COURSE_FRONT,COURSE_SCALE_X,COURSE_SCALE_Z,LOOKOUT,STATION,courseHeight,viewingAreas} from './safariCourse.js';
+import {createSafariRoad,getSafariViewingAreas} from './safariRoad.js';
+import {COURSE_BACK,COURSE_EDGE,COURSE_FRONT,COURSE_SCALE_X,COURSE_SCALE_Z,courseHeight} from './safariCourse.js';
 import {pondLookout,rangerStation,safariArches,safariCourseSigns} from './safariProps.js';
+import {safariLandscape} from './safariLandscape.js';
 import {SAFARI_EQUIPMENT,SAFARI_LOG} from './diveProgress.js';
 
 const {clamp,damp}=THREE.MathUtils;
@@ -114,16 +115,16 @@ function trailDog(){
 
 export function createSafariWorld(shadowTexture,model){
  const car=safariCar(shadowTexture,model),base=rangerStation(),road=createSafariRoad();
- const lookout=pondLookout();place(lookout.position.set(LOOKOUT.x,0,LOOKOUT.z));road.group.add(lookout);
- const zones=viewingAreas.map(area=>({...area,progress:road.progressAt(area),occupancy:0}));
+ const lookout=pondLookout();
+ road.roadside(lookout.position,.543,-4.35);
+ lookout.rotateY(Math.PI);
+ const zones=getSafariViewingAreas().map(area=>({...area,occupancy:0}));
+ road.group.add(lookout,safariLandscape(road,zones));
  const signs=safariCourseSigns(zones.map(area=>{
-  const position=road.sample(new THREE.Vector3(),area.progress-.016);
+  const position=road.roadside(new THREE.Vector3(),area.progress-.012,area.side*3.65);
   const ahead=road.sample(new THREE.Vector3(),area.progress);
-  const dx=ahead.x-position.x,dz=ahead.z-position.z,distance=Math.hypot(dx,dz);
-  const side=Math.sign((area.x-position.x)*dz-(area.z-position.z)*dx)||1;
-  position.x+=side*1.97*dz/distance;position.z-=side*1.97*dx/distance;
-  position.y=courseHeight(position.x,position.z);
-  return {name:area.name,position,heading:Math.atan2(-dx,-dz)};
+  const behind=road.sample(new THREE.Vector3(),area.progress-.024);
+  return {name:area.name,position,heading:Math.atan2(behind.x-ahead.x,behind.z-ahead.z)};
  }));
  road.group.add(signs.group);
  const motions=new Map();
@@ -137,7 +138,7 @@ export function createSafariWorld(shadowTexture,model){
   mesh(bird,sphere,plumage,0,.165,-.085).scale.set(.064,.061,.063);
   mesh(bird,new THREE.ConeGeometry(.028,.062,8),gold,0,.163,-.15).rotation.x=-Math.PI/2;
  }
- place(base.group.position.set(STATION.x,0,STATION.z));base.group.rotation.y=Math.PI;
+ road.roadside(base.group.position,.002,5.15);base.group.rotation.y=Math.PI;
  const birdStops=[zones[0],zones[2],zones[4],zones[5],zones[1]];
  let birdStop=birdStops[0];
  function setBirdStop(index){
@@ -159,7 +160,7 @@ export function createSafariWorld(shadowTexture,model){
  return {
   car,station:base.group,birds,road:road.group,place,arches:safariArches,tokenInstances,createBuddy:trailDog,saveKey:SAFARI_LOG,equipment:SAFARI_EQUIPMENT,
   start(out){return road.sample(out,.013);},
-  startHeading(out){return road.sample(out,.030);},
+  startHeading(out){return road.sample(out,.022);},
   syncResidents(animals){
    const ids=new Set(animals.map(animal=>animal.f.id));
    for(const [id,motion] of motions)if(!ids.has(id)){motion.area.occupancy--;motions.delete(id);}
@@ -188,7 +189,8 @@ export function createSafariWorld(shadowTexture,model){
    return nearest;
   },
   setBirdStop,
-  speedFactor:road.speedFactor,
+  roadFrame:road.roadFrame,
+  followLane:road.followLane,
   destination(out,animal){
    out.copy(animal?.group.position??birds.position);
    if(!animal?.fly)out.y+=animal?animal.group.scale.y*.72:.25;
