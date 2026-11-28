@@ -1,17 +1,18 @@
 import {clamp,groundHeight} from './zooMotion.js';
 
-export const COURSE_SCALE_X=1.52,COURSE_SCALE_Z=2.04;
-export const COURSE_EDGE=10.3,COURSE_BACK=-4.25,COURSE_FRONT=6.35;
-export const STATION={x:-9.30*COURSE_SCALE_X,z:5.46*COURSE_SCALE_Z};
-export const LOOKOUT={x:5.04*COURSE_SCALE_X,z:-1.42*COURSE_SCALE_Z};
+export const COURSE_SCALE_X=1.52*3.45,COURSE_SCALE_Z=2.04*3.45;
+export const COURSE_EDGE=11.75,COURSE_BACK=-5.4,COURSE_FRONT=6.35;
+export const ROAD_HALF_WIDTH=2.8;
+export const SAFARI_CRUISE_SPEED=11;
+export const SAFARI_UPGRADED_SPEED=14;
 
-export const viewingAreas=[
- {name:'West Meadow',x:-6.22*COURSE_SCALE_X,z:5.89*COURSE_SCALE_Z,width:2.25,depth:.95,types:['elephant','butterfly']},
- {name:'Acacia Clearing',x:-2.2*COURSE_SCALE_X,z:1.97*COURSE_SCALE_Z,width:2.5,depth:1.4,types:['zebra']},
- {name:'Pond Bend',x:5.15*COURSE_SCALE_X,z:5.93*COURSE_SCALE_Z,width:2.6,depth:1.05,types:['rhino']},
- {name:'East Grassland',x:11.05*COURSE_SCALE_X,z:.18*COURSE_SCALE_Z,width:1.35,depth:2.1,types:['buffalo']},
- {name:'Birch Grove',x:1.75*COURSE_SCALE_X,z:-4.15*COURSE_SCALE_Z,width:2.45,depth:1.3,types:['eagle','lion']},
- {name:'Fern Hollow',x:-7.28*COURSE_SCALE_X,z:-4.62*COURSE_SCALE_Z,width:2.15,depth:1.05,types:['pangolin']}
+export const viewingStops=[
+ {name:'West Meadow',progress:.057,side:1,width:3.5,depth:1.6,types:['elephant','butterfly']},
+ {name:'Acacia Clearing',progress:.129,side:-1,width:3.25,depth:2.0,types:['zebra']},
+ {name:'Pond Bend',progress:.261,side:1,width:3.3,depth:1.8,types:['rhino']},
+ {name:'East Grassland',progress:.422,side:1,width:1.8,depth:3.4,types:['buffalo']},
+ {name:'Birch Grove',progress:.605,side:1,width:3.35,depth:1.8,types:['eagle','lion']},
+ {name:'Fern Hollow',progress:.793,side:1,width:3.4,depth:2.0,types:['pangolin']}
 ];
 
 // Match the terrain baked by scripts/zoo/build_habitat.py in habitat coordinates.
