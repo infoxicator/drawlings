@@ -8,7 +8,8 @@ import {collisionBody,separationVelocities,resolveContacts,worldExtent} from './
 import {createArrival,REVEAL_TIME,EFFECT_TIME,SPRINT_TIME} from './arrival.js';
 import {medusa} from './medusa.js';
 import {reefLife} from './reefLife.js';
-import {createPatrol} from './reefPatrol.js';
+import {createPatrol} from './patrol.js';
+import {bindPatrolInput} from './patrolInput.js';
 import {createModelCache,reconcileResidents,sizeRenderer} from './sceneResources.js';
 
 const modelUrl=name=>`/models/${name}.glb?v=4`;
@@ -28,7 +29,7 @@ export function createOcean(host,{preview=false,onTap,onReady,onError,onArrivalS
  const raycaster=new THREE.Raycaster(),mouse=new THREE.Vector2(),noAvoidance=new THREE.Vector3();const owned=new Set(),r=seededRandom(77);let pelletGroup;
  const arrivals=new Map(),seenArrivals=new Set(),pettings=new Map();
  const state={scene,camera,renderer,arrivals,pettings,petCount:0,lastPetFishId:null,ready:false,fishObjects,paused:false,feedCount:0,attraction:null};if(import.meta.env.DEV&&!preview)window.__littleOcean=state;
- let life=null,dive=null,steering=null;
+ let life=null,dive=null;
  if(!preview){
   life=reefLife(scene);
   const surface=new THREE.Mesh(new THREE.PlaneGeometry(82,56),new THREE.ShaderMaterial({
@@ -160,23 +161,13 @@ export function createOcean(host,{preview=false,onTap,onReady,onError,onArrivalS
  if(!preview)renderer.domElement.style.cursor='pointer';
  renderer.domElement.addEventListener('click',tap);
 
- const canvas=renderer.domElement;
- function steer(e){
-  const box=canvas.getBoundingClientRect();
-  dive.steer((e.clientX-box.left)/box.width*2-1,1-(e.clientY-box.top)/box.height*2);
- }
- function pointerDown(e){if(!dive||steering!==null)return;steering=e.pointerId;canvas.focus({preventScroll:true});canvas.setPointerCapture(steering);steer(e);}
- function pointerMove(e){if(dive&&steering===e.pointerId)steer(e);}
- function pointerEnd(e){if(steering===e.pointerId){steering=null;dive?.release();}}
- const pilotKeys=['w','a','s','d','ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' ','Shift'];
- function pilotKey(e){
-  if(!dive||!pilotKeys.includes(e.key))return;
-  e.preventDefault();if(!e.repeat)dive.key(e.key,e.type==='keydown');
- }
- function resetHelm(){steering=null;dive?.release();for(const key of pilotKeys)dive?.key(key,false);}
- canvas.addEventListener('pointerdown',pointerDown);canvas.addEventListener('pointermove',pointerMove);canvas.addEventListener('lostpointercapture',pointerEnd);canvas.addEventListener('keydown',pilotKey);canvas.addEventListener('keyup',pilotKey);canvas.addEventListener('blur',resetHelm);
+ const canvas=renderer.domElement,input=bindPatrolInput(canvas,()=>dive);
  let diveRequest=0;
- function endDive(){diveRequest++;dive?.dispose();dive=null;state.dive=null;diveAssets.forEach(a=>a.release());diveAssets=[];steering=null;dirty=true;if(state.backdrop)state.backdrop.visible=true;canvas.style.touchAction='';canvas.removeAttribute('tabindex');}
+ function endDive(){
+  diveRequest++;input.deactivate();dive?.dispose();dive=null;state.dive=null;state.patrol=null;
+  diveAssets.forEach(a=>a.release());diveAssets=[];dirty=true;
+  if(state.backdrop)state.backdrop.visible=true;
+ }
  async function startDive(onChange,onTrack,cue,onReward){
   if(!alive||preview||!state.ready)return false;
   endDive();const token=diveRequest;
@@ -189,7 +180,7 @@ export function createOcean(host,{preview=false,onTap,onReady,onError,onArrivalS
      pettings.get(f.fish.id)?.effect.dispose();f.pettedAt=time;
      pettings.set(f.fish.id,{startedAt:time,effect:createPetting(scene,f,r)});
     }});
-   if(state.backdrop)state.backdrop.visible=false;state.dive=dive;canvas.style.touchAction='none';canvas.tabIndex=0;canvas.focus({preventScroll:true});return true;
+   if(state.backdrop)state.backdrop.visible=false;state.dive=state.patrol=dive;input.activate();return true;
   }catch(e){if(!alive||diveRequest!==token)return false;endDive();throw e;}
  }
  function confine(body){
@@ -356,7 +347,7 @@ export function createOcean(host,{preview=false,onTap,onReady,onError,onArrivalS
  }
  frame=requestAnimationFrame(animate);
  return {
-  setFish,feed,startDive,endDive,state,
+  setFish,feed,startPatrol:startDive,endPatrol:endDive,state,
   capture(){renderer.render(scene,camera);return canvas.toDataURL('image/png');},
   setPaused(value){paused=value;state.paused=value;last=null;},
   setSuspended(value){suspended=value;last=null;},
@@ -365,10 +356,7 @@ export function createOcean(host,{preview=false,onTap,onReady,onError,onArrivalS
    alive=false;version++;cancelAnimationFrame(frame);observer.disconnect();
    if(import.meta.env.DEV&&window.__littleOcean===state)delete window.__littleOcean;
    canvas.removeEventListener('click',tap);
-   canvas.removeEventListener('pointerdown',pointerDown);canvas.removeEventListener('pointermove',pointerMove);
-   canvas.removeEventListener('lostpointercapture',pointerEnd);canvas.removeEventListener('keydown',pilotKey);
-   canvas.removeEventListener('keyup',pilotKey);canvas.removeEventListener('blur',resetHelm);
-   endDive();clearPellets();life?.dispose();state.jellies?.forEach(j=>j.dispose());
+   endDive();input.dispose();clearPellets();life?.dispose();state.jellies?.forEach(j=>j.dispose());
    fishObjects.forEach(disposeFish);fishObjects=[];state.fishObjects=fishObjects;
    arrivals.forEach(effect=>effect.dispose());arrivals.clear();
    pettings.forEach(pet=>pet.effect.dispose());pettings.clear();

@@ -43,21 +43,21 @@ export const WALK = {
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const angleDelta=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 export function groundHeight(x,z){return -.38+.42*Math.sqrt(Math.max(0,1-x*x/225-(z+1)*(z+1)/49));}
-export function safePoint(x,z,bounds,fly=false){
- const edge=Math.max(.6,Math.min(10.5,bounds-1.6));x=clamp(x,-edge,edge);z=clamp(z,-2.6,3.1);
+export function safePoint(x,z,bounds,fly=false,minZ=-2.6,maxZ=3.1){
+ const edge=Math.max(.6,Math.min(10.5,bounds-1.6));x=clamp(x,-edge,edge);z=clamp(z,minZ,maxZ);
  // Leave room for the animal's body around the pond, including when feeding.
- if(!fly){const dx=(x-5)/3.7,dz=(z-.8)/2.6,d=Math.hypot(dx,dz);if(d<1){if(d<.001){x=1.3;z=.8;}else{x=5+dx/d*3.7;z=.8+dz/d*2.6;}x=clamp(x,-edge,edge);z=clamp(z,-2.6,3.1);
+ if(!fly){const dx=(x-5)/3.7,dz=(z-.8)/2.6,d=Math.hypot(dx,dz);if(d<1){if(d<.001){x=1.3;z=.8;}else{x=5+dx/d*3.7;z=.8+dz/d*2.6;}x=clamp(x,-edge,edge);z=clamp(z,minZ,maxZ);
    if(Math.hypot((x-5)/3.7,(z-.8)/2.6)<1)x=5-3.7*Math.sqrt(Math.max(0,1-((z-.8)/2.6)**2));}}
  return {x,z};
 }
 // Visibility graph around the expanded pond. Routes are chosen once per
 // destination, so steering cannot get trapped against its shoreline.
-export function routeTo(start,end,bounds,fly=false){
+export function routeTo(start,end,bounds,fly=false,minZ=-2.6,maxZ=3.1){
  if(fly)return [end];
  const clear=(a,b)=>{const ax=(a.x-5)/3.7,az=(a.z-.8)/2.6,dx=(b.x-a.x)/3.7,dz=(b.z-a.z)/2.6,t=clamp(-(ax*dx+az*dz)/(dx*dx+dz*dz||1),0,1);return Math.hypot(ax+t*dx,az+t*dz)>=.999;};
  if(clear(start,end))return [end];
  const edge=Math.max(.6,Math.min(10.5,bounds-1.6));
- const nodes=[start,end];for(let i=0;i<24;i++){const a=i*Math.PI/12,q={x:5+Math.cos(a)*4.1,z:.8+Math.sin(a)*2.9};if(q.x>=-edge&&q.x<=edge&&q.z>=-2.6&&q.z<=3.1)nodes.push(q);}
+ const nodes=[start,end];for(let i=0;i<24;i++){const a=i*Math.PI/12,q={x:5+Math.cos(a)*4.1,z:.8+Math.sin(a)*2.9};if(q.x>=-edge&&q.x<=edge&&q.z>=minZ&&q.z<=maxZ)nodes.push(q);}
  const distances=nodes.map(()=>Infinity),previous=[],done=new Set();distances[0]=0;
  for(let n=0;n<nodes.length;n++){
   let u=-1;for(let i=0;i<nodes.length;i++)if(!done.has(i)&&(u<0||distances[i]<distances[u]))u=i;
@@ -71,23 +71,23 @@ export function makeWalker(type,index,bounds,random=Math.random){
  const fly=type==='eagle'||type==='butterfly';const p=safePoint((random()*2-1)*Math.max(1,bounds-2),(index%3-1)*2,bounds,fly);
  return {...p,type,fly,heading:random()*Math.PI*2,speed:0,cycle:random(),rest:random()*2,destination:null,feeding:false,random,distance:0};
 }
-export function advanceWalker(w,dt,{bounds,scale=1,feed=null,neighbors=[]}={}){
+export function advanceWalker(w,dt,{bounds,scale=1,feed=null,neighbors=[],minZ=-2.6,maxZ=3.1}={}){
  if(dt<=0)return;
  if(w.fly){advanceFlight(w,dt,bounds,scale,feed);return;}
  const p=WALK[w.type],r=w.random;
  const feeding=!!feed;
  if(feeding!==w.feeding){w.destination=null;w.rest=0;w.feeding=feeding;}
- if(feed&&!w.destination)w.destination=safePoint(feed.x,feed.z,bounds,w.fly);
+ if(feed&&!w.destination)w.destination=safePoint(feed.x,feed.z,bounds,w.fly,minZ,maxZ);
  if(w.rest>0&&!feed){w.rest=Math.max(0,w.rest-dt);w.destination=null;}
  else if(!w.destination){
   for(let attempt=0;attempt<12;attempt++){
-   const raw={x:(r()*2-1)*Math.min(10,bounds-1.9),z:-2.3+r()*5.1};
+   const raw={x:(r()*2-1)*Math.min(10,bounds-1.9),z:minZ+.3+r()*(maxZ-minZ-.6)};
    if(!w.fly&&Math.hypot((raw.x-5)/4.1,(raw.z-.8)/2.9)<1)continue;
-   const q=safePoint(raw.x,raw.z,bounds,w.fly);
+   const q=safePoint(raw.x,raw.z,bounds,w.fly,minZ,maxZ);
    if(Math.hypot(q.x-w.x,q.z-w.z)>1.6){w.destination=q;break;}
   }
  }
- if(w.destination!==w.routeGoal){w.goalAge=0;w.routeGoal=w.destination;w.route=w.destination?routeTo(w,w.destination,bounds,w.fly):[];}
+ if(w.destination!==w.routeGoal){w.goalAge=0;w.routeGoal=w.destination;w.route=w.destination?routeTo(w,w.destination,bounds,w.fly,minZ,maxZ):[];}
  w.goalAge=(w.goalAge||0)+dt;
  if(w.goalAge>35&&!feed){w.destination=null;w.rest=1+r()*2;}
  let desired=0;
@@ -100,14 +100,14 @@ export function advanceWalker(w,dt,{bounds,scale=1,feed=null,neighbors=[]}={}){
    let sx=dx/d,sz=dz/d;
    for(const n of neighbors){if(n===w||n.fly!==w.fly)continue;const nx=w.x-n.x,nz=w.z-n.z,nd=Math.hypot(nx,nz);if(nd<2.4&&nd>.001){const force=(2.4-nd)*1.3;sx+=nx/nd*force;sz+=nz/nd*force;}}
    // Predict the next step near obstacles instead of walking into the pond/boundary.
-   const ahead=safePoint(w.x+sx*.8,w.z+sz*.8,bounds,w.fly);sx=ahead.x-w.x;sz=ahead.z-w.z;
+   const ahead=safePoint(w.x+sx*.8,w.z+sz*.8,bounds,w.fly,minZ,maxZ);sx=ahead.x-w.x;sz=ahead.z-w.z;
    const turn=angleDelta(Math.atan2(-sz,sx),w.heading);
    const maxTurn=Math.min(p.turn,p.speed*1.15)*dt;w.heading=angleDelta(w.heading+clamp(turn,-maxTurn,maxTurn),0);
    desired=p.speed*scale*Math.min(1,d/.9)*Math.max(0,Math.cos(turn));
   }
  }
  w.speed+=(desired-w.speed)*(1-Math.exp(-dt*2.8));if(desired===0&&w.speed<.002)w.speed=0;
- const next=safePoint(w.x+Math.cos(w.heading)*w.speed*dt,w.z-Math.sin(w.heading)*w.speed*dt,bounds,w.fly);
+ const next=safePoint(w.x+Math.cos(w.heading)*w.speed*dt,w.z-Math.sin(w.heading)*w.speed*dt,bounds,w.fly,minZ,maxZ);
  const distance=Math.hypot(next.x-w.x,next.z-w.z);w.x=next.x;w.z=next.z;w.distance+=distance;
 
 }
@@ -250,14 +250,14 @@ export function walkBodyPose(type,cycle,weight,wheelbase){
 
 // Resolve body contact before planting feet, using the animal's orientation
 // and long body axis rather than fish-like spherical overlap pushes.
-export function resolveWalkerContacts(walkers,bounds){
+export function resolveWalkerContacts(walkers,bounds,minZ=-2.6,maxZ=3.1){
  for(let pass=0;pass<4;pass++)for(let i=0;i<walkers.length;i++)for(let j=i+1;j<walkers.length;j++){
   const a=walkers[i],b=walkers[j];if(a.fly||b.fly)continue;
   const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz),nx=d>.001?dx/d:1,nz=d>.001?dz/d:0;
   const radius=w=>{const along=nx*Math.cos(w.heading)-nz*Math.sin(w.heading),across=nx*Math.sin(w.heading)+nz*Math.cos(w.heading);return (w.scale||1)*Math.hypot(along*1.25,across*.43);};
   const gap=radius(a)+radius(b)+.12;if(d>=gap)continue;
   const push=(gap-d)*.5;
-  Object.assign(a,safePoint(a.x-nx*push,a.z-nz*push,bounds));Object.assign(b,safePoint(b.x+nx*push,b.z+nz*push,bounds));
+  Object.assign(a,safePoint(a.x-nx*push,a.z-nz*push,bounds,false,minZ,maxZ));Object.assign(b,safePoint(b.x+nx*push,b.z+nz*push,bounds,false,minZ,maxZ));
  }
 }
 
