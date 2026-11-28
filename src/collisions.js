@@ -9,8 +9,8 @@ export function collisionBody(fish){
  return {position:group.position,center:collision.center.clone().multiply(group.scale).applyQuaternion(group.quaternion).add(group.position),axes,half,velocity:fish.velocity,fish,radius:half.length()};
 }
 export function boxContact(a,b,padding=0){
- const delta=b.center.clone().sub(a.center);
- if(delta.lengthSq()>(a.radius+b.radius+padding)**2)return null;
+ if(a.center.distanceToSquared(b.center)>(a.radius+b.radius+padding)**2)return null;
+ const delta=new Vector3().subVectors(b.center,a.center);
  let depth=Infinity,normal;
  const axes=[...a.axes,...b.axes];
  for(const u of a.axes)for(const v of b.axes){const cross=new Vector3().crossVectors(u,v);if(cross.lengthSq()>1e-8)axes.push(cross.normalize());}
@@ -25,14 +25,16 @@ export function boxContact(a,b,padding=0){
 }
 export function separationVelocities(bodies){
  const result=new Map(bodies.map(b=>[b.fish,new Vector3()]));
+ const normal=new Vector3(),relative=new Vector3(),side=new Vector3();
  for(let i=0;i<bodies.length;i++)for(let j=i+1;j<bodies.length;j++){
-  const a=bodies[i],b=bodies[j],delta=b.center.clone().sub(a.center),distance=delta.length();
-  const normal=distance>1e-6?delta.divideScalar(distance):new Vector3(0,0,1);
+  const a=bodies[i],b=bodies[j];
+  const distance=normal.subVectors(b.center,a.center).length();
+  if(distance>1e-6)normal.divideScalar(distance);else normal.set(0,0,1);
   // The centre direction stays continuous when the thinnest contact face changes.
   // Start turning before contact, using projected closing speed rather than a
   // future normal that can reverse when the fish pass one another.
   const extent=body=>body.axes.reduce((sum,axis,k)=>sum+Math.abs(axis.dot(normal))*body.half.getComponent(k),0);
-  const closing=Math.max(0,a.velocity.clone().sub(b.velocity).dot(normal));
+  const closing=Math.max(0,relative.subVectors(a.velocity,b.velocity).dot(normal));
   const space=.7+Math.min(a.radius,b.radius)*.3;
   const clearance=distance-extent(a)-extent(b);
   const urgency=Math.max(0,Math.min(1,(space+closing*.8-clearance)/(space+closing*.8)));
@@ -43,7 +45,7 @@ export function separationVelocities(bodies){
   // A shared passing side lets approaching fish arc around one another instead
   // of continually braking nose to nose. Pair order makes it deterministic.
   if(closing>.1){
-   const side=new Vector3(-normal.z,0,normal.x);
+   side.set(-normal.z,0,normal.x);
    if(side.lengthSq()<.01)side.set(0,0,1);else side.normalize();
    result.get(a.fish).addScaledVector(side,-strength*.65);
    result.get(b.fish).addScaledVector(side,strength*.65);

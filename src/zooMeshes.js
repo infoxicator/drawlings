@@ -1,14 +1,11 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
-const habitatCache=new WeakMap();
-
 // The meadow has many small, stationary rocks and tufts. Draw matching
 // materials together while the animal skeletons keep their own draw calls.
-export function zooMeshes(scene){
- if(habitatCache.has(scene))return habitatCache.get(scene);
- const model=scene.clone(true),parents=[];
- model.traverse(o=>{
+export function batchHabitat(scene){
+ const parents=[],replaced=new Set();
+ scene.traverse(o=>{
   if(o.children.some(c=>c.isMesh))parents.push(o);
   if(o.isMesh){
    o.castShadow=/^(Oak|Bark|Outcrops|Birch|Pine)/.test(o.name);
@@ -34,10 +31,28 @@ export function zooMeshes(scene){
    if(geometry){
     const first=meshes[0],batch=new THREE.Mesh(geometry,first.material);
     batch.name=first.name;batch.castShadow=first.castShadow;batch.receiveShadow=first.receiveShadow;
+    for(const mesh of meshes)replaced.add(mesh.geometry);
     parent.remove(...meshes);parent.add(batch);
    }
   }
  }
- habitatCache.set(scene,model);
- return model;
+ scene.traverse(o=>{if(o.geometry)replaced.delete(o.geometry);});
+ for(const geometry of replaced)geometry.dispose();
+}
+
+// These baked coats are used on small animals in the meadow. Full-size coats
+// in portraits and every player drawing keep their original resolution.
+export function resizeMeadowCoats(scene){
+ const images=new Map();
+ scene.traverse(o=>{
+  const map=o.material?.map,image=map?.image;
+  if(map?.name!=='coat'||!image||image.width<=500)return;
+  if(!images.has(image)){
+   const canvas=document.createElement('canvas');canvas.width=500;canvas.height=image.height/2;
+   const ctx=canvas.getContext('2d');ctx.imageSmoothingQuality='high';
+   ctx.drawImage(image,0,0,canvas.width,canvas.height);images.set(image,canvas);
+  }
+  map.image=images.get(image);map.needsUpdate=true;
+ });
+ for(const image of images.keys())image.close?.();
 }

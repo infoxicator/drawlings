@@ -7,10 +7,10 @@ export function reefColonies(random){
   const pos=[],colors=[],indices=[],axis=V(0,1,0);
   function vertex(x,y,z,c){pos.push(x,y,z);colors.push(c.r,c.g,c.b);}
   function tube(a,b,r,tip,c){
-    const rotation=new THREE.Quaternion().setFromUnitVectors(axis,b.clone().sub(a).normalize()),first=pos.length/3;
-    for(let j=0;j<2;j++)for(let k=0;k<5;k++){
-      const theta=k*tau/5,w=j?tip:r,p=V(Math.cos(theta)*w,0,Math.sin(theta)*w).applyQuaternion(rotation).add(j?b:a);
-      vertex(p.x,p.y,p.z,c);if(j){const s=first+k,n=first+(k+1)%5;indices.push(s,s+5,n,n,s+5,n+5);}
+    const rotation=new THREE.Quaternion().setFromUnitVectors(axis,b.clone().sub(a).normalize()),first=pos.length/3,sides=4;
+    for(let j=0;j<2;j++)for(let k=0;k<sides;k++){
+      const theta=k*tau/sides,w=j?tip:r,p=V(Math.cos(theta)*w,0,Math.sin(theta)*w).applyQuaternion(rotation).add(j?b:a);
+      vertex(p.x,p.y,p.z,c);if(j){const s=first+k,n=first+(k+1)%sides;indices.push(s,s+sides,n,n,s+sides,n+sides);}
     }
   }
   function fan(x,z,height,angle,hue){
@@ -38,7 +38,7 @@ export function reefColonies(random){
   // Continuous meandering ridges on lobed brain-coral domes. Sample them in 3D
   // to avoid seams or a pinched texture at the crown.
   for(const [x,z,r] of [[-7.4,1.0,1.22],[6.9,-.6,.99],[-4.7,-5.1,.77],[3.8,-7.9,1.05],[-.9,-10.7,.83],[9.8,-5.9,1.13]]){
-    const first=pos.length/3,nu=112,nv=48,phase=random()*tau;
+    const first=pos.length/3,nu=80,nv=32,phase=random()*tau;
     const high=new THREE.Color(random()>.5?'#bda873':'#aeaf80'),low=new THREE.Color('#827b57');
     for(let j=0;j<=nv;j++)for(let i=0;i<=nu;i++){
       const theta=i*tau/nu,phi=(.003+j/nv*1.68),nx=Math.cos(theta)*Math.sin(phi),ny=Math.cos(phi),nz=Math.sin(theta)*Math.sin(phi);
@@ -58,7 +58,7 @@ export function reefColonies(random){
       const a=i*2.39996,r=Math.sqrt(i/23)*size*.76,px=x+r*Math.cos(a),pz=z+r*Math.sin(a);
       const width=(.105+.075*random())*size,h=(.24+.28*(1-r/size)+.12*random())*size,tilt=.42*r/size;
       const profile=[[.0,.72],[.36,.63],[.66,.83],[.90,.91],[1,1.0],[.97,.85],[.73,.58],[.58,.15],[.57,.015]];
-      const first=pos.length/3,n=36;
+      const first=pos.length/3,n=30;
       profile.forEach(([y,rad],j)=>{
         for(let k=0;k<n;k++){
           const t=k*tau/n,septum=.5+.5*Math.cos(12*t+a);

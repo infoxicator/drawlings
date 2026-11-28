@@ -31,9 +31,9 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
   });
   let buddy=null;
   function hatch(){if(!buddy)buddy=createBuddy(hatchling);root.add(buddy.group);buddy.group.visible=true;buddy.group.position.copy(sub.position);}
-  const routeGateCount=5;
+  const routeGateCount=5,gateTemplate=bubbleGate();
   const gates=Array.from({length:routeGateCount+6},(_,i)=>{
-    const gate=bubbleGate();gate.name=i<routeGateCount?'Delivery bubble gate':'Reef bubble gate';root.add(gate);return gate;
+    const gate=i?gateTemplate.clone(true):gateTemplate;gate.name=i<routeGateCount?'Delivery bubble gate':'Reef bubble gate';root.add(gate);return gate;
   });
   const previous=V(),normal=V(),offset=V(),crossing=V();
   function gateCrossed(gate){
@@ -47,7 +47,7 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
   let gateStreak=0;
   let phase='feed',fed=0,quota=3,target=null,t=0,yaw=0,pitch=0,speed=0,helm=false,pilot=false,range=false;
   let burstUntil=0,boostReady=0,shotTime=0,ringAge=2,wakeIndex=0,wakeClock=0,earned=0;
-  let message='',until=0,lastUI='',comboUntil=0;
+  let message='',until=0,lastUI=null,comboUntil=0;
   const shotStart=V(),shotEnd=V();
   function say(line){message=line;until=t+2.6;}
   function friends(){return residents().filter(f=>f.group.visible);}
@@ -74,8 +74,10 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
     const view={phase,fed,quota,shells:log.shells,trips:log.trips,motor:log.motor,feeder:log.feeder,buddy:log.buddy,earned,
       name:phase==='return'?'Supply buoy':target?.fish.name??'Silverside school',range,pilot,loaded:!bait.visible,
       boost:Math.max(0,Math.ceil(boostReady-t)),message:t<until?message:''};
-    const serialized=JSON.stringify(view);
-    if(serialized!==lastUI){lastUI=serialized;onChange(view);}
+    for(const key in view){
+      if(view[key]===lastUI?.[key])continue;
+      lastUI=view;onChange(view);break;
+    }
   }
   function award(n){earned+=n;log.shells+=n;saveLog(log);}
   function awardPickup(n,position,gate){
@@ -96,6 +98,7 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
     });
     bait.visible=false;ringAge=2;boostReady=t;burstUntil=t;frameCamera(1);layGates();publish();
   }
+  const frustum=new THREE.Frustum(),projection=new THREE.Matrix4(),coinBounds=new THREE.Sphere(V(),.38);
   function frameCamera(blend){
     // Over the starboard shoulder. Keep the horizon level as the vehicle banks.
     nose.set(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch));
@@ -105,6 +108,7 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
     camera.position.lerp(mount,blend);
     aim.copy(sub.position).addScaledVector(nose,3.8);aim.y+=.80;
     camera.lookAt(aim);camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
   }
   function layGates(){
     const end=destination().clone(),start=sub.position;
@@ -196,14 +200,17 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
       burstUntil=Math.max(burstUntil,t+1.15);say('Bubble current!  +'+points+(points===1?' shell':' shells'));
     }
     const fetched=buddy?.update(sub,shells,t,dt);
+    let visibleCoins=0;
     for(const [i,s] of shells.entries()){
-      if(!s.m.visible){dummy.scale.setScalar(0);dummy.updateMatrix();coins.setMatrixAt(i,dummy.matrix);continue;}
+      if(!s.m.visible)continue;
       s.m.scale.setScalar(.75*THREE.MathUtils.smoothstep(s.m.position.distanceTo(camera.position),1,2.5));
       s.m.position.y=s.y+Math.sin(t*1.6+i)*.16;s.m.rotation.y=t*1.2+i;
-      if(phase!=='dock'&&(s===fetched||s.m.position.distanceTo(sub.position)<1.4)){s.m.visible=false;awardPickup(1,s.m.position,false);feedback(s.m.position);cue('shell');say(s===fetched?'Your helper found a shell!':'Treasure shell  +1');s.m.scale.setScalar(0);}
-      s.m.rotation.z=.12*Math.sin(i+t);s.m.updateMatrix();coins.setMatrixAt(i,s.m.matrix);
+      if(phase!=='dock'&&(s===fetched||s.m.position.distanceTo(sub.position)<1.4)){s.m.visible=false;awardPickup(1,s.m.position,false);feedback(s.m.position);cue('shell');say(s===fetched?'Your helper found a shell!':'Treasure shell  +1');continue;}
+      coinBounds.center.copy(s.m.position);
+      if(!frustum.intersectsSphere(coinBounds)||!s.m.scale.x)continue;
+      s.m.rotation.z=.12*Math.sin(i+t);s.m.updateMatrix();coins.setMatrixAt(visibleCoins++,s.m.matrix);
     }
-    coins.instanceMatrix.needsUpdate=true;
+    coins.count=visibleCoins;coins.instanceMatrix.needsUpdate=true;
     ringAge+=dt;ring.visible=ringAge<.8;ring.scale.setScalar(.6+ringAge*3);ring.quaternion.copy(camera.quaternion);ring.material.opacity=Math.max(0,1-ringAge/.8);
     wakeClock+=dt;
     if(wakeClock>.09){wakeClock=0;const b=bubbles[wakeIndex++%bubbles.length];b.age=0;b.p.copy(sub.position).addScaledVector(nose,-1.02);b.p.x+=Math.cos(yaw)*(wakeIndex%2?.68:-.68);b.p.z-=Math.sin(yaw)*(wakeIndex%2?.68:-.68);b.p.y-=.19;}
@@ -217,6 +224,15 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
   return {sub,camera,steer,release,key,shoot,boost,guide,buy,again(){if(phase==='dock')begin();},
     baitFor(f){return bait.visible&&bait.userData.locked&&target===f?bait.position:null;},
     resize(a){camera.aspect=a;camera.updateProjectionMatrix();},update,
-    dispose(){lights.restore();buddy?.dispose();scene.remove(root);sub.remove(hull);const resources=new Set();root.traverse(o=>{if(o.geometry){resources.add(o.geometry);resources.add(o.material);}});resources.forEach(r=>r.dispose());coins.dispose();wake.dispose();gates.forEach(g=>g.children[0].dispose());}
+    dispose(){
+      lights.restore();buddy?.dispose();root.removeFromParent();hull.removeFromParent();
+      const resources=new Set();
+      root.traverse(o=>{
+        if(!o.geometry)return;
+        resources.add(o.geometry);resources.add(o.material);
+        if(o.isInstancedMesh)o.dispose();
+      });
+      for(const resource of resources)resource.dispose();
+    }
   };
 }

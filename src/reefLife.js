@@ -15,7 +15,7 @@ function coralGarden(random) {
     const end = base.clone().addScaledVector(direction,length);
     const rotation=new THREE.Quaternion().setFromUnitVectors(up,direction);
     const color=new THREE.Color(tint).lerp(new THREE.Color('#f6d5a2'),.08+(3-depth)*.13+random()*.12);
-    const first=positions.length/3, sides=7;
+    const first=positions.length/3, sides=5;
     const bend=vec((random()-.5)*radius*.75,0,(random()-.5)*radius*.75);
     const profile=depth?[1,.85,.66]:[1,.94,.84,.54,.17];
     for(let j=0;j<profile.length;j++)for(let i=0;i<sides;i++){
@@ -31,12 +31,13 @@ function coralGarden(random) {
         const a=random()*tau,side=vec(Math.cos(a)*.86,.45,Math.sin(a)*.86).applyQuaternion(rotation);
         const origin=base.clone().addScaledVector(direction,length*(.22+bud*.37));
         const tip=origin.clone().addScaledVector(side,radius*(1.45+random()*.8));
-        const start=positions.length/3;
-        for(let k=0;k<6;k++){const phi=k*tau/6;const p=vec(.47*radius*Math.cos(phi),0,.47*radius*Math.sin(phi)).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up,side.clone().normalize())).add(tip);
+        const start=positions.length/3,sides=4;
+        const turn=new THREE.Quaternion().setFromUnitVectors(up,side.clone().normalize());
+        for(let k=0;k<sides;k++){const phi=k*tau/sides;const p=vec(.47*radius*Math.cos(phi),0,.47*radius*Math.sin(phi)).applyQuaternion(turn).add(tip);
           positions.push(p.x,p.y,p.z);colors.push(color.r,color.g,color.b);}
         positions.push(origin.x,origin.y,origin.z,tip.x+side.x*radius*.24,tip.y+side.y*radius*.24,tip.z+side.z*radius*.24);
         colors.push(color.r,color.g,color.b,color.r*1.18,color.g*1.12,color.b);
-        for(let k=0;k<6;k++){const n=(k+1)%6;indices.push(start+6,start+n,start+k,start+k,start+n,start+7);}
+        for(let k=0;k<sides;k++){const n=(k+1)%sides;indices.push(start+sides,start+n,start+k,start+k,start+n,start+sides+1);}
       }
     }
     if (!depth) return;
@@ -67,9 +68,9 @@ function reefShelves(random){
       const radius=size*(.45+random()*.46),height=-4.25+(1-r/size)*.9;
       const phase=random()*tau,ox=Math.cos(angle)*.25,oz=Math.sin(angle)*.25;
       const base=new THREE.Color(random()<.5?'#ad7048':'#a06447'),rim=new THREE.Color('#f7c88d');
-      const first=positions.length/3,sides=36;
-      for(let j=0;j<=7;j++)for(let k=0;k<sides;k++){
-        const a=k*tau/sides,t=j/7,wave=Math.sin(a*7+phase)+.42*Math.sin(a*13+phase);
+      const first=positions.length/3,sides=30,rings=5;
+      for(let j=0;j<=rings;j++)for(let k=0;k<sides;k++){
+        const a=k*tau/sides,t=j/rings,wave=Math.sin(a*7+phase)+.42*Math.sin(a*13+phase);
         const rad=(.015+t)*radius*(1+.065*wave);
         positions.push(px+rad*Math.cos(a),height+t*t*.24+t*(ox*Math.cos(a)+oz*Math.sin(a))+.075*wave*t*t,pz+rad*Math.sin(a));
         const c=base.clone().lerp(rim,t**7*.9).multiplyScalar(.92+.08*Math.cos(j*2.4+k*.08));
