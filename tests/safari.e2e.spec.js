@@ -25,6 +25,15 @@ test('drive the Safari car, follow animal beacons, deliver lunch and keep a rang
  const resident=await page.evaluateHandle(()=>window.__littleZoo.animals[0]);
  await driveSafari(page);
  await expect(page.locator('.mission-type')).toContainText('Safari patrol');
+ const placement=await page.evaluate(()=>{
+  const positions=window.__littleZoo.animals.filter(a=>!a.fly).map(a=>a.group.position);
+  const {min,max}=positions.reduce(({min,max},{x,z})=>({
+   min:[Math.min(x,min[0]),Math.min(z,min[1])],max:[Math.max(x,max[0]),Math.max(z,max[1])]
+  }),{min:[Infinity,Infinity],max:[-Infinity,-Infinity]});
+  return {width:max[0]-min[0],depth:max[1]-min[1]};
+ });
+ expect(placement.width).toBeGreaterThan(23);
+ expect(placement.depth).toBeGreaterThan(16);
  const start=await page.evaluate(()=>{
   const {vehicle}=window.__littleZoo.patrol,wheel=vehicle.getObjectByName('Wheel_FL');
   return {position:vehicle.position.toArray(),roll:wheel.rotation.x};
@@ -46,17 +55,26 @@ test('drive the Safari car, follow animal beacons, deliver lunch and keep a rang
  await expect(steering).toBeVisible();
 
  const snack=page.getByRole('button',{name:'Snack',exact:true});
- const guests=new Set();
+ const guests=new Set(),stops=new Set();
  for(let meal=1;meal<=3;meal++){
   const mission=await page.locator('.mission strong').innerText();
   expect(mission).toMatch(/^Feed /);
   guests.add(mission);
+  stops.add(await page.locator('.safari-stop').innerText());
   if(!await page.locator('.snack.in-range').count())await page.getByRole('button',{name:mission.replace('Feed ','Follow '),exact:true}).tap();
-  await expect(snack).toHaveClass(/in-range/,{timeout:22000});
+  await expect(snack).toHaveClass(/in-range/,{timeout:30000});
   await snack.tap();
   await expect(page.getByLabel(meal+' of 3 animals fed')).toBeVisible();
  }
  expect(guests.size).toBe(3);
+ expect(stops.size).toBe(3);
+ expect(await page.evaluate(async()=>{
+  const {viewingAreas}=await import('/src/safariCourse.js');
+  return window.__littleZoo.animals.every(({f,group})=>{
+   const area=viewingAreas.find(area=>area.types.includes(f.type));
+   return Math.abs(group.position.x-area.x)<=area.width+.1&&Math.abs(group.position.z-area.z)<=area.depth+.1;
+  });
+ })).toBe(true);
  const park=page.getByRole('button',{name:'Park',exact:true});
  const lunch=page.getByRole('heading',{name:'Lunch delivered!'});
  // A car already at the ranger station parks as soon as the last delivery scores.
@@ -65,7 +83,7 @@ test('drive the Safari car, follow animal beacons, deliver lunch and keep a rang
   try{await park.tap({timeout:4000});}
   catch(error){if(!await lunch.isVisible())throw error;}
  }
- await expect(lunch).toBeVisible({timeout:24000});
+ await expect(lunch).toBeVisible({timeout:35000});
  await page.getByRole('button',{name:/Adopt a trail dog/}).tap();
  await expect(page.getByRole('button',{name:/Adopt a trail dog/})).toBeDisabled();
  expect(await page.evaluate(()=>Boolean(window.__littleZoo.scene.getObjectByName('Trail dog')))).toBe(true);
@@ -73,6 +91,7 @@ test('drive the Safari car, follow animal beacons, deliver lunch and keep a rang
  await page.getByRole('button',{name:'Leave safari'}).tap();
  await expect(page.getByRole('button',{name:'Feed animals'})).toBeVisible();
  expect(await page.evaluate(animal=>window.__littleZoo.animals.includes(animal),resident)).toBe(true);
+ await expect.poll(()=>page.evaluate(animal=>Math.hypot(animal.group.position.x-animal.motion.x,animal.group.position.z-animal.motion.z),resident)).toBeLessThan(.05);
  await page.reload();
  await openZoo(page);
  await driveSafari(page);
@@ -101,7 +120,8 @@ test('a Safari in an empty zoo has ground-bound driving, trail pickups and meado
   scene.traverse(o=>{
    if(o.userData.roadFoliage)foliage.push(Math.min(o.geometry.drawRange.count,o.geometry.index.count));
   });
-  return {foliage,pondMaterial:scene.getObjectByName('Water').material.uuid};
+  const water=scene.getObjectByName('Water');
+  return {foliage,pondMaterial:water.material.uuid,scale:water.getWorldScale(water.scale.clone()).toArray()};
  });
  const baseline=await gpuCounts(),originalHabitat=await habitat();
  await driveSafari(page);
@@ -113,17 +133,23 @@ test('a Safari in an empty zoo has ground-bound driving, trail pickups and meado
   const archBatch=scene.getObjectByName('Safari arch instances');
   return {car:!!car,road:!!road.material.map&&!!road.material.normalMap,
    batchedArches:archBatch.isInstancedMesh&&archBatch.instanceMatrix.count===11,
-   lookout:!!scene.getObjectByName('Pond lookout'),birds:scene.getObjectByName('Meadow birds').visible,
+   lookout:!!scene.getObjectByName('Pond lookout'),signs:!!scene.getObjectByName('Safari viewing signs'),birds:scene.getObjectByName('Meadow birds').visible,
    tokens:scene.getObjectsByProperty('name','Trail token').length,
    arches:scene.getObjectsByProperty('name','Trail arch').length,
    viewport:renderer.domElement.width*renderer.domElement.height};
  });
- expect(inspection).toMatchObject({car:true,road:true,batchedArches:true,lookout:true,birds:true,tokens:30,arches:6});
+ expect(inspection).toMatchObject({car:true,road:true,batchedArches:true,lookout:true,signs:true,birds:true,tokens:30,arches:6});
  const playingHabitat=await habitat();
  expect(playingHabitat.pondMaterial).not.toBe(originalHabitat.pondMaterial);
+ expect(playingHabitat.scale[2]).toBeGreaterThan(originalHabitat.scale[2]*2);
  const foliageCount=state=>state.foliage.reduce((sum,count)=>sum+count,0);
  expect(foliageCount(playingHabitat)).toBeLessThan(foliageCount(originalHabitat));
  expect(inspection.viewport).toBeLessThanOrEqual(1500000);
+ const beacon=page.getByRole('button',{name:'Track Meadow birds'});
+ await expect(beacon).toBeVisible();
+ const marker=await beacon.boundingBox();
+ expect(marker.x).toBeGreaterThanOrEqual(0);
+ expect(marker.x+marker.width).toBeLessThanOrEqual(390);
 
  const wallet=page.locator('.wallet b');
  await page.evaluate(()=>{
@@ -151,9 +177,9 @@ test('a Safari in an empty zoo has ground-bound driving, trail pickups and meado
   patrol.vehicle.position.set(5,4,.8);
  });
  await expect.poll(()=>page.evaluate(async()=>{
-  const {groundHeight}=await import('/src/zooMotion.js');
+  const {COURSE_SCALE_X,COURSE_SCALE_Z,courseHeight}=await import('/src/safariCourse.js');
   const {x,y,z}=window.__littleZoo.patrol.vehicle.position;
-  return Math.abs(y-groundHeight(x,z))<.0001&&Math.hypot((x-5)/3.7,(z-.8)/2.6)>=.999;
+  return Math.abs(y-courseHeight(x,z))<.0001&&Math.hypot((x/COURSE_SCALE_X-5)/3.7,(z/COURSE_SCALE_Z-.8)/2.6)>=.999;
  })).toBe(true);
 
  await page.evaluate(()=>{

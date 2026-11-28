@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
-import {groundHeight} from './zooMotion.js';
 
 // Static trim shares one shaded mesh, including pieces with different paint colours.
 function paintedProp(){
@@ -148,6 +147,32 @@ export function pondLookout(){
  prop.box(timber[1],.73,.08,.125,0,.071,-.475);
  const lookout=new THREE.Mesh(prop.geometry(),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.82}));
  lookout.name='Pond lookout';
- lookout.position.set(5.04,groundHeight(5.04,-1.42),-1.42);lookout.castShadow=lookout.receiveShadow=true;
+ lookout.castShadow=lookout.receiveShadow=true;
  return lookout;
+}
+
+export function safariCourseSigns(stops){
+ const board=document.createElement('canvas');board.width=512;board.height=stops.length*112;
+ const ctx=board.getContext('2d'),parts=[],posts=paintedProp();
+ ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='700 43px sans-serif';
+ stops.forEach(({name,position,heading},i)=>{
+  const top=i*112;
+  ctx.fillStyle=green;ctx.fillRect(0,top,512,112);
+  ctx.strokeStyle='#dbbd88';ctx.lineWidth=5;ctx.strokeRect(9,top+9,494,94);
+  ctx.fillStyle='#fff1cc';ctx.fillText(name,256,top+57,476);
+  const {x,y,z}=position;
+  posts.tube(timber[0],.072,.85,x,y+.4,z);
+  for(const side of [0,Math.PI]){
+   const face=new THREE.PlaneGeometry(1.90,.414);
+   const uv=face.attributes.uv;
+   for(let j=0;j<uv.count;j++)uv.setY(j,1-(i+1-uv.getY(j))/stops.length);
+   face.translate(0,.87,.045);face.rotateY(heading+side);face.translate(x,y,z);parts.push(face);
+  }
+ });
+ const texture=new THREE.CanvasTexture(board);texture.colorSpace=THREE.SRGBColorSpace;
+ const labels=new THREE.Mesh(mergeGeometries(parts),new THREE.MeshBasicMaterial({map:texture}));
+ parts.forEach(part=>part.dispose());
+ const group=new THREE.Group();group.name='Safari viewing signs';
+ group.add(labels,new THREE.Mesh(posts.geometry(),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.86})));
+ return {group,dispose(){texture.dispose();}};
 }

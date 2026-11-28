@@ -71,23 +71,33 @@ export function makeWalker(type,index,bounds,random=Math.random){
  const fly=type==='eagle'||type==='butterfly';const p=safePoint((random()*2-1)*Math.max(1,bounds-2),(index%3-1)*2,bounds,fly);
  return {...p,type,fly,heading:random()*Math.PI*2,speed:0,cycle:random(),rest:random()*2,destination:null,feeding:false,random,distance:0};
 }
+function withinArea(x,z,{x:cx,z:cz,width,depth}){
+ return {x:clamp(x,cx-width,cx+width),z:clamp(z,cz-depth,cz+depth)};
+}
+
 export function advanceWalker(w,dt,{bounds,scale=1,feed=null,neighbors=[],minZ=-2.6,maxZ=3.1}={}){
  if(dt<=0)return;
- if(w.fly){advanceFlight(w,dt,bounds,scale,feed);return;}
+ const {area}=w;
+ if(w.fly){advanceFlight(w,dt,bounds,scale,feed,area);return;}
  const p=WALK[w.type],r=w.random;
+ const confine=area?(x,z)=>withinArea(x,z,area):(x,z)=>safePoint(x,z,bounds,false,minZ,maxZ);
  const feeding=!!feed;
  if(feeding!==w.feeding){w.destination=null;w.rest=0;w.feeding=feeding;}
- if(feed&&!w.destination)w.destination=safePoint(feed.x,feed.z,bounds,w.fly,minZ,maxZ);
+ if(feed&&!w.destination)w.destination=confine(feed.x,feed.z);
  if(w.rest>0&&!feed){w.rest=Math.max(0,w.rest-dt);w.destination=null;}
  else if(!w.destination){
   for(let attempt=0;attempt<12;attempt++){
-   const raw={x:(r()*2-1)*Math.min(10,bounds-1.9),z:minZ+.3+r()*(maxZ-minZ-.6)};
-   if(!w.fly&&Math.hypot((raw.x-5)/4.1,(raw.z-.8)/2.9)<1)continue;
-   const q=safePoint(raw.x,raw.z,bounds,w.fly,minZ,maxZ);
+   const x=area?area.x+(r()*2-1)*area.width*.84:(r()*2-1)*Math.min(10,bounds-1.9);
+   const z=area?area.z+(r()*2-1)*area.depth*.84:minZ+.3+r()*(maxZ-minZ-.6);
+   if(!area&&Math.hypot((x-5)/4.1,(z-.8)/2.9)<1)continue;
+   const q=confine(x,z);
    if(Math.hypot(q.x-w.x,q.z-w.z)>1.6){w.destination=q;break;}
   }
  }
- if(w.destination!==w.routeGoal){w.goalAge=0;w.routeGoal=w.destination;w.route=w.destination?routeTo(w,w.destination,bounds,w.fly,minZ,maxZ):[];}
+ if(w.destination!==w.routeGoal){
+  w.goalAge=0;w.routeGoal=w.destination;
+  w.route=w.destination?(area?[w.destination]:routeTo(w,w.destination,bounds,false,minZ,maxZ)):[];
+ }
  w.goalAge=(w.goalAge||0)+dt;
  if(w.goalAge>35&&!feed){w.destination=null;w.rest=1+r()*2;}
  let desired=0;
@@ -98,16 +108,16 @@ export function advanceWalker(w,dt,{bounds,scale=1,feed=null,neighbors=[],minZ=-
   if(d<.20&&w.route.length<=1){if(!feed){w.destination=null;w.rest=p.rest[0]+r()*(p.rest[1]-p.rest[0]);}}
   else{
    let sx=dx/d,sz=dz/d;
-   for(const n of neighbors){if(n===w||n.fly!==w.fly)continue;const nx=w.x-n.x,nz=w.z-n.z,nd=Math.hypot(nx,nz);if(nd<2.4&&nd>.001){const force=(2.4-nd)*1.3;sx+=nx/nd*force;sz+=nz/nd*force;}}
+   for(const n of neighbors){if(n===w||n.fly!==w.fly||area&&n.area!==area)continue;const nx=w.x-n.x,nz=w.z-n.z,nd=Math.hypot(nx,nz);if(nd<2.4&&nd>.001){const force=(2.4-nd)*1.3;sx+=nx/nd*force;sz+=nz/nd*force;}}
    // Predict the next step near obstacles instead of walking into the pond/boundary.
-   const ahead=safePoint(w.x+sx*.8,w.z+sz*.8,bounds,w.fly,minZ,maxZ);sx=ahead.x-w.x;sz=ahead.z-w.z;
+   const ahead=confine(w.x+sx*.8,w.z+sz*.8);sx=ahead.x-w.x;sz=ahead.z-w.z;
    const turn=angleDelta(Math.atan2(-sz,sx),w.heading);
    const maxTurn=Math.min(p.turn,p.speed*1.15)*dt;w.heading=angleDelta(w.heading+clamp(turn,-maxTurn,maxTurn),0);
    desired=p.speed*scale*Math.min(1,d/.9)*Math.max(0,Math.cos(turn));
   }
  }
  w.speed+=(desired-w.speed)*(1-Math.exp(-dt*2.8));if(desired===0&&w.speed<.002)w.speed=0;
- const next=safePoint(w.x+Math.cos(w.heading)*w.speed*dt,w.z-Math.sin(w.heading)*w.speed*dt,bounds,w.fly,minZ,maxZ);
+ const next=confine(w.x+Math.cos(w.heading)*w.speed*dt,w.z-Math.sin(w.heading)*w.speed*dt);
  const distance=Math.hypot(next.x-w.x,next.z-w.z);w.x=next.x;w.z=next.z;w.distance+=distance;
 
 }
@@ -252,26 +262,30 @@ export function walkBodyPose(type,cycle,weight,wheelbase){
 // and long body axis rather than fish-like spherical overlap pushes.
 export function resolveWalkerContacts(walkers,bounds,minZ=-2.6,maxZ=3.1){
  for(let pass=0;pass<4;pass++)for(let i=0;i<walkers.length;i++)for(let j=i+1;j<walkers.length;j++){
-  const a=walkers[i],b=walkers[j];if(a.fly||b.fly)continue;
+  const a=walkers[i],b=walkers[j];if(a.fly||b.fly||a.area!==b.area)continue;
   const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz),nx=d>.001?dx/d:1,nz=d>.001?dz/d:0;
   const radius=w=>{const along=nx*Math.cos(w.heading)-nz*Math.sin(w.heading),across=nx*Math.sin(w.heading)+nz*Math.cos(w.heading);return (w.scale||1)*Math.hypot(along*1.25,across*.43);};
   const gap=radius(a)+radius(b)+.12;if(d>=gap)continue;
   const push=(gap-d)*.5;
-  Object.assign(a,safePoint(a.x-nx*push,a.z-nz*push,bounds,false,minZ,maxZ));Object.assign(b,safePoint(b.x+nx*push,b.z+nz*push,bounds,false,minZ,maxZ));
+  const ax=a.x-nx*push,az=a.z-nz*push,bx=b.x+nx*push,bz=b.z+nz*push;
+  Object.assign(a,a.area?withinArea(ax,az,a.area):safePoint(ax,az,bounds,false,minZ,maxZ));
+  Object.assign(b,b.area?withinArea(bx,bz,b.area):safePoint(bx,bz,bounds,false,minZ,maxZ));
  }
 }
 
 // An airborne animal keeps forward speed through turns. A closed orbit leaves
 // room to bank at the meadow edge and can drift towards a feeding point.
-function advanceFlight(w,dt,bounds,scale,feed){
+function advanceFlight(w,dt,bounds,scale,feed,area){
  const eagle=w.type==='eagle', edge=Math.max(.6,Math.min(10.5,bounds-1.6));
- const rx=edge*(eagle?.77:.44), rz=eagle?2.35:1.38;
+ const rx=area?area.width*.83:edge*(eagle?.77:.44),rz=area?area.depth*.78:eagle?2.35:1.38;
  if(!w.orbit){
-  w.orbit={angle:w.heading,sign:w.random()<.5?-1:1,cx:0,cz:0};
+  w.orbit={angle:w.heading,sign:w.random()<.5?-1:1,cx:area?.x??0,cz:area?.z??0};
  }
  const o=w.orbit;
- const targetX=feed?clamp(feed.x,-edge+rx,edge-rx):Math.sin(w.cycle*2*Math.PI)*(edge-rx)*.82;
- const targetZ=feed?clamp(feed.z,-2.6+rz,3.1-rz):.18;
+ const targetX=area?(feed?clamp(feed.x,area.x-area.width+rx,area.x+area.width-rx):area.x)
+  :feed?clamp(feed.x,-edge+rx,edge-rx):Math.sin(w.cycle*2*Math.PI)*(edge-rx)*.82;
+ const targetZ=area?(feed?clamp(feed.z,area.z-area.depth+rz,area.z+area.depth-rz):area.z)
+  :feed?clamp(feed.z,-2.6+rz,3.1-rz):.18;
  const speed=WALK[w.type].speed*scale;
  const oldX=o.cx+rx*Math.cos(o.angle),oldZ=o.cz+rz*Math.sin(o.angle);
  const cx=targetX-o.cx,cz=targetZ-o.cz;

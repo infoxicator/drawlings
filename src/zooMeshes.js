@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {isOnSafariRoad} from './safariRoad.js';
+import {COURSE_SCALE_X,COURSE_SCALE_Z} from './safariCourse.js';
 
 // The meadow has many small, stationary rocks and tufts. Draw matching
 // materials together while the animal skeletons keep their own draw calls.
@@ -97,7 +98,8 @@ function clearRoadFoliage(mesh){
 }
 
 export function startSafariHabitat(model){
- const restore=[],clock={value:0};
+ const scale=model.scale.clone(),restore=[()=>model.scale.copy(scale)],clock={value:0};
+ model.scale.set(scale.x*COURSE_SCALE_X,scale.y,scale.z*COURSE_SCALE_Z);
  model.traverse(mesh=>{
   if(mesh.userData.roadFoliage)restore.push(clearRoadFoliage(mesh));
   if(!mesh.isMesh||mesh.name!=='Water')return;
@@ -108,7 +110,7 @@ export function startSafariHabitat(model){
    shader.vertexShader='varying vec2 safariWater;\n'+shader.vertexShader.replace('#include <begin_vertex>',
     '#include <begin_vertex>\nsafariWater=(modelMatrix*vec4(position,1.0)).xz;');
    shader.fragmentShader='uniform float safariTime;varying vec2 safariWater;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-    vec2 ripples=safariWater-vec2(5.0,0.8);
+    vec2 ripples=safariWater/vec2(${COURSE_SCALE_X},${COURSE_SCALE_Z})-vec2(5.0,0.8);
     float slow=sin(ripples.x*6.1+ripples.y*12.0-safariTime*1.5);
     float crossWave=sin(ripples.x*12.8-ripples.y*16.4+safariTime*1.78);
     float highlights=smoothstep(1.25,1.91,slow+crossWave);
