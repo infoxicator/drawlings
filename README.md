@@ -103,7 +103,9 @@ npm run build
 
 `npm test` verifies projective correction, invalid corner handling, all four printable bounds, GLB selection and actual exported model UVs.
 
-The Playwright suite uses the running development server and Chrome. It creates coloured sheets with vector handwriting, photographs one through a simulated perspective transform, uploads them through the real UI and checks the texture attached to the rendered 3D body. It also checks movement, immediate pause, feeding, reload persistence, deletion, digital drawing, downloads, sound, full-screen controls and phone layout. Screenshots and modified test images are written to `output/verification/`.
+The Playwright suite uses the running development server, installed Chrome, touch-enabled WebKit and Firefox. Install the Playwright engines with `npx playwright install webkit firefox`. Set `PLAYWRIGHT_BASE_URL` for a server outside the default localhost port 5173. The full run includes private Aquarium sharing when the server uses the test Supabase configuration above and `OCEAN_LIVE_TESTS=1` is set.
+
+The browser tests photograph coloured sheets with handwriting, upload them through the creator, save and reload the friend, and check the ink on the rendered 3D body. They also exercise keyboard and touch play, reduced motion, focus, first-tap audio, WebGL restoration and saved picture pixels. The Christmas proof pack includes the browser measurements, model views and timing traces. [Verification index](output/verification/christmas/INDEX.md)
 
 ## Reference style and motion update
 
@@ -172,3 +174,61 @@ model without stretching the drawing. Current marker sheets align automatically.
 
 `npm test` verifies the exported paint coordinates, template bounds, both marker
 generations, and the skinned wings carrying the butterfly's spots.
+
+### Little North Pole
+
+Open **Christmas** to visit the snowy workshop village. Download the eight-sheet A4 PDF or all eight PNGs in a ZIP, draw in the creator, or photograph a coloured sheet with its four corner markers visible. **My Christmas friends** keeps the drawings on this device and opens each model for orbit inspection.
+
+**Sleigh patrol** uses WASD, arrow keys or the touch helm. Shift boosts, and Space delivers a gift in range. The mission arrow follows the requested friend. Collect stars and fly through rings on the way back to the workshop, where completed deliveries pay for faster runners, a star sprite and a longer-range gift sack.
+
+To rebuild the sheets, panel atlases and Blender gallery from the approved curves, run these commands from the project root. The print step uses headless Chrome.
+
+```sh
+python3 scripts/christmas/export_definitions.py
+node scripts/christmas/generate_sheets.mjs
+node scripts/christmas/print_pack.mjs
+uv run --with numpy --with scipy --with shapely --with pillow python scripts/christmas/prepare_models.py
+/Applications/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 --python scripts/christmas/build_models.py
+```
+
+The first UV channel records the original paper projection. The second samples the part’s isolated coat. The character GLBs, sleigh and editable gallery are in `public/models`. Printable boards use IDs 160–191. The photo-transfer browser test writes a comparison of all eight sample coats and scanned drawings to its Playwright results directory.
+
+To repeat the Christmas drawing checks, start the local app on port 5173 and run:
+
+```sh
+npx playwright test tests/christmasTransfer.e2e.spec.js --output=tmp/christmas-transfer
+python3 scripts/christmas/transfer_report.py tmp/christmas-transfer
+```
+
+The report uses Pillow and writes the eight paper, front, orbit and reverse comparisons to `output/verification/christmas/`. Each synthetic photo (PNG or camera-style JPEG) goes through the four-marker scanner, local save, reload and collection inspector. The checks compare the photographed crayon with the original paper using the Zoo thresholds. They also measure the handwritten name, three feature marks, their isolation from neighbouring parts, and the view from the opposite side. The physical print and phone steps cover printer scaling, wax glare, shadows and camera processing. [Real-paper checklist](scripts/christmas/real-paper-check.md)
+
+To audit closed meshes, positive volumes, UV channels and approved sheet digests, run Blender against the exported files. With the local app running, the profile script measures the village, sleigh launch and flight at desktop and phone viewport sizes.
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 --python scripts/christmas/audit_models.py
+node scripts/christmas/profile.mjs output/verification/christmas/performance.json
+```
+
+Aquarium starts with its own catalogue. Opening Zoo or Christmas fetches that edition’s paper definitions and scene, and starting sleigh patrol fetches the vehicle and game code. The full synchronous catalogue in `src/fish.js` is available to sheet generators.
+
+To capture both flanks of the walking cycle and both surfaces of the owl’s wings, run `node scripts/christmas/motion_proof.mjs` against the development server. To check production requests and frame times, run `npm run build`, start `npx vite preview`, and run the commands below. The 4K sample includes the fullscreen village with Chrome’s CPU slowed fourfold.
+
+```sh
+PLAYWRIGHT_BASE_URL=http://localhost:4173 node scripts/christmas/bundle_proof.mjs
+PLAYWRIGHT_BASE_URL=http://localhost:4173 node scripts/christmas/profile.mjs output/verification/christmas/performance.json
+```
+
+The software-renderer profile opens the village, flies the sleigh and rotates a collection portrait at 1080p with fourfold CPU throttling. The lifetime test follows all three editions in the same browser page and records heap, GPU allocations, listeners and audio connections. Run the profile against a production preview and the lifetime test against the development server.
+
+```sh
+PROFILE_SECONDS=10 PLAYWRIGHT_BASE_URL=http://localhost:4173 node scripts/christmas/weak_profile.mjs output/verification/christmas/software-profile.json
+CHRISTMAS_SOAK_CYCLES=72 npm run test:e2e -- tests/christmasLifetime.e2e.spec.js
+```
+
+The harsh-phone suite covers pale wax, reflected light, bowed paper, a shadow gradient, warm light, blur and JPEG compression individually and in combination. It reads the friend back from IndexedDB before comparing the three marked parts and opening its orbit view. The release evidence is indexed in [the local proof pack](output/verification/christmas/INDEX.md).
+
+```sh
+npm run test:e2e -- tests/christmasPhone.e2e.spec.js
+PROFILE_CPU=6 PROFILE_SECONDS=10 PLAYWRIGHT_BASE_URL=http://localhost:4173 node scripts/christmas/weak_profile.mjs output/verification/christmas/tv-profile.json
+PROFILE_CPU=6 PROFILE_SECONDS=10 PROFILE_MOBILE=1 PLAYWRIGHT_BASE_URL=http://localhost:4173 node scripts/christmas/weak_profile.mjs output/verification/christmas/phone-profile.json
+```

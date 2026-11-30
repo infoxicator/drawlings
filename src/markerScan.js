@@ -1,3 +1,4 @@
+import {scanCanvas} from './scanCanvas.js';
 import aruco from 'js-aruco2';
 import {MARKER_DICTIONARY,markerIdentity,markerCorners,DRAWING_CORNERS,MARKER_SIZE} from './templateMarkers.js';
 import {fitProjective,reprojectionErrors} from './projectiveFit.js';
@@ -45,8 +46,9 @@ export function alignMarkers(markers,width,height){
  }catch{return {...result,reason:'uncertain-geometry'};}
 }
 export function detectMarkerSheet(image){
- const scale=Math.min(1,1800/Math.max(image.naturalWidth,image.naturalHeight)),c=document.createElement('canvas');
- c.width=Math.round(image.naturalWidth*scale);c.height=Math.round(image.naturalHeight*scale);
+ const w=image.naturalWidth||image.width,h=image.naturalHeight||image.height;
+ const scale=Math.min(1,1800/Math.max(w,h)),c=scanCanvas();
+ c.width=Math.round(w*scale);c.height=Math.round(h*scale);
  const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(image,0,0,c.width,c.height);
  detector??=new aruco.AR.Detector({dictionaryName:MARKER_DICTIONARY,maxHammingDistance:3});
  const markers=detector.detect(g.getImageData(0,0,c.width,c.height));

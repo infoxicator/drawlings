@@ -1,3 +1,4 @@
+import {sceneSprites} from './sceneSprites.js';
 import * as THREE from 'three';
 
 export const PET_DURATION=3.6;
@@ -9,8 +10,9 @@ export function createPetting(scene,fish,random){
  const fill=ctx.createLinearGradient(0,10,0,84);fill.addColorStop(0,'#ffadd0');fill.addColorStop(1,'#f04f89');ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle='#bd376a';ctx.lineWidth=3;ctx.stroke();
  ctx.strokeStyle='white';ctx.lineWidth=5;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(20,31);ctx.quadraticCurveTo(22,17,34,19);ctx.stroke();
  const texture=new THREE.CanvasTexture(canvas),group=new THREE.Group();scene.add(group);
+ const quads=sceneSprites();
  const hearts=Array.from({length:34},(_,i)=>{
-  const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthWrite:false,fog:false}));sprite.visible=false;group.add(sprite);
+  const sprite=quads.create(new THREE.SpriteMaterial({map:texture,transparent:true,depthWrite:false,fog:false}));sprite.visible=false;group.add(sprite);
   return {sprite,delay:i/34*1.9,origin:null,x:(random()-.5)*1.5,z:(random()-.5)*.8,rise:1.1+random()*.8,size:.19+random()*.22,phase:random()*Math.PI*2};
  });
  let disposed=false;
@@ -27,6 +29,6 @@ export function createPetting(scene,fish,random){
     h.sprite.material.opacity=1-THREE.MathUtils.smoothstep(life,.9,1.7);h.sprite.material.rotation=Math.sin(life*3+h.phase)*.2;
    }
   },
-  dispose(){if(disposed)return;disposed=true;scene.remove(group);hearts.forEach(h=>h.sprite.material.dispose());texture.dispose();}
+  dispose(){if(disposed)return;disposed=true;scene.remove(group);quads.dispose();hearts.forEach(h=>h.sprite.material.dispose());texture.dispose();}
  };
 }

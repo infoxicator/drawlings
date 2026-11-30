@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 
-test.use({hasTouch:true,isMobile:true});
+test.use({hasTouch:true,isMobile:async({browserName},use)=>use(browserName!=="firefox")});
 for(const viewport of [{width:820,height:1180},{width:1180,height:820}]){
   test('pilot a lunch patrol, feed residents and buy a persistent upgrade at '+viewport.width+'px',async({page})=>{
     test.setTimeout(140000);
@@ -127,7 +127,7 @@ test('large dive controls fit a small phone and fullscreen stays inside the patr
   const exit=page.getByRole('button',{name:'Exit fullscreen dive'});
   await enter.tap();
   await expect(exit).toBeVisible();
-  await expect.poll(()=>page.evaluate(()=>document.fullscreenElement?.classList.contains('aquarium-stage'))).toBe(true);
+  await expect.poll(()=>page.evaluate(()=>!!(document.fullscreenElement?.classList.contains('aquarium-stage')||document.querySelector('.aquarium-stage.stage-expanded')))).toBe(true);
   await exit.tap();
   await expect(enter).toBeVisible();
   await expect(page.getByRole('button',{name:'Snack',exact:true})).toBeVisible();

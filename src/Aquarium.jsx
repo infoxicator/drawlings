@@ -1,7 +1,7 @@
+import {sceneSprites} from './sceneSprites.js';
 import React, {useEffect,useRef,useState} from 'react';
 import * as THREE from 'three';
-import {demoCanvas,seededRandom} from './fish.js';
-import {cleanTemplateTexture} from './textureCleanup.js';
+import {demoCanvas,seededRandom} from './artCatalogue.js';
 import {createPetting,PET_DURATION} from './petting.js';
 import {advancePhase,cruisePoint,turnToward,SWIM_SPEED} from './swimming.js';
 import {collisionBody,separationVelocities,resolveContacts,worldExtent} from './collisions.js';
@@ -10,12 +10,18 @@ import {medusa} from './medusa.js';
 import {reefLife} from './reefLife.js';
 import {createPatrol} from './patrol.js';
 import {bindPatrolInput} from './patrolInput.js';
-import {createModelCache,reconcileResidents,sizeRenderer} from './sceneResources.js';
+import {createModelCache,reconcileResidents,sizeRenderer,observeSceneSize} from './sceneResources.js';
 
 const modelUrl=name=>`/models/${name}.glb?v=4`;
 const samePaint=(a,b)=>a.type===b.type&&a.legacyModel===b.legacyModel&&a.artwork===b.artwork&&
  a.templateLines===b.templateLines&&(!!a.artwork||a.palette===b.palette&&a.name===b.name);
-function imageCanvas(fish){if(!fish.artwork)return Promise.resolve(demoCanvas(fish.type,fish.palette||0,fish.name));return new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>{try{resolve(fish.templateLines===false?im:cleanTemplateTexture(im,fish.type,fish.legacyModel));}catch(e){reject(e);}};im.onerror=reject;im.src=fish.artwork;});}
+async function imageCanvas(fish){
+ if(!fish.artwork)return demoCanvas(fish.type,fish.palette||0,fish.name);
+ const image=new Image();image.src=fish.artwork;await image.decode();
+ if(fish.templateLines===false)return image;
+ const {cleanTemplateTexture}=await import('./textureCleanup.js');
+ return cleanTemplateTexture(image,fish.type,fish.legacyModel);
+}
 const vertex=`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
 const TANK_BACK=-16,TANK_FRONT=6;
 export function createOcean(host,{preview=false,onTap,onReady,onError,onArrivalStarted}={}){
@@ -62,12 +68,13 @@ export function createOcean(host,{preview=false,onTap,onReady,onError,onArrivalS
    if(o.name.includes('Sand')){o.material.color.set('#c29b62');o.material.emissive.set('#826c4c');o.material.emissiveIntensity=.16;o.material.roughness=1;o.material.onBeforeCompile=s=>{s.uniforms.oceanTime={value:0};state.sandUniform=s.uniforms.oceanTime;s.vertexShader='varying vec3 vSand;\n'+s.vertexShader;s.vertexShader=s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvSand=(modelMatrix*vec4(position,1.)).xyz;');s.fragmentShader='uniform float oceanTime;varying vec3 vSand;\n'+s.fragmentShader;s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nvec2 q=vSand.xz*1.65; q+=.7*sin(q.yx*1.5+oceanTime*.31); float ripple=abs(sin(q.x+.4*q.y+oceanTime*.23)+.76*sin(q.y-.23*q.x-oceanTime*.20));float grain=fract(sin(dot(floor(vSand.xz*90.),vec2(12.9898,78.233)))*43758.5453);diffuseColor.rgb *= .85+.10*grain+.09*sin(vSand.z*6.+sin(vSand.x*1.2))+.37*(1.-smoothstep(.018,.17,ripple));');};}
   });scene.add(reef);state.reefObject=reef;reef.scale.x=Math.min(1,state.bounds/13);state.reefLoaded=true;dirty=true;}).catch(e=>{if(alive)onError?.(e);});
   const bubbleCanvas=document.createElement('canvas');bubbleCanvas.width=bubbleCanvas.height=64;const c=bubbleCanvas.getContext('2d');c.strokeStyle='rgba(180,230,255,.6)';c.lineWidth=2;c.beginPath();c.arc(32,32,23,0,Math.PI*2);c.stroke();c.strokeStyle='rgba(240,255,255,.8)';c.lineWidth=3;c.beginPath();c.arc(32,32,20,3.8,4.9);c.stroke();const bt=new THREE.CanvasTexture(bubbleCanvas);owned.add(bt);
-  state.bubbles=[];for(let i=0;i<37;i++){const b=new THREE.Sprite(new THREE.SpriteMaterial({map:bt,transparent:true,opacity:.3+r()*.35,depthWrite:false}));owned.add(b.material);const scale=.04+r()*.16;b.scale.setScalar(scale);b.userData={x:(r()-.5)*25,y:r()*15-6,z:r()*10-6,speed:.14+r()*.25};scene.add(b);state.bubbles.push(b);}
+  const bubbles=sceneSprites();owned.add(bubbles);
+  state.bubbles=[];for(let i=0;i<37;i++){const b=bubbles.create(new THREE.SpriteMaterial({map:bt,transparent:true,opacity:.3+r()*.35,depthWrite:false}));owned.add(b.material);const scale=.04+r()*.16;b.scale.setScalar(scale);b.userData={x:(r()-.5)*25,y:r()*15-6,z:r()*10-6,speed:.14+r()*.25};scene.add(b);state.bubbles.push(b);}
   const positions=new Float32Array(220*3);for(let i=0;i<positions.length;i+=3){positions[i]=(r()-.5)*32;positions[i+1]=(r()-.5)*16;positions[i+2]=(r()-.5)*15;}const dust=new THREE.Points(new THREE.BufferGeometry().setAttribute('position',new THREE.BufferAttribute(positions,3)),new THREE.PointsMaterial({color:'#9ab6e4',size:.025,transparent:true,opacity:.35,depthWrite:false}));scene.add(dust);owned.add(dust.geometry);owned.add(dust.material);
   state.jellies=[0,1,2].map(i=>{const jelly=medusa(i*2.7);scene.add(jelly.group);return jelly;});
  }
  function resize(){const {width,height}=host.getBoundingClientRect();if(!width||!height)return;sizeRenderer(renderer,width,height);dirty=true;camera.aspect=width/height;camera.updateProjectionMatrix();state.bounds=Math.max(2.3,camera.aspect*6.5);scene.userData.patrolBounds=state.bounds;dive?.resize(camera.aspect);if(state.reefObject)state.reefObject.scale.x=Math.min(1,state.bounds/13);fishObjects.forEach(f=>{if(!f.arrival||time-f.arrival.startedAt>=REVEAL_TIME+SPRINT_TIME)f.started=false;});}
- const observer=new ResizeObserver(resize);observer.observe(host);resize();
+ const observer=observeSceneSize(host,resize);
  async function setFish(fishes,{arrivalId}={}){
   if(!alive)return;
   const token=++version,isCurrent=()=>alive&&token===version;

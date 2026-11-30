@@ -1,6 +1,29 @@
+import {scanCanvas} from './scanCanvas.js';
 import jsQR from 'jsqr';
 import {detectMarkerSheet} from './markerScan.js';
 import {parseTemplatePayload} from './templateCodes.js';
+
+// Preserve narrow pen strokes and crayon grain through manual alignment and
+// rotation. JPEG-encoding an already decoded photo subsamples its colours again.
+export async function decodeScanPhoto(file,resizeImage){
+ const source=await new Promise((resolve,reject)=>{
+  const reader=new FileReader();
+  reader.onload=()=>resolve(reader.result);
+  reader.onerror=()=>reject(new Error('We couldn’t read that photo. Please try another image.'));
+  reader.readAsDataURL(file);
+ });
+ const image=new Image();image.src=source;
+ try{await image.decode();}catch{throw new Error('We couldn’t read that photo. Please try another image.');}
+ if(Math.min(image.naturalWidth,image.naturalHeight)<100)throw new Error('Please use a larger photo so we can see the drawing clearly.');
+ const scale=2400/Math.max(image.naturalWidth,image.naturalHeight);
+ if(scale>=1)return image;
+ if(resizeImage)return resizeImage(image,Math.round(image.naturalWidth*scale),Math.round(image.naturalHeight*scale));
+ const canvas=scanCanvas();
+ canvas.width=Math.round(image.naturalWidth*scale);canvas.height=Math.round(image.naturalHeight*scale);
+ const g=canvas.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(image,0,0,canvas.width,canvas.height);
+ const resized=new Image();resized.src=canvas.toDataURL('image/png');await resized.decode();
+ return resized;
+}
 
 // Decode locally. QR data only selects a known bundled model; it is never opened as a URL.
 export function identifyTemplate(image){
@@ -10,8 +33,9 @@ export function identifyTemplate(image){
 }
 export function identifyLegacyQR(image){
  // Give small legacy QR modules enough pixels for the adaptive threshold.
- const scale=Math.min(2,1600/Math.max(image.naturalWidth,image.naturalHeight));
- const canvas=document.createElement('canvas');canvas.width=Math.round(image.naturalWidth*scale);canvas.height=Math.round(image.naturalHeight*scale);
+ const w=image.naturalWidth||image.width,h=image.naturalHeight||image.height;
+ const scale=Math.min(2,1600/Math.max(w,h));
+ const canvas=scanCanvas();canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
  const g=canvas.getContext('2d',{willReadFrequently:true});g.drawImage(image,0,0,canvas.width,canvas.height);
  const matches=[];
  for(let i=0;i<4;i++){
@@ -38,7 +62,7 @@ export function identifyLegacyQR(image){
 }
 export async function rotatePhoto(image,quarterTurns=1){
  const turn=((quarterTurns%4)+4)%4;if(!turn)return image;
- const c=document.createElement('canvas'),w=image.naturalWidth,h=image.naturalHeight;
+ const c=scanCanvas(),w=(image.naturalWidth||image.width),h=(image.naturalHeight||image.height);
  c.width=turn%2?h:w;c.height=turn%2?w:h;
  const g=c.getContext('2d');g.translate(c.width/2,c.height/2);g.rotate(turn*Math.PI/2);g.drawImage(image,-w/2,-h/2);
  return new Promise((resolve,reject)=>{const result=new Image();result.onload=()=>resolve(result);result.onerror=()=>reject(new Error('Could not rotate this photo.'));result.src=c.toDataURL('image/png');});

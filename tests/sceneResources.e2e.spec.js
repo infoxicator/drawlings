@@ -42,6 +42,7 @@ test('paused scenes stop drawing and navigation releases their WebGL contexts',a
  ]){
   await page.waitForFunction(ready);
   await page.getByRole('button',{name:pause,exact:true}).click();
+  await page.waitForFunction(kind=>window['__little'+kind].paused,kind);
   const evidence=await page.evaluate(async kind=>{
    const state=window['__little'+kind];
    window.previousContext=state.renderer.getContext();
