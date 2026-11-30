@@ -1,3 +1,5 @@
+import {clone as cloneRig} from 'three/addons/utils/SkeletonUtils.js';
+import {initChristmasMotion,animateChristmasFriend} from './christmasMotion.js';
 import {loadDrawings} from './loadDrawings.js';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -55,7 +57,7 @@ function batchRigidPanels(animal){
  if(!root)return;
  const groups=new Map();
  for(const part of root.children){
-  if(!part.isMesh||part.children.length||part.userData.joint||part.morphTargetInfluences?.length)continue;
+  if(!part.isMesh||part.children.length||part.isSkinnedMesh||part.userData.joint||part.morphTargetInfluences?.length)continue;
   if(!groups.has(part.material))groups.set(part.material,[]);
   groups.get(part.material).push(part);
  }
@@ -188,7 +190,8 @@ export function createChristmasScene(host,{preview,habitatPortrait=false,onReady
    controls.target.set(0,.99,0);
    // The owl's breast sits underneath its unfolded wings. A shallower
    // three-quarter view shows both the upper wing ink and the body drawing.
-   camera.position.set(owl?.44:.24,owl?.42:.16,1).normalize().multiplyScalar(distance).add(controls.target);controls.update();
+   const viewX=owl ? 1.1 : portraitDistance[portrait] ? .54 : .24;
+   camera.position.set(viewX,owl?.42:.16,1).normalize().multiplyScalar(distance).add(controls.target);controls.update();
   }else{
    const z=Math.max(13.7,12/camera.aspect);
    camera.position.set(.6,4.1,z);camera.lookAt(0,1.85,-1.2);
@@ -220,7 +223,7 @@ export function createChristmasScene(host,{preview,habitatPortrait=false,onReady
   a.happy=time;state.petCount++;
   effects.add({effect:createPetting(scene,a,Math.random),animal:a,start:time,duration:PET_DURATION});
  }
- function disposeAnimal(a){a.group.removeFromParent();a.texture?.dispose();a.material?.dispose();a.batchGeometries?.forEach(g=>g.dispose());a.asset.release();}
+ function disposeAnimal(a){a.soleShadows?.dispose();a.model?.traverse(o=>{if(o.isSkinnedMesh)o.skeleton.dispose();});a.group.removeFromParent();a.texture?.dispose();a.material?.dispose();a.batchGeometries?.forEach(g=>g.dispose());a.asset.release();}
  async function setFish(list,{arrivalId}={}){
   const version=++revision,isCurrent=()=>!dead&&version===revision;
   // Choose the framing as soon as the friend is known. A model download
@@ -246,7 +249,7 @@ export function createChristmasScene(host,{preview,habitatPortrait=false,onReady
      try{
       const source=await asset.model;
       if(!isCurrent()){asset.release();return;}
-      const model=a.model=source.clone(true);group.add(model);
+      const model=a.model=cloneRig(source);group.add(model);
       if(f.artwork){
        const img=new Image();img.src=f.artwork;await img.decode();
        if(!isCurrent()){asset.release();return;}
@@ -262,11 +265,12 @@ export function createChristmasScene(host,{preview,habitatPortrait=false,onReady
        a.texture.flipY=false;a.texture.colorSpace=T.SRGBColorSpace;
        a.material=new T.MeshStandardMaterial({map:a.texture,roughness:.78});
       }
-      model.traverse(o=>{if(o.userData.joint)a.joints.push(o);if(o.isMesh){o.userData.friend=f.id;if(a.material)o.material=a.material;if(o.morphTargetInfluences?.length)a.bodies.push(o);}});
+      model.traverse(o=>{if(o.userData.joint)a.joints.push(o);if(o.isMesh){o.userData.friend=f.id;if(a.material)o.material=a.material;if(o.morphTargetDictionary?.['Stride A']!==undefined)a.bodies.push(o);}});
       const shadow=a.shadow=new T.Mesh(shadowGeo,shadowMat);shadow.rotation.x=-Math.PI/2;shadow.scale.set(1.5,.8,1);group.add(shadow);
-      a.slot=slots[i];a.phase=a.slot*2.4;a.stride=a.phase;
+      a.slot=slots[i];a.phase=a.slot*2.4;
       const [x,z]=positions[a.slot]||[5.4*Math.sin(a.phase),.6+2.5*Math.cos(a.phase)];
       a.home=new T.Vector3(x,0,z);
+      initChristmasMotion(a,preview);
       if(!preview)group.position.copy(a.home);
       return a;
      }catch(e){disposeAnimal(a);throw e;}
@@ -331,8 +335,7 @@ export function createChristmasScene(host,{preview,habitatPortrait=false,onReady
    if(elf){
     const group=elf.clone(true);group.name='Visiting workshop elf';group.position.set(-4.7,0,-2.6);
     const arm=group.getObjectByName('Paint_elf_RightArm');
-    const hand=group.getObjectByName('Paint_elf_RightHand'),cuff=group.getObjectByName('Paint_elf_RightCuff');
-    visitor={f:{name:'Workshop elf'},group,wave:[arm,hand,cuff],happy:-100};scene.add(group);
+    visitor={f:{name:'Workshop elf'},group,wave:[arm],happy:-100};scene.add(group);
    }
    flightEvents={onChange,onTrack,cue,onReward};state.patrol=flight;
    flight.root.visible=true;flight.depart();
@@ -354,39 +357,6 @@ export function createChristmasScene(host,{preview,habitatPortrait=false,onReady
   onTap?.();
  }
  if(!preview)canvas.addEventListener('click',tap);
- function animateFriend(a,dt){
-  const type=a.f.type,side=type==='reindeer'||type==='polarbear',owl=type==='snowyowl',angle=time*({elf:4,reindeer:3.25,polarbear:1.85,gingerbread:3.5,snowman:2.1}[type]||2.6)+a.phase;
-  let wave=Math.sin(angle);
-  const happy=Math.max(0,1-(time-a.happy)/2.4);
-  if(!preview){
-   const gather=gatherUntil>time;
-   const x=gather?target.x+Math.sin(a.phase)*2.6:a.home.x+Math.sin(time*(owl?.46:.22)+a.phase)*(owl?3:.77);
-   const z=gather?target.z+Math.cos(a.phase)*1.7:a.home.z+Math.sin(time*.20+a.phase)*.65;
-   const p=a.group.position;
-   const heading=side||owl?Math.atan2(-(z-p.z),x-p.x):Math.sin(time*.21+a.phase)*.52;
-   a.group.rotation.y+=Math.atan2(Math.sin(heading-a.group.rotation.y),Math.cos(heading-a.group.rotation.y))*(1-Math.exp(-dt*1.7));
-   const previousX=p.x,previousZ=p.z;
-   p.x=T.MathUtils.damp(p.x,x,gather?.62:1.1,dt);p.z=T.MathUtils.damp(p.z,z,.82,dt);
-   if(side){
-    // Advance the hoof cycle by ground travelled, including when following a treat.
-    const step=type==='reindeer'?.205:.145;
-    a.stride+=Math.hypot(p.x-previousX,p.z-previousZ)*Math.PI/(2*step);
-    wave=Math.sin(a.stride);
-   }
-  }
-  const bounce=owl?(preview?0:2.35)+wave*.11:Math.abs(wave)*(type==='gingerbread'||type==='elf'?.12:side?.025:.048);
-  a.model.position.y=bounce+happy*.1;a.model.rotation.z=side?.019*wave:owl?.05*wave:.055*wave;
-  a.model.rotation.x=owl?.13*Math.sin(time*.83):type==='penguin'&&!preview?-.28*Math.pow(Math.max(0,Math.sin(time*.41)),6):0;
-  for(const joint of a.joints){
-   const name=joint.userData.joint,sign=/Left|Far|Hind/.test(name)?-1:1;
-   if(owl){const flapping=T.MathUtils.smoothstep(Math.sin(time*.82+a.phase),-.24,.42);joint.rotation.x=sign*(.12+.32*flapping*Math.sin(angle*1.4));}
-   else if(side)joint.rotation.z=sign*wave*.25*(name.includes('Hind')?-1:1);
-   else if(/Boot|Leg|Foot/.test(name))joint.rotation.x=sign*wave*(type==='elf'&&name.endsWith('Boot')?-.15:.35);
-   else joint.rotation.z=sign*(wave*.11+happy*(.24+.17*Math.sin(time*8)));
-  }
-  for(const body of a.bodies){body.morphTargetInfluences[0]=Math.max(0,wave);body.morphTargetInfluences[1]=Math.max(0,-wave);}
-  a.shadow.visible=!owl||!preview;a.shadow.position.y=.009;
- }
  // Prepare the steering trajectory a pose at a time. After the initial loader
  // clears, restore the village before presenting each frame.
  function warmDeparture(){
@@ -474,7 +444,7 @@ export function createChristmasScene(host,{preview,habitatPortrait=false,onReady
   const preparing=!preview&&state.ready&&!state.patrol&&!suspended&&!document.hidden&&
    slot?.compact&&slot.flight&&host.dataset.sleighReady!=='true';
   if(idle&&!dirty&&!rotated&&!preparing)return;dirty=false;time+=dt;
-  for(const a of state.animals)animateFriend(a,dt);
+  for(const a of state.animals)animateChristmasFriend(a,dt,time,preview,gatherUntil>time?target:null);
   if(visitor)for(const joint of visitor.wave)joint.rotation.z=.18+.18*Math.sin(time*(time-visitor.happy<2?7:3));
   winter?.update(dt,time);if(dt)state.patrol?.update(dt);
   const presentProbe=preparing&&firstVillageFrame&&slot.step<3;

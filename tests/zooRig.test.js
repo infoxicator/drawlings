@@ -5,6 +5,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {Group,Quaternion,Texture,Vector3} from 'three';
 import {createLandRig,rigLegacyLegs,solveLeg} from '../src/zooRig.js';
 import {stepFeet,walkBodyPose,WALK} from '../src/zooMotion.js';
+import {christmasWalkProfiles} from '../src/christmasMotion.js';
 const walkers=['elephant','rhino','buffalo','lion','zebra','pangolin'];
 for(const type of walkers)test(`${type}: four independent rigid joint chains keep feet on separate tracks`,async()=>{
  // Node has no image decoder. The geometry/IK check uses the real GLB skeleton
@@ -62,12 +63,12 @@ test('both eagle wingtips rise on the same stroke and carry the same ink through
  }
 });
 
-for(const type of walkers)test(type+' torso and four feet share one connected walking skin',async()=>{
+for(const type of [...walkers,...Object.keys(christmasWalkProfiles)])test(type+' torso and four feet share one connected walking skin',async()=>{
  const loader=new GLTFLoader().register(()=>({name:'headless_materials',loadTexture:()=>Promise.resolve(new Texture())}));
  const b=fs.readFileSync('public/models/'+type+'.glb');
  const {scene}=await loader.parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),'');
  let hide;
- scene.traverse(o=>{if(o.isSkinnedMesh&&/^Paint_(Body|Hide)/.test(o.name))hide=o;});
+ scene.traverse(o=>{if(o.isSkinnedMesh&&(/^Paint_(Body|Hide)/.test(o.name)||o.userData.paperParts?.includes('Body')))hide=o;});
  const g=hide.geometry;
  const positions=g.getAttribute('position'),joints=g.getAttribute('skinIndex'),weights=g.getAttribute('skinWeight');
  const index=g.getIndex(),keys=new Map(),vertices=[],parent=[];
@@ -113,11 +114,12 @@ test('the staggered paper paws unfold beneath paired shoulders and hips',async()
  }
 });
 
-for(const type of walkers)test(type+' plants the actual sole through straight travel, a turn and a stop',async()=>{
+for(const type of [...walkers,...Object.keys(christmasWalkProfiles)])test(type+' plants the actual sole through straight travel, a turn and a stop',async()=>{
  const loader=new GLTFLoader().register(()=>({name:'test_materials',loadTexture:()=>Promise.resolve(new Texture())}));
  const file=fs.readFileSync('public/models/'+type+'.glb');
  const {scene}=await loader.parseAsync(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength),'');
- const rig=createLandRig(scene,type),root=new Group();root.add(scene);
+ const profile=christmasWalkProfiles[type]??type;
+ const rig=createLandRig(scene,type,WALK[profile]),root=new Group();root.add(scene);
  const soles=rig.feet.map(()=>null);
  scene.traverse(mesh=>{
   if(!mesh.isSkinnedMesh)return;
@@ -129,16 +131,16 @@ for(const type of walkers)test(type+' plants the actual sole through straight tr
    if(!soles[i]||y<soles[i].y)soles[i]={mesh,vertex:j,y};
   }
  });
- const w={type,x:0,z:0,heading:0,cycle:.10},last=Array(4),stepped=new Set();
+ const w={type:profile,x:0,z:0,heading:0,cycle:.10},last=Array(4),stepped=new Set();
  let effort=0;
  for(let frame=0;frame<780;frame++){
-  const dt=1/60,v=frame<360||frame>=595&&frame<720?WALK[type].speed:0;
+  const dt=1/60,v=frame<360||frame>=595&&frame<720?WALK[profile].speed:0;
   w.x+=Math.cos(w.heading)*v*dt;w.z-=Math.sin(w.heading)*v*dt;
   if(frame>140&&frame<310)w.heading+=.42*dt;
-  if(frame>=450&&frame<595)w.heading+=WALK[type].speed*1.1*dt;
+  if(frame>=450&&frame<595)w.heading+=WALK[profile].speed*1.1*dt;
   const targets=stepFeet(w,rig.feet,dt,1,0,()=>0);
   effort+=(w.gaitDrive-effort)*(1-Math.exp(-6*dt));
-  const body=walkBodyPose(type,w.cycle,effort,rig.wheelbase);
+  const body=walkBodyPose(profile,w.cycle,effort,rig.wheelbase);
   targets.forEach(t=>t.z-=body.sway);
   const height=Math.min(-rig.restDrop-effort*rig.walkCompression+body.height,rig.supportHeight(targets,body.pitch));
   assert.ok(height+rig.restDrop>-.055,'body stays at walking height');
