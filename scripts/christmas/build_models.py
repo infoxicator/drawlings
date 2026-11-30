@@ -6,6 +6,10 @@ from mathutils import Vector
 from mathutils.geometry import delaunay_2d_cdt
 
 ROOT=Path(__file__).resolve().parents[2]
+sys.path[:0]=[str(ROOT/'scripts/christmas'),str(ROOT/'scripts/zoo')]
+from walkers import build_walker
+from faces import winter_face
+
 CACHE=ROOT/'tmp/christmas-models'
 MODELS=Path(sys.argv[sys.argv.index('--output')+1]) if '--output' in sys.argv else ROOT/'public/models'
 MODELS.mkdir(parents=True,exist_ok=True)
@@ -37,11 +41,17 @@ def export(root,filename):
 
 def section_mesh(kind,d,root,coat,part,panel,atlas):
     name=part['name'];outline=part['outline']
+    facial_detail=kind in ('polarbear','reindeer','snowyowl') and name in (
+        'EarNear','EarFar','AntlerNear','AntlerFar','Nose','FacialDisc','Beak')
+    facial_detail|=kind=='snowyowl' and name in ('Body','ScarfWrap','ScarfKnot')
+    if facial_detail:
+        outline=next(p['points'] for p in d['parts'] if p['name']==name)
+    row_step,col_step=(.014,.015) if facial_detail else (.038,.04)
     points=[Vector(p) for p in outline];n=len(points)
     xs,ys=zip(*outline)
     # Constrained triangles retain every concave mitten, antler and feather along the silhouette.
-    for j,y in enumerate(np.arange(min(ys),max(ys),.038)):
-        points.extend(Vector((x,y)) for x in np.arange(min(xs)+.019*(j%2),max(xs),.04))
+    for j,y in enumerate(np.arange(min(ys),max(ys),row_step)):
+        points.extend(Vector((x,y)) for x in np.arange(min(xs)+row_step*.5*(j%2),max(xs),col_step))
     verts,_,faces,_,_,_=delaunay_2d_cdt(points,[],[list(range(n))],2,.000002)
     used=sorted({v for face in faces for v in face});index={old:i for i,old in enumerate(used)}
     faces=[[index[v] for v in face] for face in faces]
@@ -77,10 +87,16 @@ def section_mesh(kind,d,root,coat,part,panel,atlas):
         wrist=.25*fullness-.09*fraction**3
         twist=along*(.21-.47*fraction)
         thickness=(.88+.90*fullness)*(depth-(depth[:a]+depth[a:]).mean()/2)
-        xyz=np.column_stack((-.06+along-.22*fraction**2,
-            -sign*(.04+1.56*fraction),.99+wrist+twist+thickness))
-        origin=np.array([-.06,-sign*.09,.97])
+        xyz=np.column_stack((.09+along-.24*fraction**2,
+            -sign*(.04+1.56*fraction),.89+wrist+twist+thickness))
+        origin=np.array([.09,-sign*.09,.89])
     else:xyz=np.column_stack((xx,depth,zz+1))
+    body_outline=next((p['points'] for p in d['parts'] if p['name']=='Body'),None)
+    face_pose=winter_face(kind,name,xyz,outline,body_outline)
+    paper_pose=None
+    if face_pose is not None:
+        paper_pose=xyz
+        xyz=face_pose
     boundary={}
     for face in faces:
         for l,r in zip(face,face[1:]+face[:1]):
@@ -117,6 +133,11 @@ def section_mesh(kind,d,root,coat,part,panel,atlas):
     for face in mesh.polygons:face.use_smooth=True
     obj['paperPart']=name
     if part['pivot']:obj['joint']=name
+    if paper_pose is not None:
+        rest=obj.shape_key_add(name='PaperProfile')
+        key=obj.shape_key_add(name='FacingForward')
+        rest.data.foreach_set('co',(paper_pose-origin).astype('f').ravel())
+        key.value=1
     if name=='Body' and kind=='gingerbread':
         obj.shape_key_add(name='Rest')
         for sign,keyname in [(1,'Stride A'),(-1,'Stride B')]:
@@ -125,55 +146,6 @@ def section_mesh(kind,d,root,coat,part,panel,atlas):
                 x,y,z=v.co+Vector(origin)
                 v.co.z+=sign*x*.16*max(0,min(1,(abs(x)-.25)/.45))
                 v.co.y+=sign*x*.22*max(0,1-z*1.8)
-
-def walking_skin(root,kind,atlas):
-    # Fuse the two far legs to the body (the sheet includes both near legs in
-    # its body contour). Each boolean face retains its own interpolated UVs.
-    pieces={o['paperPart']:o for o in root.children}
-    body=pieces['Body']
-    bpy.context.view_layer.objects.active=body
-    for name in ['FarHindLeg','FarFrontLeg']:
-        leg=pieces[name]
-        mod=body.modifiers.new('Skin joint '+name,'BOOLEAN')
-        mod.operation='UNION';mod.solver='EXACT';mod.object=leg
-        bpy.ops.object.modifier_apply(modifier=mod.name)
-        bpy.data.objects.remove(leg,do_unlink=True)
-    del body['paperPart']
-    body['paperParts']=['Body','FarHindLeg','FarFrontLeg']
-    bm=bmesh.new();bm.from_mesh(body.data)
-    if any(not e.is_manifold for e in bm.edges):raise ValueError('Open walking skin '+kind)
-    visited=set();stack=[next(iter(bm.verts))]
-    while stack:
-        vertex=stack.pop()
-        if vertex in visited:continue
-        visited.add(vertex);stack.extend(e.other_vert(vertex) for e in vertex.link_edges)
-    if len(visited)!=len(bm.verts):raise ValueError('Disconnected walking skin '+kind)
-    bm.free()
-    # Use sheet-panel ownership to give both sides of each hoof the same gait.
-    # Depth alone would split a broad hoof down the middle when it swings.
-    mesh=body.data;count=len(mesh.loops)
-    uv=np.empty((count,2),'f');mesh.uv_layers['Coat'].data.foreach_get('uv',uv.ravel())
-    ax=uv[:,0]*atlas['width'];ay=(1-uv[:,1])*atlas['height']
-    far=np.zeros(count,dtype=bool)
-    for panel in atlas['panels']:
-        if 'Leg' not in panel['names'][0]:continue
-        left,top=panel['at'];w,h=panel['source'][2:]
-        far|=(ax>=left)&(ax<left+w)&(ay>=top)&(ay<top+h)
-    indices=np.empty(count,np.int32);mesh.loops.foreach_get('vertex_index',indices)
-    sides=np.bincount(indices,weights=np.where(far,-1,1))/np.maximum(1,np.bincount(indices))
-    body.shape_key_add(name='Rest')
-    # Contralateral feet advance together. Smooth weights across the hips
-    # preserve the continuous skin and leave the upper torso at rest.
-    for direction,keyname in [(1,'Stride A'),(-1,'Stride B')]:
-        key=body.shape_key_add(name=keyname)
-        for index,vertex in enumerate(key.data):
-            x,y,z=vertex.co+body.location
-            near=sides[index]
-            leg=1 if x>-.17 else -1
-            t=max(0,min(1,(.81-z)/.72))
-            swing=direction*leg*near*t*t*(3-2*t)
-            vertex.co.x+=swing*(.205 if kind=='reindeer' else .145)
-            vertex.co.z+=max(0,swing)*(.085 if kind=='reindeer' else .048)
 
 for i,(kind,d) in enumerate(definitions.items()):
     root=empty('Animal_'+kind)
@@ -197,7 +169,16 @@ for i,(kind,d) in enumerate(definitions.items()):
             bell.parent=boot
             boot.location-=leg.location
             boot.parent=leg
-    if kind in ('reindeer','polarbear'):walking_skin(root,kind,atlas)
+    if kind in ('elf','santa'):
+        pieces={obj['paperPart']:obj for obj in root.children_recursive}
+        for side in ('Left','Right'):
+            arm=pieces[side+'Arm']
+            for suffix in ('Cuff','Hand' if kind=='elf' else 'Mitten'):
+                piece=pieces[side+suffix]
+                piece.location-=arm.location
+                piece.parent=arm
+                del piece['joint']
+    if kind in ('reindeer','polarbear'):build_walker(root,kind,d,atlas)
     export(root,kind)
     root.location=(i%4*3.75-5.6,i//4*4,0)
 

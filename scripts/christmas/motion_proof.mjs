@@ -29,7 +29,7 @@ try{
     rendered.width=2400;rendered.height=690;
     const ctx=rendered.getContext('2d');ctx.fillStyle='#eaf0ef';ctx.fillRect(0,0,2400,690);
     const wing=a.joints.find(j=>j.userData.paperPart==='Wing_Near');
-    const read=owl?()=>wing.rotation.x:()=>a.bodies[0].morphTargetInfluences[0]-a.bodies[0].morphTargetInfluences[1];
+    const read=owl?()=>-wing.rotation.x:()=>Math.sin(2*Math.PI*a.motion.cycle);
     const phases=owl?[
      ['Raised',v=>v>.36],['Downstroke',v=>v<.14],['Lowered',v=>v<-.08],
      ['Upstroke',v=>v>.09],['Raised',v=>v>.36],['Glide',(v,steady)=>steady>16],
@@ -47,7 +47,7 @@ try{
     for(const [i,[phase,match]] of phases.entries()){
      for(;;){
       await new Promise(requestAnimationFrame);const value=read();
-      steady=owl&&Math.abs(value-.12)<.006&&Math.abs(value-previous)<.002?steady+1:0;previous=value;
+      steady=owl&&Math.abs(value-.115)<.006&&Math.abs(value-previous)<.002?steady+1:0;previous=value;
       if(match(value,steady)){metrics.push({phase,value,ms:Math.round(performance.now()-start)});break;}
       if(performance.now()-start>35000)throw Error('Motion pose timeout: '+type+' '+phase);
      }

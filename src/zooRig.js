@@ -9,7 +9,7 @@ export function solveLeg(dx,down,upper,lower,bend=1){
  const knee=-bend*(Math.PI-Math.acos(clamp((upper*upper+lower*lower-distance*distance)/(2*upper*lower),-1,1)));
  return {hip,knee,ankle:-hip-knee};
 }
-export function createLandRig(model,type){
+export function createLandRig(model,type,profile=WALK[type]){
  model.updateMatrixWorld(true);
  const limbs=Array.from({length:4},(_,i)=>{
   const hip=model.getObjectByName(`WalkHip_${type}_${i}`),knee=model.getObjectByName(`WalkKnee_${type}_${i}`),ankle=model.getObjectByName(`WalkAnkle_${type}_${i}`);
@@ -72,11 +72,11 @@ export function createLandRig(model,type){
  // Paper feet are staggered vertically to show the far side. Set the limb
  // mounts to a common standing sole so the longer legs needn't crouch.
  const soleLevel=Math.min(...limbs.map(l=>l.y-l.upper-l.lower-l.sole));
- const restDrop=soleLevel+WALK[type].settle;
+ const restDrop=soleLevel+profile.settle;
  for(const l of limbs)l.mountShift=soleLevel-(l.y-l.upper-l.lower-l.sole);
  // A little scapular travel carries the front limb forward through the
  // shoulder; the pelvis permits a smaller excursion of the hind limb.
- const p=WALK[type];
+ const p=profile;
  function shoulderTravel(i,dx){
   const fraction=i%2?p.shoulderTravel:.16;
   const limit=p.stride*fraction*.52;

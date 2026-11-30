@@ -30,7 +30,15 @@ for(const [index,type] of CHRISTMAS_TYPES.entries())test(type+' preserves the ap
   const panels=atlas.panels.filter(p=>p.names.some(name=>names.includes(name)));assert.ok(panels.length,node.name);
   if(names.length===3){
    assert.deepEqual(names,['Body','FarHindLeg','FarFrontLeg']);
-   assert.equal(gltf.meshes[node.mesh].primitives[0].targets.length,2);
+   const skin=gltf.skins[node.skin];
+   const joints=skin.joints.map(i=>gltf.nodes[i].name);
+   for(let leg=0;leg<4;leg++){
+    for(const joint of ['Hip','Knee',leg%2?'Carpus':'Hock','Ankle'])
+     assert.ok(joints.includes('Walk'+joint+'_'+type+'_'+leg));
+   }
+   assert.equal(joints.filter(name=>name.startsWith('WalkAnkle_')).length,4);
+   assert.deepEqual(gltf.meshes[node.mesh].extras.targetNames,['WalkingStance']);
+   assert.ok(gltf.meshes[node.mesh].primitives.every(p=>p.attributes.WEIGHTS_0!==undefined));
   }
   for(const prim of gltf.meshes[node.mesh].primitives){
    const paper=data(prim.attributes.TEXCOORD_0),coat=data(prim.attributes.TEXCOORD_1);
@@ -158,4 +166,31 @@ test('the sleigh starts with a family drawing on later trips and relays cue and 
   assert.match(hud.message,/streak/i);
   flight.depart();assert.equal(hud.fed,0);assert.equal(hud.name,'Mia');assert.equal(hud.shells,7);
  }finally{flight.dispose();saveLog(original,SLEIGH_LOG);}
+});
+
+test('both drawn eyes are visible from directly ahead of the bear, reindeer and owl',async()=>{
+ const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
+ const {Raycaster,Texture,Vector3}=await import('three');
+ const loader=new GLTFLoader().register(()=>({name:'headless_coat',loadTexture:()=>Promise.resolve(new Texture())}));
+ for(const type of ['polarbear','reindeer','snowyowl']){
+  const file=fs.readFileSync('public/models/'+type+'.glb');
+  const {scene}=await loader.parseAsync(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength),'');
+  scene.updateMatrixWorld(true);
+  const eyes=ALL_TYPES[type].eyes,visible=[[],[]];
+  // Shoot horizontal sight lines through the actual brow, ears, snout and
+  // coat in the exported stance. Read paper coordinates on the first hit.
+  const ray=new Raycaster(new Vector3(3,1+eyes[0].y,0),new Vector3(-1,0,0));
+  for(let mm=-420;mm<=420;mm+=8){
+   ray.ray.origin.z=mm/1000;
+   const hit=ray.intersectObject(scene,true)[0];
+   if(!hit?.uv)continue;
+   const part=hit.object.userData;
+   if(!(part.paperParts?.includes('Body')||part.paperPart==='FacialDisc'))continue;
+   const x=(hit.uv.x-.5)*3.3,y=(.5-hit.uv.y)*2.112;
+   if(eyes.some(e=>((x-e.x)/e.rx)**2+((y-e.y)/e.ry)**2<1))visible[mm>0?1:0].push(mm);
+  }
+  assert.ok(visible.every(side=>side.length>=3),type+' shows both eyes from its forward axis');
+  const center=side=>(side[0]+side.at(-1))/2;
+  assert.ok(Math.abs(center(visible[0])+center(visible[1]))<32,type+' eyes flank its centerline');
+ }
 });
