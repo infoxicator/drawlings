@@ -2,7 +2,7 @@ import {silversides} from './silversides.js';
 import {reefColonies} from './reefColonies.js';
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {seededRandom} from './fish.js';
+import {seededRandom} from './artCatalogue.js';
 
 const tau = Math.PI * 2;
 const vec = (x,y,z) => new THREE.Vector3(x,y,z);

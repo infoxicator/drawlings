@@ -1,6 +1,11 @@
-import React,{useEffect,useRef,useState} from 'react';
+import {loadDrawings} from './loadDrawings.js';
+import lionV2 from './lion-v2-clip.json' with {type:'json'};
+import buffaloV2 from './buffalo-v2-clip.json' with {type:'json'};
+import LEGACY_ZOO from './zoo-legacy-definitions.json' with {type:'json'};
+import React from 'react';
+import HabitatCanvas from './HabitatCanvas.jsx';
 import * as THREE from 'three';
-import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {PortraitControls} from './portraitControls.js';
 import {clone as cloneRig} from 'three/addons/utils/SkeletonUtils.js';
 import {colourZooPanels} from './zooDrawing.js';
 import {cleanTemplateTexture} from './textureCleanup.js';
@@ -9,7 +14,7 @@ import {createArrival,EFFECT_TIME} from './arrival.js';
 import {makeWalker,advanceWalker,stepFeet,walkBodyPose,groundHeight,resolveWalkerContacts,WALK,flightPose} from './zooMotion.js';
 import {batchHabitat,resizeMeadowCoats,startSafariHabitat} from './zooMeshes.js';
 import {createLandRig,rigLegacyLegs} from './zooRig.js';
-import {createModelCache,reconcileResidents,sizeRenderer} from './sceneResources.js';
+import {createModelCache,reconcileResidents,sizeRenderer,observeSceneSize} from './sceneResources.js';
 import {createPatrol} from './patrol.js';
 import {createSafariWorld,SAFARI_ANIMAL_BOUNDS} from './safariScenery.js';
 import {courseHeight} from './safariCourse.js';
@@ -62,7 +67,7 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
  let controls,portraitType;
  const portraitCenter=new THREE.Vector3(),cameraTravel=new THREE.Vector3();
  if(preview){
-  controls=new OrbitControls(camera,renderer.domElement);
+  controls=new PortraitControls(camera,renderer.domElement);
   controls.enableDamping=true;controls.enablePan=false;controls.rotateSpeed=.62;
   controls.maxPolarAngle=Math.PI*.49;controls.minPolarAngle=.15;
   controls.minDistance=2.55;controls.maxDistance=6.8;
@@ -84,7 +89,7 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
  gradient.addColorStop(0,'rgba(46,36,31,.65)');gradient.addColorStop(.48,'rgba(46,36,31,.41)');gradient.addColorStop(1,'rgba(46,36,31,0)');
  context.fillStyle=gradient;context.fillRect(0,0,96,96);
  const shadowTexture=new THREE.CanvasTexture(shade);shadowTexture.colorSpace=THREE.SRGBColorSpace;
- const observer=new ResizeObserver(resize);observer.observe(host);resize();
+ const observer=observeSceneSize(host,resize);
  function disposeAnimal(a){
   a.group?.removeFromParent();
   a.materials.forEach(m=>m.dispose());a.texture?.dispose();
@@ -97,6 +102,8 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
   if(disposed)return;
   const token=++version,isCurrent=()=>!disposed&&token===version;
   try{
+   if(list.some(f=>f.artwork))await loadDrawings('zoo');
+   if(!isCurrent())return;
    await reconcileResidents(list,animals,{
     record:a=>a.f,matches:sameCoat,dispose:disposeAnimal,isCurrent,
     async build(f,i,previous){
@@ -343,9 +350,11 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
   }
  };
 }
-export default function Zoo({fish,animal,preview=false,habitatPortrait=false,paused=false,suspended=false,feedSignal=0,controlRef,onReady,onTap,arrivalId,onArrivalStarted}){
- const list=fish||animal,host=useRef(),engine=useRef(),callbacks=useRef(),[error,setError]=useState(''),[ready,setReady]=useState(false);callbacks.current={onReady,onTap,onArrivalStarted};
- useEffect(()=>{try{engine.current=createZoo(host.current,{preview,habitatPortrait,onReady:()=>{setReady(true);callbacks.current.onReady?.();},onTap:()=>callbacks.current.onTap?.(),onArrivalStarted:id=>callbacks.current.onArrivalStarted?.(id),onError:e=>{console.error(e);setError('The zoo could not load. Please refresh and try again.');}});if(controlRef)controlRef.current=engine.current;}catch(e){setError('Your browser could not start 3D. Please enable WebGL.');}return()=>{engine.current?.dispose();if(controlRef?.current===engine.current)controlRef.current=null;engine.current=null;};},[preview,habitatPortrait]);
- useEffect(()=>{engine.current?.setFish(list,{arrivalId});},[list,arrivalId,preview,habitatPortrait]);useEffect(()=>engine.current?.setPaused(paused),[paused,preview,habitatPortrait]);useEffect(()=>engine.current?.setSuspended(suspended),[suspended,preview,habitatPortrait]);useEffect(()=>{if(feedSignal)engine.current?.feed();},[feedSignal,preview,habitatPortrait]);
- return <div ref={host} className={`ocean-canvas ${preview?'fish-preview':''}`} data-ready={ready} data-animal-count={list.length}>{!ready&&!error&&<div className="ocean-loading">Waking up the zoo…</div>}{error&&<div className="ocean-loading error" role="alert">{error}</div>}</div>;
+export default function Zoo(props){return <HabitatCanvas createScene={createZoo} {...props}/>;}
+
+export function savedZooOutline(fish){
+ if(!fish.artwork)return;
+ if((fish.modelVersion??1)===1)return LEGACY_ZOO[fish.type];
+ if(fish.modelVersion===2&&fish.type==='lion')return lionV2;
+ if(fish.modelVersion===2&&fish.type==='buffalo')return buffaloV2;
 }

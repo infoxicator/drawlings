@@ -3,6 +3,9 @@ import {test,expect} from '@playwright/test';
 test('opt-in Supabase sharing preserves local fish and sends offline additions and deletions to a separate viewer',async({page,browser})=>{
  test.skip(process.env.OCEAN_LIVE_TESTS!=='1','Set OCEAN_LIVE_TESTS=1 with a configured Supabase project to run the live sharing test.');
  test.setTimeout(180000);
+ // Keep the local app reachable during the simulated backend outage, including
+ // when the API runs on a different loopback port alongside the Vite server.
+ const backend=process.env.VITE_SUPABASE_URL?new URL(process.env.VITE_SUPABASE_URL).origin+'/**':'https://*.supabase.co/**';
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  const context=await browser.newContext(),viewer=await context.newPage();
  const seed=async(target,name,id)=>target.evaluate(async({name,id})=>{
@@ -31,18 +34,18 @@ test('opt-in Supabase sharing preserves local fish and sends offline additions a
   await expect(viewer.getByRole('button',{name:'Remove fish',exact:true})).toHaveCount(0);
   await viewer.getByRole('button',{name:'Close fish details'}).click();
   // Cached drawings survive a Supabase outage without being mixed into local creations.
-  await context.route('https://*.supabase.co/**',route=>route.abort());
+  await context.route(backend,route=>route.abort());
   await viewer.reload();
   await expect.poll(()=>viewer.evaluate(()=>window.__littleOcean?.fishObjects.some(f=>f.fish.id==='cloud-test-fin'))).toBe(true);
   await showSharing(viewer);await viewer.getByRole('button',{name:'Use my local aquarium'}).click();
   await viewer.getByRole('button',{name:'Close aquarium sharing'}).click();
   await expect.poll(()=>viewer.evaluate(()=>window.__littleOcean?.fishObjects.some(f=>f.fish.id==='tv-local-fin'))).toBe(true);
   expect(await viewer.evaluate(()=>window.__littleOcean.fishObjects.some(f=>f.fish.id==='cloud-test-fin'))).toBe(false);
-  await context.unroute('https://*.supabase.co/**');
+  await context.unroute(backend);
   await viewer.goto(link);
 
   await page.getByRole('button',{name:'Close aquarium sharing'}).click();
-  await page.context().route('https://*.supabase.co/**',route=>route.abort());
+  await page.context().route(backend,route=>route.abort());
   await page.getByRole('button',{name:'Bring a fish to life'}).click();
   await page.getByRole('button',{name:/Draw right here/}).click();
   await page.getByRole('button',{name:'Start colouring'}).click();
@@ -61,7 +64,7 @@ test('opt-in Supabase sharing preserves local fish and sends offline additions a
    return await loadQueue(active.id);
   });
   await expect.poll(async()=>(await queue()).map(op=>op.kind).sort()).toEqual(['remove','save']);
-  await page.context().unroute('https://*.supabase.co/**');
+  await page.context().unroute(backend);
   await showSharing(page);await page.getByRole('button',{name:'Sync now'}).click();
   await expect.poll(async()=>(await queue()).length,{timeout:60000}).toBe(0);
   await showSharing(viewer);await viewer.getByRole('button',{name:'Sync now'}).click();
@@ -77,7 +80,7 @@ test('opt-in Supabase sharing preserves local fish and sends offline additions a
   await expect.poll(async()=>(await queue()).length,{timeout:30000}).toBe(0);
   expect(errors).toEqual([]);
  }finally{
-  await page.context().unroute('https://*.supabase.co/**');
+  await page.context().unroute(backend);
   // Remove this session's test drawings even when an assertion fails.
   await page.evaluate(async()=>{
    const active=JSON.parse(localStorage.getItem('little-ocean-sharing'));

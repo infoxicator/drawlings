@@ -1,3 +1,4 @@
+import {scanCanvas} from './scanCanvas.js';
 // Solve an 8-variable projective transform: output paper coordinates -> photo.
 export function homography(points,width=1000,height=640){
  const from=[[0,0],[width,0],[width,height],[0,height]],matrix=[];
@@ -9,8 +10,8 @@ export function homography(points,width=1000,height=640){
 }
 export function project(h,x,y){const d=h[6]*x+h[7]*y+1;return [(h[0]*x+h[1]*y+h[2])/d,(h[3]*x+h[4]*y+h[5])/d];}
 export function rectify(image,normalizedPoints){
- const sw=image.naturalWidth,sh=image.naturalHeight;const source=document.createElement('canvas');source.width=sw;source.height=sh;const s=source.getContext('2d',{willReadFrequently:true});s.drawImage(image,0,0);const input=s.getImageData(0,0,sw,sh).data;
- const out=document.createElement('canvas');out.width=1000;out.height=640;const g=out.getContext('2d');const data=g.createImageData(1000,640);const h=homography(normalizedPoints.map(([x,y])=>[x*sw,y*sh]));
+ const sw=(image.naturalWidth||image.width),sh=(image.naturalHeight||image.height);const source=scanCanvas();source.width=sw;source.height=sh;const s=source.getContext('2d',{willReadFrequently:true});s.drawImage(image,0,0);const input=s.getImageData(0,0,sw,sh).data;
+ const out=scanCanvas();out.width=1000;out.height=640;const g=out.getContext('2d',{willReadFrequently:true});const data=g.createImageData(1000,640);const h=homography(normalizedPoints.map(([x,y])=>[x*sw,y*sh]));
  for(let y=0;y<640;y++)for(let x=0;x<1000;x++){const [u,v]=project(h,x,y),xx=Math.floor(u),yy=Math.floor(v),a=u-xx,b=v-yy,d=(y*1000+x)*4;
  for(let ch=0;ch<3;ch++){if(xx<0||yy<0||xx>=sw-1||yy>=sh-1){data.data[d+ch]=255;continue;}const i=(yy*sw+xx)*4+ch;data.data[d+ch]=input[i]*(1-a)*(1-b)+input[i+4]*a*(1-b)+input[i+sw*4]*(1-a)*b+input[i+sw*4+4]*a*b;}data.data[d+3]=255;}
  g.putImageData(data,0,0);return out;
@@ -23,7 +24,7 @@ export function validCorners(points){
  return area>.025;
 }
 export function detectCorners(image){
- const canvas=document.createElement('canvas');const scale=Math.min(1,1000/image.naturalWidth);canvas.width=Math.round(image.naturalWidth*scale);canvas.height=Math.round(image.naturalHeight*scale);const g=canvas.getContext('2d',{willReadFrequently:true});g.drawImage(image,0,0,canvas.width,canvas.height);const w=canvas.width,h=canvas.height,data=g.getImageData(0,0,w,h).data,visited=new Uint8Array(w*h),queue=new Int32Array(w*h),candidates=[];
+ const canvas=scanCanvas();const scale=Math.min(1,1000/(image.naturalWidth||image.width));canvas.width=Math.round((image.naturalWidth||image.width)*scale);canvas.height=Math.round((image.naturalHeight||image.height)*scale);const g=canvas.getContext('2d',{willReadFrequently:true});g.drawImage(image,0,0,canvas.width,canvas.height);const w=canvas.width,h=canvas.height,data=g.getImageData(0,0,w,h).data,visited=new Uint8Array(w*h),queue=new Int32Array(w*h),candidates=[];
  for(let start=0;start<visited.length;start++){
   if(visited[start]||data[start*4]>70||data[start*4+1]>70||data[start*4+2]>70)continue;
   let head=0,tail=1,count=0,minX=w,minY=h,maxX=0,maxY=0;queue[0]=start;visited[start]=1;

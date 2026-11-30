@@ -37,7 +37,7 @@ export function bindPatrolInput(canvas,getPatrol){
  function deactivate(){reset();canvas.style.touchAction='';canvas.removeAttribute('tabindex');}
  return {
   activate(){canvas.style.touchAction='none';canvas.tabIndex=0;canvas.focus({preventScroll:true});},
-  deactivate,
+  deactivate,reset,
   dispose(){
    deactivate();
    for(const [event,handler] of Object.entries(listeners))canvas.removeEventListener(event,handler);

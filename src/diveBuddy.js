@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {demoCanvas} from './fish.js';
+import {demoCanvas} from './artCatalogue.js';
 
 // The hatchling uses the same printable-model UVs as the aquarium's resident fish.
 export function createBuddy(template){

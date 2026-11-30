@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {crossedPatrolGate} from './patrolGate.js';
 import {diveLighting,coinInstances,supplyBuoy,bubbleGate} from './diveScenery.js';
 import {EQUIPMENT,loadLog,saveLog} from './diveProgress.js';
 import {SAFARI_CRUISE_SPEED,SAFARI_UPGRADED_SPEED} from './safariCourse.js';
@@ -53,17 +54,9 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
   const gates=Array.from({length:gateCount},(_,i)=>{
     const gate=safari?new THREE.Object3D():i?gateTemplate.clone(true):gateTemplate;gate.name=safari?(i<routeGateCount?'Delivery arch':'Trail arch'):(i<routeGateCount?'Delivery bubble gate':'Reef bubble gate');root.add(gate);return gate;
   });
-  const previous=V(),normal=V(),offset=V(),crossing=V();
+  const previous=V();
   const distanceBetween=safari?(a,b)=>Math.hypot(a.x-b.x,a.z-b.z):(a,b)=>a.distanceTo(b);
   let route=[],routeIndex=0;const routeTarget=V();
-  function gateCrossed(gate){
-    normal.copy(FORWARD).applyQuaternion(gate.quaternion);
-    const before=offset.copy(previous).sub(gate.position).dot(normal);
-    const after=offset.copy(vehicle.position).sub(gate.position).dot(normal);
-    if(before*after>0||Math.abs(before-after)<.00001)return false;
-    crossing.lerpVectors(previous,vehicle.position,before/(before-after));
-    return crossing.distanceToSquared(gate.position)<(safari?2.48:1.26)**2;
-  }
   let gateStreak=0;
   let phase='feed',fed=0,quota=3,target=null,t=0,yaw=0,pitch=0,speed=0,helm=false,pilot=false,range=false;
   let burstUntil=0,boostDriveUntil=0,boostReady=0,ringAge=2,wakeIndex=0,wakeClock=0,earned=0;
@@ -350,7 +343,7 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
     for(const gate of gates){
       if(!gate.visible)continue;
       if(!safari)gate.children[0].rotation.z=t*.35;
-      if(!gateCrossed(gate))continue;
+      if(!crossedPatrolGate(previous,vehicle.position,gate,safari?2.48:1.26))continue;
       gate.visible=false;gateStreak++;const points=Math.min(5,gateStreak);awardPickup(points,gate.position,true);feedback(gate.position);cue('gate');
       burstUntil=Math.max(burstUntil,t+1.15);say((safari?'Trail boost!  +':'Bubble current!  +')+points+' '+(points===1?currency.slice(0,-1):currency));
     }

@@ -1,5 +1,5 @@
 import aruco from 'js-aruco2';
-import {TEMPLATE_TYPES,TEMPLATE_VERSION} from './templateCodes.js';
+import {CHRISTMAS_TYPES,TEMPLATE_TYPES,TEMPLATE_VERSION} from './templateCodes.js';
 export const MARKER_DICTIONARY='ARUCO_MIP_36h12';
 export const SHEET={width:1208,height:848,x:104,y:104,drawingWidth:1000,drawingHeight:640};
 export const DRAWING_CORNERS=[[104,104],[1104,104],[1104,744],[104,744]];
@@ -12,16 +12,18 @@ const dictionary=new aruco.AR.Dictionary(MARKER_DICTIONARY);
 export function markerId(type,corner){
  const index=TEMPLATE_TYPES.indexOf(type);
  if(index<0||!Number.isInteger(corner)||corner<0||corner>3)throw new Error('Unknown template marker');
+ if(CHRISTMAS_TYPES.includes(type))return 160+4*CHRISTMAS_TYPES.indexOf(type)+corner;
  if(type==='lion')return 156+corner;
  if(type==='buffalo')return 152+corner;
  return (index<4?40+index*4:120+(index-4)*4)+corner;
 }
 export function markerIdentity(id){
  if(!Number.isInteger(id))return null;
+ if(id>=160&&id<=191)return {type:CHRISTMAS_TYPES[Math.floor((id-160)/4)],corner:id%4,version:5,modelVersion:1};
  if(id>=156&&id<=159)return {type:'lion',corner:id-156,version:5,modelVersion:3};
  if(id>=152&&id<=155)return {type:'buffalo',corner:id-152,version:5,modelVersion:3};
- const current=id>=120&&id<120+(TEMPLATE_TYPES.length-4)*4;
- const index=id>=40&&id<=55?Math.floor((id-40)/4):current?4+Math.floor((id-120)/4):id>=200&&id<200+(TEMPLATE_TYPES.length-4)*4?4+Math.floor((id-200)/4):-1;
+ const current=id>=120&&id<152;
+ const index=id>=40&&id<=55?Math.floor((id-40)/4):current?4+Math.floor((id-120)/4):id>=200&&id<232?4+Math.floor((id-200)/4):-1;
  if(index<0)return null;
  return {type:TEMPLATE_TYPES[index],corner:id%4,version:5,...(index>=4?{modelVersion:current?2:1}:{})};
 }

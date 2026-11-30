@@ -13,19 +13,20 @@ const marks={
  eagle:[[290,228],[692,453],[445,425]], // near wing, far wing, breast
  butterfly:[[228,218],[772,218],[308,471]], // left and right forewings, left hindwing
 };
-export async function paintedZooPhoto(type){
- const paint=g=>{
-  const [letter,star,dot]=marks[type];
-  g.save();g.translate(...letter);g.strokeStyle='#e51945';g.lineWidth=8;g.lineJoin=g.lineCap='round';
+export function featureMarks(g,[letter,star,dot],scale=1){
+  g.save();g.translate(...letter);g.scale(scale,scale);g.strokeStyle='#e51945';g.lineWidth=8;g.lineJoin=g.lineCap='round';
   g.stroke(new Path2D('M-14 18V-18H0C21 -18 18 2 1 2H-14M0 2L16 18'));g.restore();
-  g.save();g.translate(...star);g.fillStyle='#194fea';g.beginPath();
+  g.save();g.translate(...star);g.scale(scale,scale);g.fillStyle='#194fea';g.beginPath();
   for(let i=0;i<10;i++){
    const a=i*Math.PI/5-Math.PI/2,r=i%2?10:23;
    g[i?'lineTo':'moveTo'](r*Math.cos(a),r*Math.sin(a));
   }
   g.closePath();g.fill();g.restore();
-  g.fillStyle='#10ae4b';g.beginPath();g.arc(...dot,14,0,2*Math.PI);g.fill();
- };
+  g.fillStyle='#10ae4b';g.beginPath();g.arc(...dot,14*scale,0,2*Math.PI);g.fill();
+}
+
+export async function paintedZooPhoto(type){
+ const paint=g=>featureMarks(g,marks[type]);
  const mask=document.createElement('canvas');mask.width=1000;mask.height=640;
  const ctx=mask.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,1000,640);paint(ctx);
  const photo=await markerPhoto(type,{tilted:true,turns:1,paint(g){
@@ -49,7 +50,7 @@ export async function paintedZooPhoto(type){
  return {photo:photo.data,mask:mask.toDataURL()};
 }
 
-function inkChannel(data,i){
+export function inkChannel(data,i){
  const r=data[i],g=data[i+1],b=data[i+2];
  if(r>145&&g<85&&r>b*1.7)return 0;
  if(b>125&&b>r*1.7&&b>g*1.7)return 1;
@@ -57,11 +58,21 @@ function inkChannel(data,i){
  return -1;
 }
 
-export async function observeZoomInk(canvas){
+export function measureMarks(actual,expected,classify=inkChannel){
+ const overlap=[0,0,0],visible=[0,0,0],total=[0,0,0],found=[0,0,0];
+   for(let i=0;i<actual.length;i+=4){
+    const a=classify(actual,i),e=classify(expected,i);
+    if(e>=0){visible[e]++;total[e]++;}
+    if(a>=0){found[a]++;if(a===e)overlap[a]++;else total[a]++;}
+   }
+ return visible.map((pixels,i)=>({pixels,iou:total[i]?overlap[i]/total[i]:null,found:found[i],overlap:overlap[i]}));
+}
+
+export async function observeZoomInk(canvas,checkFraming=false){
  const sample=document.createElement('canvas');
  sample.width=400;sample.height=Math.round(400*canvas.height/canvas.width);
  const ctx=sample.getContext('2d',{willReadFrequently:true});
- let best=-1,image;
+ let best=-1,image,edgePixels;
  const seen=[0,0,0];
  for(let frame=0;frame<30;frame++){
   await new Promise(requestAnimationFrame);
@@ -74,10 +85,23 @@ export async function observeZoomInk(canvas){
   }
   counts.forEach((n,i)=>seen[i]=Math.max(seen[i],n));
   const score=Math.min(...counts);
-  if(score>best){best=score;image=canvas.toDataURL('image/png');}
+  if(score>best){
+   best=score;image=canvas.toDataURL('image/png');
+  }
   if(best>45)break;
  }
- return {seen,image};
+ if(checkFraming){
+  // Measure the actual saved frame at its native resolution. The smaller
+  // ink sampler can accumulate a translucent contact shadow over time.
+  const saved=new Image();saved.src=image;await saved.decode();
+  const w=sample.width=saved.width,h=sample.height=saved.height;
+  ctx.drawImage(saved,0,0);const rgba=ctx.getImageData(0,0,w,h).data;
+  const opaque=(x,y)=>Number(rgba[4*(y*w+x)+3]>180);
+  edgePixels=0;
+  for(let x=0;x<w;x++)edgePixels+=opaque(x,0)+opaque(x,h-1);
+  for(let y=1;y<h-1;y++)edgePixels+=opaque(0,y)+opaque(w-1,y);
+ }
+ return {seen,image,edgePixels};
 }
 
 // Compare the actual uploaded skin to the original strokes projected through
@@ -93,7 +117,12 @@ export async function compareTransferredInk(animal,reference,renderer,inspectPos
  const target=new THREE.WebGLRenderTarget(width,height,{colorSpace:THREE.SRGBColorSpace});
  const camera=new THREE.OrthographicCamera(-1.8,1.8,1.17,-1.17,.01,20);
  const type=animal.f.type;
- const flying=type==='butterfly'||type==='eagle';
+ const christmas=ALL_TYPES[type].habitat==='christmas';
+ if(christmas){
+  model.position.set(0,0,0);model.rotation.set(0,0,0);
+  model.traverse(o=>{if(o.userData.joint)o.rotation.set(0,0,0);o.morphTargetInfluences?.fill(0);});
+ }
+ const flying=type==='butterfly'||type==='eagle'||type==='snowyowl';
  const views=flying?[[0,7,.2],[0,1,6],[0,1,-6]]:[[0,1,6]];
  const meshes=[],previous=renderer.getRenderTarget(),previousAlpha=renderer.getClearAlpha();
  model.traverse(o=>{if(o.isMesh)meshes.push(o);});
@@ -107,7 +136,8 @@ export async function compareTransferredInk(animal,reference,renderer,inspectPos
   return pixels;
  };
  try{
-  if(meshes.some(o=>o.material.map!==animal.texture||!o.geometry.attributes.uv2)||animal.texture.channel!==2)
+  const channel=christmas?1:2;
+  if(meshes.some(o=>o.material.map!==animal.texture||!o.geometry.attributes['uv'+channel])||animal.texture.channel!==channel)
    throw Error('A painted mesh is missing its uploaded drawing or drawing coordinates');
   scene.add(model);renderer.setRenderTarget(target);renderer.setClearAlpha(0);
   if(inspectPose)return inspectPose({THREE,model,meshes,type,scene,camera,img,width,height,paint,uploaded});
@@ -115,14 +145,8 @@ export async function compareTransferredInk(animal,reference,renderer,inspectPos
   for(const view of views){
    camera.position.set(...view);camera.lookAt(0,1,0);
    const actual=paint(uploaded),expected=paint(paper);
-   const overlap=[0,0,0],visible=[0,0,0],total=[0,0,0],found=[0,0,0];
-   for(let i=0;i<actual.length;i+=4){
-    const a=inkChannel(actual,i),e=inkChannel(expected,i);
-    if(e>=0){visible[e]++;total[e]++;}
-    if(a>=0){found[a]++;if(a===e)overlap[a]++;else total[a]++;}
-   }
-   visible.forEach((pixels,i)=>{
-    if(!best[i]||pixels>best[i].pixels)best[i]={pixels,iou:overlap[i]/total[i],found:found[i],overlap:overlap[i]};
+   measureMarks(actual,expected).forEach((mark,i)=>{
+    if(!best[i]||mark.pixels>best[i].pixels)best[i]=mark;
    });
   }
   let head;
