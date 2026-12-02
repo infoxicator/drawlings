@@ -1,4 +1,4 @@
-import TYPES from './zoo-definitions.json' with {type:'json'};
+import {ALL_TYPES as TYPES} from './artCatalogue.js';
 
 // A square reference sheet and a marker sheet contain the same animal at different
 // paper coordinates. Rectify the selected page first, then preserve its proportions.

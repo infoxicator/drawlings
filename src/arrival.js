@@ -1,3 +1,4 @@
+import {sceneSprites} from './sceneSprites.js';
 import * as THREE from 'three';
 
 export const CHARGE_TIME=3.5,REVEAL_TIME=4.15,EFFECT_TIME=6.3,SPRINT_TIME=8;
@@ -38,7 +39,8 @@ export function createArrival(scene,position,random){
   ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle='#a4d6e8';ctx.lineWidth=3;ctx.stroke();
   ctx.strokeStyle='rgba(255,255,255,.95)';ctx.lineWidth=5;ctx.lineCap='round';ctx.beginPath();ctx.arc(60,61,32,3.5,4.9);ctx.stroke();
  });
- function sprite(texture){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,color:'white',transparent:true,depthWrite:false,fog:false}));group.add(s);return s;}
+ const quads=sceneSprites();
+ function sprite(texture){const s=quads.create(new THREE.SpriteMaterial({map:texture,color:'white',transparent:true,depthWrite:false,fog:false}));group.add(s);return s;}
  const sparks=Array.from({length:24},(_,i)=>({sprite:sprite(bubbleTexture),angle:i*2.399,radius:2.4+random()*1.4,offset:random(),size:.09+random()*.15}));
  const puffs=Array.from({length:13},(_,i)=>({sprite:sprite(puffTexture),angle:i*2.399,radius:i?1+random()*1.1:0,size:1.3+random()*.7}));
  const bubbles=Array.from({length:48},(_,i)=>{
@@ -74,6 +76,6 @@ export function createArrival(scene,position,random){
     b.sprite.scale.setScalar(b.size*(.5+travel));b.sprite.material.opacity=1-THREE.MathUtils.smoothstep(burst,1,2.8);
    }
   },
-  dispose(){if(disposed)return;disposed=true;scene.remove(group);flash.geometry.dispose();flash.material.dispose();[...bubbles,...puffs,...sparks].forEach(b=>b.sprite.material.dispose());[bubbleTexture,puffTexture].forEach(t=>t.dispose());}
+  dispose(){if(disposed)return;disposed=true;scene.remove(group);quads.dispose();flash.geometry.dispose();flash.material.dispose();[...bubbles,...puffs,...sparks].forEach(b=>b.sprite.material.dispose());[bubbleTexture,puffTexture].forEach(t=>t.dispose());}
  };
 }

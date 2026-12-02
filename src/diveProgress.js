@@ -18,3 +18,9 @@ export function loadLog(key=reefKey){
   return {shells:integer(raw?.shells),trips:integer(raw?.trips),motor:raw?.motor===true,feeder:raw?.feeder===true,buddy:raw?.buddy===true};
 }
 export function saveLog(log,key=reefKey){visits.set(key,{...log});try{localStorage.setItem(key,JSON.stringify(log));}catch{}}
+export const SLEIGH_LOG='little-north-pole-sleigh-v1';
+export const SLEIGH_EQUIPMENT=[
+ {id:'motor',name:'Polished runners',cost:5,benefit:'Fly faster and boost for longer'},
+ {id:'buddy',name:'Star sprite',cost:6,benefit:'Your helper flies out to collect nearby ornaments'},
+ {id:'feeder',name:'Magic gift sack',cost:7,benefit:'Deliver presents from twice as far away'},
+];

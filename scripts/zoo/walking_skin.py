@@ -70,16 +70,16 @@ def simplify(vertices,faces,regions):
     return vertices,faces,regions
 
 
-def walking_skin(kind,parts,limbs,stance,body_vertices,body_faces):
+def walking_skin(kind,parts,limbs,stance,body_vertices,body_faces,girth=None,head_widths=None):
     step=.015
     axes=[np.arange(lo,hi,step) for lo,hi in [(-1.63,1.64),(-.74,.75),(-.035,2.075)]]
-    symmetric=kind=='lion' and 'Chin' in parts
+    symmetric=(kind=='lion' and 'Chin' in parts) or girth is not None
     if symmetric:axes[1]=np.arange(-50,51)*step
     xs,ys,zs=axes
     X,Y,Z=np.ix_(*axes)
     rear,front=[leg[0] for leg in limbs[:2]]
     hip=limbs[0][1]
-    underside,widths,paw_width=GIRTH[kind]
+    underside,widths,paw_width=girth or GIRTH[kind]
     section=Sections(parts['Body']['points'])
     bottom,top=section.limits(xs)
     stations=[rear-.24,rear,(front+rear)*.5,front,front+.29]
@@ -104,6 +104,17 @@ def walking_skin(kind,parts,limbs,stance,body_vertices,body_faces):
     original=np.minimum(Y-lows,highs-Y)
     # Preserve a thin silhouette when a section converges at the tail or nose.
     trunk=trunk*(1-mix)+original*mix
+    if head_widths:
+        # Measured half-widths along the skull put the eyes on the sloping
+        # cheeks and give the snout its own narrower, round cross section.
+        stations,widths=np.asarray(head_widths).T
+        width=np.interp(xs,stations,widths)[:,None,None]
+        lo,hi=section.limits(xs)
+        half=np.maximum(.001,(hi-lo)*.5)[:,None,None]
+        mid=((hi+lo)*.5)[:,None,None]
+        head=(1-np.sqrt(((Z-mid)/half)**2+(Y/width)**2))*np.minimum(width,half)
+        mix=ease(stations[0],stations[1],X)*ease(.9,1.05,Z)
+        trunk=trunk*(1-mix)+head*mix
     trunk=np.minimum(trunk,np.minimum(X-section.lo,section.hi-X))
     fields=[trunk.astype(np.float32)]
     names=['Body']
@@ -120,6 +131,7 @@ def walking_skin(kind,parts,limbs,stance,body_vertices,body_faces):
         # Above the paper's belly line its leg contour ceases to be an
         # independent outline. Continue the thigh to the shoulder blade.
         join=hip*(.70 if far else .59)
+        if girth is not None:join=min(join,.47)
         apex=hip+(.32 if kind!='pangolin' else .25)
         centers=[];radii=[]
         for z in zs:
@@ -176,12 +188,44 @@ def walking_skin(kind,parts,limbs,stance,body_vertices,body_faces):
     delta=np.where(delta>0,delta,delta*(1-ease(0,.025,contour)))
     field+=delta[:,None,:]
     field=np.minimum(field,contour[:,None,:])
+    if girth is not None:
+        # Remove sub-grid ridges where a paper silhouette just grazes a joint.
+        # A one-cell low pass leaves the hoof and muzzle outlines intact.
+        for axis in range(3):
+            field=(np.roll(field,1,axis)+2*field+np.roll(field,-1,axis))*.25
     # A contour can be inside the page but outside the sampled torso at this
     # height. Keep generous empty padding around the extracted volume.
     for axis in range(3):
         for end in (0,-1):
             edge=[slice(None)]*3;edge[axis]=end;field[tuple(edge)]=-.02
     vertices,faces,regions=simplify(*surface_nets(axes,step,field,fields,names))
+    if girth is not None:
+        # The winter sheet gives each far leg its own paint tile. Keep the
+        # walking surface symmetric and stagger the paper pose for those UVs.
+        walking=np.asarray(vertices)
+        paper=walking.copy()
+        x,y,z=walking.T
+        for i in (2,3):
+            floor,center,radius=profiles[i-2]
+            far_floor,far_center,far_radius=profiles[i]
+            near=np.interp(z,zs,center)
+            width=np.interp(z,zs,radius)
+            blend=ease(.0,stance*.66,y)*(1-ease(hip-.15,hip+.13,z))
+            blend*=1-ease(.015,.18,abs(x-near)-width)
+            height=z+(far_floor-floor)*(1-ease(hip-.20,hip+.08,z))
+            scale=np.clip(np.interp(height,zs,far_radius)/np.maximum(width,.006),.66,1.5)
+            target=np.interp(height,zs,far_center)+(x-near)*scale
+            paper[:,0]+=blend*(target-x)
+            paper[:,2]+=blend*(height-z)
+        # The padded paw (or short hoof) extends ahead of the ankle. Narrow
+        # the lower shaft and leave the drawing coordinates in the bind pose.
+        for i in (0,1):
+            floor,center,radius=profiles[i]
+            near=np.interp(z,zs,center)
+            lower=(1-ease(.20,.41,abs(x-near)))*(1-ease(.36,.49,z))
+            toes=1-ease(floor+.054,floor+.15,z)
+            walking[:,0]+=lower*(toes*.060+(x-near)*(.18*toes-.12))
+        return paper.tolist(),faces,regions,walking
     def fit_pose(points):
         # Unfold the drawn far feet into the same anatomical stance as their
         # partners before applying the animated joints. This prevents the

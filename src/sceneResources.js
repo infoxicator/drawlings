@@ -46,9 +46,9 @@ export function createModelCache(){
  };
 }
 
-export function sizeRenderer(renderer,width,height){
+export function sizeRenderer(renderer,width,height,pixelBudget=1500000){
  // Cap both high-DPI scaling and the total backing buffer on large displays.
- const ratio=Math.min(window.devicePixelRatio||1,1.5,Math.sqrt(1500000/(width*height)));
+ const ratio=Math.min(window.devicePixelRatio||1,1.5,Math.sqrt(pixelBudget/(width*height)));
  renderer.setDrawingBufferSize(width,height,ratio);
 }
 
@@ -73,4 +73,21 @@ export async function reconcileResidents(list,current,{record,matches,build,disp
  const next=results.map(result=>result.value),retained=new Set(next);
  for(const resident of current)if(!retained.has(resident))dispose(resident);
  commit(next);
+}
+
+// Resizing the WebGL drawing buffer during ResizeObserver delivery can trigger
+// a second layout in WebKit. Apply the latest host bounds on the next frame.
+export function observeSceneSize(host,resize){
+ let frame=null;
+ let width,height,ratio;
+ function applySize(){
+  const bounds=host.getBoundingClientRect(),pixelRatio=window.devicePixelRatio;
+  if(bounds.width===width&&bounds.height===height&&pixelRatio===ratio)return;
+  width=bounds.width;height=bounds.height;ratio=pixelRatio;resize();
+ }
+ const observer=new ResizeObserver(()=>{
+  if(frame===null)frame=requestAnimationFrame(()=>{frame=null;applySize();});
+ });
+ observer.observe(host);applySize();
+ return {disconnect(){observer.disconnect();if(frame!==null)cancelAnimationFrame(frame);}};
 }

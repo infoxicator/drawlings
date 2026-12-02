@@ -41,9 +41,13 @@ function crayonArea(g,points,colour,random){
 }
 
 export async function crayonZooPhoto(type){
- const d=ALL_TYPES[type],palette=palettes[type],random=seededRandom(117+Object.keys(palettes).indexOf(type));
+ return crayonPhoto(type,palettes[type],117+Object.keys(palettes).indexOf(type));
+}
+
+export async function crayonPhoto(type,palette,seed,{decorate,turns=1,scale=1,mime='image/png',tilted=true}={}){
+ const d=ALL_TYPES[type],random=seededRandom(seed);
  let reference;
- const photo=await markerPhoto(type,{tilted:true,turns:1,paint(g){
+ const photo=await markerPhoto(type,{tilted,turns,scale,mime,paint(g){
   const layer=document.createElement('canvas');layer.width=1000;layer.height=640;
   const pencil=layer.getContext('2d');
   // The buffalo printable joins its near legs and body into one coat panel.
@@ -51,7 +55,14 @@ export async function crayonZooPhoto(type){
    {points:d.coatOutline,color:'body'},...d.parts.filter(p=>['Cape','HornFar','Ear','HornNear','Muzzle'].includes(p.name))]:d.parts;
   for(const p of parts){
    const colours=palette[p.color]||d.palette[p.color];
+   pencil.save();
+   if(p.clipTo){
+    const parent=parts.find(part=>part.name===p.clipTo),clip=new Path2D();
+    parent.points.forEach((xy,i)=>clip[i?'lineTo':'moveTo'](...toPaper(xy)));
+    pencil.clip(clip);
+   }
    crayonArea(pencil,p.points,Array.isArray(colours)?colours[Math.floor(random()*colours.length)]:colours,random);
+   pencil.restore();
   }
   const grain=pencil.getImageData(0,0,1000,640);
   for(let i=0;i<grain.data.length;i+=4){
@@ -62,6 +73,7 @@ export async function crayonZooPhoto(type){
   pencil.putImageData(grain,0,0);
   // Translucent wax on the actual printable preserves every original line.
   g.save();g.globalCompositeOperation='multiply';g.drawImage(layer,0,0);g.restore();
+  decorate?.(g);
   pencil.clearRect(0,0,1000,640);
   pencil.drawImage(g.canvas,SHEET.x,SHEET.y,1000,640,0,0,1000,640);
   reference=layer.toDataURL();
@@ -72,16 +84,24 @@ export async function crayonZooPhoto(type){
 // Compare against the photographed page before rectification. Walking animals
 // return to their printed stance. For flyers the wings unfold into the pose on
 // the page using their reference coordinates, independent of the skin UVs.
-export function measurePrintedPose({THREE,model,meshes,type,scene,camera,img,width,height,paint,uploaded}){
- const d=ALL_TYPES[type],unfold=type==='butterfly'||type==='eagle',flat=[];
+export function measurePrintedPose({THREE,model,meshes,type,scene,camera,img,width,height,paint,uploaded},localMeasurement){
+ const d=ALL_TYPES[type],unfold=type==='butterfly'||type==='eagle'||type==='snowyowl',flat=[];
  const halfHeight=1.056;
  Object.assign(camera,{left:-1.65,right:1.65,top:halfHeight,bottom:-halfHeight});
  camera.position.set(0,1,6);camera.lookAt(0,1,0);camera.updateProjectionMatrix();
  if(unfold){
   model.visible=false;
-  for(const mesh of meshes){
+  // Unfold each original paper part at its approved depth, including rigid
+  // parts that share one indexed draw in the compact habitat. The real orbit
+  // comparison still draws the uploaded coat on the batched 3D geometry.
+  const sections=meshes.flatMap(mesh=>{
+   if(mesh.userData.paperGroups)return mesh.geometry.groups.map(({start,count,materialIndex})=>
+    ({mesh,start,count,name:mesh.userData.paperGroups[materialIndex][0]}));
+   return [{mesh,name:mesh.userData.paperPart||mesh.name.replace(/^Paint_/,'').replace(/_?\d{3}$/,'')}];
+  });
+  for(const {mesh,name,start,count} of sections){
    const geometry=mesh.geometry.clone(),uv=geometry.attributes.uv,positions=new Float32Array(uv.count*3);
-   const name=mesh.name.replace(/^Paint_/,'').replace(/_?\d{3}$/,'');
+   if(count!==undefined)geometry.setDrawRange(start,count);
    let rank=d.parts.findIndex(p=>p.name===name);
    if(name.startsWith('Eye'))rank=d.parts.length;
    if(name.startsWith('FeelerTip')||name.startsWith('Antenna'))rank=d.parts.length+1;
@@ -119,6 +139,7 @@ export function measurePrintedPose({THREE,model,meshes,type,scene,camera,img,wid
   // readRenderTargetPixels starts on the bottom row.
   ctx.translate(0,height);ctx.scale(width/1000,-height/640);
   for(const part of d.parts){
+   if(part.clipTo)continue;
    const p=new Path2D();part.points.forEach((pt,i)=>p[i?'lineTo':'moveTo'](...toPaper(pt)));p.closePath();
    // Fill individually because overlapping paths can have opposite winding.
    ctx.fill(p);
@@ -130,7 +151,9 @@ export function measurePrintedPose({THREE,model,meshes,type,scene,camera,img,wid
   }
   ctx.globalCompositeOperation='source-in';ctx.drawImage(img,0,0);
   const expected=ctx.getImageData(0,0,width,height).data;
-  return measureCrayonLines(actual,expected,width,height,regions,d);
+  const result=measureCrayonLines(actual,expected,width,height,regions,d);
+  if(localMeasurement)result.handwriting=localMeasurement(actual,expected,width,height);
+  return result;
  }finally{for(const surface of flat){scene.remove(surface);surface.geometry.dispose();}}
 }
 

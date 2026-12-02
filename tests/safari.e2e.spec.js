@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 
-test.use({hasTouch:true,isMobile:true});
+test.use({hasTouch:true,isMobile:async({browserName},use)=>use(browserName!=="firefox")});
 
 async function openZoo(page){
  await page.getByRole('button',{name:'Zoo',exact:true}).tap();

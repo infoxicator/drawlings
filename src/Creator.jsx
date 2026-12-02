@@ -1,10 +1,10 @@
+import {CHRISTMAS_TYPES} from './templateCodes.js';
 import React,{useEffect,useRef,useState,useMemo} from 'react';
 import {X,ArrowRight,ArrowLeft,Upload,Camera,PenLine,Printer,Check,RotateCw,Undo2,Eraser,Sparkles,ImagePlus,ZoomIn} from 'lucide-react';
-import {TYPES,outlineSVG,faceSVG,TEMPLATE_VERSION} from './fish.js';
+import {TYPES,outlineSVG,faceSVG,TEMPLATE_VERSION} from './artCatalogue.js';
 import FishArt,{printTemplate} from './Art.jsx';
 import Aquarium from './Aquarium.jsx';
 import {rectify,detectCorners,validCorners} from './scan.js';
-import {identifyTemplate,rotatePhoto} from './identifyTemplate.js';
 import {SHEET,DRAWING_CORNERS} from './templateMarkers.js';
 const fullPage=DRAWING_CORNERS.map(([x,y])=>[x/SHEET.width,y/SHEET.height]);
 const legacyPage=[[60/1120,110/860],[1060/1120,110/860],[1060/1120,750/860],[60/1120,750/860]];
@@ -28,19 +28,19 @@ export default function Creator({initialType,onClose,onRelease,notify,shared=fal
  const previewFish=useMemo(()=>[{id:'preview',type,name:name||'My little fish',artwork,templateLines:mode==='draw'?false:undefined}], [type,artwork,mode]);
  useEffect(()=>{document.body.style.overflow='hidden';return()=>{document.body.style.overflow='';};},[]);
  async function upload(file){if(!file)return;setError('');if(!['image/png','image/jpeg','image/webp'].includes(file.type)){setError('Please use a JPG, PNG or WebP photo. For HEIC photos, export a JPG first.');return;}if(file.size>20*1024*1024){setError('That photo is a little too big. Please choose one smaller than 20 MB.');return;}
-  setProcessing(true);const url=URL.createObjectURL(file);
-  try{const im=await new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(new Error('We couldn’t read that photo. Please try another image.'));im.src=url;});if(im.naturalWidth<100||im.naturalHeight<100)throw new Error('Please use a larger photo so we can see the drawing clearly.');const s=Math.min(1,2400/Math.max(im.naturalWidth,im.naturalHeight));const c=document.createElement('canvas');c.width=im.naturalWidth*s;c.height=im.naturalHeight*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);const photo=await new Promise(resolve=>{const i=new Image();i.onload=()=>resolve(i);i.src=c.toDataURL('image/jpeg',.94);});let result=identifyTemplate(photo);const upright=result.status==='identified'?await rotatePhoto(photo,-result.quarterTurns):photo;
+  setProcessing(true);
+  try{const {decodeScanPhoto,identifyTemplate,rotatePhoto}=await import('./identifyTemplate.js');const photo=await decodeScanPhoto(file);let result=identifyTemplate(photo);const upright=result.status==='identified'?await rotatePhoto(photo,-result.quarterTurns):photo;
    if(upright!==photo)result=identifyTemplate(upright);
-   if(result.status==='identified'&&!TYPES[result.type])throw new Error('This is a zoo sheet. Please open the Zoo to add this animal.');
+   if(result.status==='identified'&&!TYPES[result.type])throw new Error(result.type&&CHRISTMAS_TYPES.includes(result.type)?'Open Christmas to add this North Pole friend.':'This is a zoo sheet. Please open the Zoo to add this animal.');
    setIdentification(result);setType(result.status==='identified'?result.type:'');
    const corners=result.corners||(result.method==='qr'?detectCorners(upright):null);
    setImage(upright);setPoints(corners||(result.version===4?legacyPage:fullPage));setDetected(!!corners);setMode('align');
    if(result.alignment==='automatic'){
     setArtwork(rectify(upright,corners).toDataURL('image/png'));setPreviewReady(false);setStep(2);
    }}
-  catch(e){setError(e.message);}finally{URL.revokeObjectURL(url);setProcessing(false);}}
+  catch(e){setError(e.message);}finally{setProcessing(false);}}
  function changePoints(next){setPoints(next);setDetected(false);setIdentification(value=>value?{...value,alignment:'manual'}:value);}
- async function rotate(){setProcessing(true);try{const i=await rotatePhoto(image);const result=identifyTemplate(i);setImage(i);setIdentification({...result,alignment:'manual'});const p=result.corners||(result.method==='qr'?detectCorners(i):null);setPoints(p||(result.version===4?legacyPage:fullPage));setDetected(!!p);}catch(e){setError(e.message);}finally{setProcessing(false);}}
+ async function rotate(){setProcessing(true);try{const {identifyTemplate,rotatePhoto}=await import('./identifyTemplate.js');const i=await rotatePhoto(image);const result=identifyTemplate(i);setImage(i);setIdentification({...result,alignment:'manual'});const p=result.corners||(result.method==='qr'?detectCorners(i):null);setPoints(p||(result.version===4?legacyPage:fullPage));setDetected(!!p);}catch(e){setError(e.message);}finally{setProcessing(false);}}
  async function makePreview(){if(!type||['unsupported','conflict'].includes(identification?.status))return;if(!validCorners(points)){setError('Place the corners clockwise around the page, without crossing the edges.');return;}setProcessing(true);setError('');await new Promise(resolve=>setTimeout(resolve,40));try{const c=rectify(image,points);setArtwork(c.toDataURL('image/png'));setPreviewReady(false);setStep(2);}catch(e){setError(e.message);}finally{setProcessing(false);}}
  async function release(){setProcessing(true);setError('');try{await onRelease({id:crypto.randomUUID(),name:name.trim()||'My little fish',artist:artist.trim(),type,artwork,templateLines:mode==='draw'?false:undefined,templateVersion:TEMPLATE_VERSION,createdAt:Date.now()});}catch(e){setError(e.message);setProcessing(false);}}
  return <div className="modal-backdrop" onClick={e=>{if(e.target===e.currentTarget)onClose();}}><section className="creator-modal" role="dialog" aria-modal="true" aria-labelledby="creator-title"><div className="modal-top"><button className="close-button" aria-label="Close fish creator" onClick={onClose}><X size={21}/></button></div><div className="stepper">{['Drawing','Preview'].map((s,i)=><React.Fragment key={s}><span className={(step===2?1:0)===i?'active':(step===2?1:0)>i?'complete':''}><b>{(step===2?1:0)>i?<Check size={13}/>:i+1}</b>{s}</span>{i<1&&<i/>}</React.Fragment>)}</div>

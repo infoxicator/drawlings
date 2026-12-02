@@ -1,5 +1,5 @@
 import LEGACY_ZOO from './zoo-legacy-definitions.json' with {type:'json'};
-import {ALL_TYPES as TYPES,bodyOutline,toPaper} from './fish.js';
+import {ALL_TYPES as TYPES,bodyOutline,toPaper} from './artCatalogue.js';
 
 const WIDTH=1000,HEIGHT=640,masks=new Map();
 function path(ctx,points){

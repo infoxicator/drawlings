@@ -139,7 +139,7 @@ async function releasePhoto(page,type,name,photo){
   await expect(page.getByText('Automatically aligned from all four corner markers.')).toBeVisible();
   await page.locator('#fish-name').fill(name);
   await page.getByRole('button',{name:'Let my animal explore'}).click();
-  await expect.poll(()=>page.evaluate(name=>window.__littleZoo?.animals.some(a=>a.f.name===name),name)).toBe(true);
+  await expect.poll(()=>page.evaluate(()=>window.__littleZoo?.animals.map(a=>a.f.name))).toContain(name);
   return buffer;
 }
 

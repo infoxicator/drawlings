@@ -51,3 +51,29 @@ test('incomplete markers offer manual review with an explicit warning',async({pa
  await expect(page.getByText(/We found 3 of 4 markers/)).toBeVisible();await expect(page.getByRole('button',{name:'Top left alignment corner'})).toBeVisible();
  await expect(page.getByRole('button',{name:'Preview my fish'})).toBeEnabled();await expect(page.getByRole('button',{name:'Let my fish swim'})).toHaveCount(0);
 });
+
+test('camera JPEG and PNG inputs keep their pixels and large photos are resized losslessly for alignment',async({page})=>{
+ await page.goto('/');
+ const results=await page.evaluate(async()=>{
+  const {decodeScanPhoto}=await import('/src/identifyTemplate.js');
+  const out=[];
+  for(const [mime,w,h] of [['image/jpeg',672,480],['image/png',672,480],['image/jpeg',3000,2000]]){
+   const c=document.createElement('canvas');c.width=w;c.height=h;
+   const g=c.getContext('2d');g.fillStyle='#e7b18b';g.fillRect(0,0,w,h);
+   g.strokeStyle='#762063';g.lineWidth=3;g.stroke(new Path2D('M20 50L21 30L27 42L34 30L34 50 M40 36V50'));
+   const blob=await new Promise(resolve=>c.toBlob(resolve,mime,.9));
+   const file=new File([blob],'sheet.'+(mime==='image/png'?'png':'jpg'),{type:mime});
+   const photo=await decodeScanPhoto(file);
+   const raw=new Image();raw.src=URL.createObjectURL(blob);
+   await raw.decode();
+   const sample=document.createElement('canvas');sample.width=photo.naturalWidth;sample.height=photo.naturalHeight;
+   const ctx=sample.getContext('2d');ctx.imageSmoothingQuality='high';
+   ctx.drawImage(raw,0,0,sample.width,sample.height);URL.revokeObjectURL(raw.src);
+   const ref=ctx.getImageData(0,0,80,80).data;
+   ctx.drawImage(photo,0,0);const actual=ctx.getImageData(0,0,80,80).data;
+   out.push([photo.naturalWidth,photo.naturalHeight,ref.every((v,i)=>v===actual[i])]);
+  }
+  return out;
+ });
+ expect(results).toEqual([[672,480,true],[672,480,true],[2400,1600,true]]);
+});

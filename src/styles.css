@@ -83,7 +83,8 @@ body:has(.patrol){overflow:hidden}.aquarium-stage:has(.patrol) :is(.stage-top,.s
 .zoo-page .fish-preview canvas:active{cursor:grabbing}
 
 .pickup-layer{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:2}
-.pickup-origin{position:absolute}.pickup-token{position:absolute;left:0;top:0;width:16px;height:16px;border-radius:50%;border:2px solid #ffe78c;background:#e9ae38;box-shadow:inset 0 0 0 2px #be802a,0 0 9px #ffd886;animation:bank-token .67s cubic-bezier(.44,.02,.83,.54) both}
+.pickup-origin{position:absolute}
+.sleigh-scores{contain:layout paint}.sleigh-score{position:absolute;left:0;top:0;opacity:0;will-change:transform}.sleigh-score .pickup-points{width:72px}.pickup-token{position:absolute;left:0;top:0;width:16px;height:16px;border-radius:50%;border:2px solid #ffe78c;background:#e9ae38;box-shadow:inset 0 0 0 2px #be802a,0 0 9px #ffd886;animation:bank-token .67s cubic-bezier(.44,.02,.83,.54) both}
 @keyframes bank-token{0%{transform:translate(-50%,-50%) scale(.4);opacity:0}14%{opacity:1}96%{opacity:1}100%{transform:translate(var(--bank-x),var(--bank-y)) scale(.52);opacity:0}}
 .pickup-points{position:absolute;display:flex;align-items:center;justify-content:center;gap:3px;min-width:62px;font:800 clamp(25px,3.5vw,42px)/1 system-ui;color:#ffe293;filter:drop-shadow(0 2px 2px #184a4f);animation:pickup-rise 1.12s both;transform-origin:center}
 .pickup-points strong{-webkit-text-stroke:3px #604828;paint-order:stroke fill}
@@ -128,3 +129,61 @@ body:has(.patrol){overflow:hidden}.aquarium-stage:has(.patrol) :is(.stage-top,.s
 }
 .safari-hud .mission-guide:hover,.safari-hud .mission-guide[aria-pressed=true]{background:#e3edbb17}
 .safari-hud .mission:has(.mission-guide){padding-right:32px}
+
+.christmas-page .zoo-heading h1{font-family:Georgia,serif;letter-spacing:-1.6px;font-size:clamp(36px,4vw,52px);font-weight:500}
+.christmas-page .zoo-heading h1 span{color:#edbe88}
+.christmas-page .zoo-heading .primary,.christmas-page .safari-launch{background:#f5cea0;color:#472d31}
+.christmas-page .zoo-tabs button.active{background:#f2c79722;color:#f5d4a9}
+.christmas-page .zoo-stage{background:#c6cde4;border-color:#bfd1e84f}
+.christmas-page .zoo-scene-label,.christmas-page .zoo-scene-label small{color:#fff5e3;text-shadow:0 1px 5px #253147}
+.christmas-page .live-dot{background:#ffcf84}
+.christmas-page .glass-icon,.christmas-page .ocean-controls{background:#283548dc}
+.christmas-page .patrol{--panel:#263346ee;--yellow:#ffda8e}
+.christmas-page .zoo-template-grid .template-buttons{flex-wrap:wrap}
+@media(max-width:600px){
+ .main-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:stretch;gap:1px}
+ .main-nav button{position:relative;display:flex;flex-direction:column;justify-content:flex-start;align-items:center;min-width:0;line-height:1.12;padding:7px 2px;border-radius:12px;gap:4px;font-size:10px}
+ .main-nav .nav-count{position:absolute;top:4px;left:calc(50% + 6px);font-size:8px;min-width:12px;height:12px}
+}
+.christmas-page > .template-buttons { flex-wrap: wrap; }
+.christmas-page > .template-buttons .outline-button { color: #ffdcaa; border-color: #bb9667; }
+.christmas-page > .template-buttons .outline-button:hover { background: #ffdcaa18; }
+
+.christmas-page:has([data-winter-quality="2"]) :is(.modal-backdrop,.glass-icon,.ocean-controls){backdrop-filter:none}
+.christmas-page .review-preview:has([data-winter-quality="2"]){contain:paint;transform:translateZ(0)}
+.christmas-page .review-preview [data-winter-quality="2"] .ocean-loading{transform:translateZ(0)}
+
+/* Keep the software renderer's frequently moving label on a small layer.
+   The two reusable score chips need no full-screen reward raster or blur. */
+.compact-patrol{container-type:size}
+.compact-patrol .beacon-position{inset:0 auto auto 0;width:1px;height:1px;will-change:transform}
+.compact-scores{position:absolute;right:20px;top:78px;display:flex;gap:4px;pointer-events:none}
+.compact-scores span{border-radius:12px;background:#253e34;color:#ffe39a;padding:3px 8px;font-weight:800;opacity:0;will-change:opacity}
+@media(max-width:600px){.compact-scores{right:10px;top:168px}}
+
+/* Use single-pass paint on software GL. The helm outline and colour cues
+   remain legible at TV distance without blur kernels on the first HUD paint. */
+.compact-patrol :is(button,.mission,.wallet,.pilot-tip,.patrol-feedback,.helm-thumb){box-shadow:none;transition:none}
+.compact-patrol .helm{background:#22474f}
+.compact-patrol .helm-group small{text-shadow:none}
+.compact-patrol .snack.in-range{border-color:#fff4b0}
+.sleigh-tally{font-size:12px;margin:-3px 0 12px;color:#d5e6d5}
+.christmas-page .aquarium-stage:has(.compact-patrol){box-shadow:none}
+.compact-patrol .pickup-layer:empty{display:none}
+
+.christmas-page :is(button,a,input,select):focus-visible,.christmas-page :is(.fish-preview,.pencil-surface) canvas:focus-visible{outline:3px solid #184a64;outline-offset:3px;box-shadow:0 0 0 5px #fff}
+@media(prefers-reduced-motion:reduce){
+ .christmas-page .signal,.christmas-page .live-dot,.christmas-page .compact-scores span{animation:none}
+ .christmas-page .helm-thumb,.christmas-page .fish-contact{transition:none}
+}
+
+body:has(.stage-expanded){overflow:hidden}
+.aquarium-stage.stage-expanded{position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;max-height:none!important;border:0;border-radius:0;z-index:1000}
+
+.pencil-surface{position:relative}
+.pencil-surface canvas{display:block}
+.pencil-cursor{display:none;position:absolute;pointer-events:none;transform:translate(-50%,-50%);width:12px;height:12px;border-radius:50%;border:2px solid #15394d;box-shadow:0 0 0 2px white}
+.drawing-canvas:focus-visible+.pencil-cursor{display:block}
+.pencil-cursor.marking{background:#15394d}
+.pencil-key-help{display:none}
+.draw-workspace:has(.drawing-canvas:focus-visible) .pencil-key-help{display:block}
