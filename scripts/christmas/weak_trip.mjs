@@ -38,20 +38,20 @@ try{
  await canvas.evaluate(()=>new Promise(resolve=>setTimeout(resolve,350)));
  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
  log.deliveries=[];
- for(let i=1;i<=3;i++){
-  const gift=btn('Deliver');
+ for(let i=1;i<=12;i++){
+  const treat=btn('Feed');
   const guide=p.locator('.mission-guide');
   if(await guide.getAttribute('aria-pressed')!=='true')await guide.tap();
   await expect(guide).toHaveAttribute('aria-pressed','false',{timeout:45000});
-  await expect(gift).toHaveClass(/in-range/,{timeout:45000});
+  await expect(treat).toHaveClass(/in-range/,{timeout:45000});
   console.log('Delivering',i,await p.locator('.mission strong').innerText(),await p.locator('.fish-contact').innerText());
-  if(i===1&&!mobile){await canvas.focus();await p.keyboard.press('Space');}else await gift.tap();
-  await expect(p.getByLabel(i+' of 3 friends visited')).toBeVisible({timeout:12000});
+  if(i===1&&!mobile){await canvas.focus();await p.keyboard.press('Space');}else await treat.tap();
+  await expect(p.getByRole('progressbar',{name:'Candy canes given'})).toHaveAttribute('value',String(i),{timeout:12000});
   log.deliveries.push(i);
   if(i===1)await stage.screenshot({path:dir+'/weak-delivery.png'});
  }
  await btn('Dock').tap();
- await expect(p.getByRole('heading',{name:'Presents delivered!'})).toBeVisible({timeout:45000});
+ await expect(p.getByRole('heading',{name:'Feeding route complete!'})).toBeVisible({timeout:45000});
  await p.getByRole('button',{name:/Star sprite/}).tap();await expect(p.getByRole('button',{name:/Star sprite/})).toBeDisabled();
  await p.getByRole('button',{name:/Polished runners/}).tap();await expect(p.getByRole('button',{name:/Polished runners/})).toBeDisabled();
  await stage.screenshot({path:dir+'/weak-workshop.png'});

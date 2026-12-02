@@ -6,7 +6,8 @@ async function openVillage(page){
  await page.goto('/');await page.getByRole('button',{name:'Christmas',exact:true}).click();
  await page.waitForFunction(()=>window.__littleChristmas?.ready);
 }
-test('village greetings, steering, gifts, workshop bonus and saved star sprite',async({page},info)=>{
+test('four candy cane rounds visit the Christmas friends before returning to the workshop',async({page},info)=>{
+ test.setTimeout(240000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));await openVillage(page);
  const stage=page.getByRole('region',{name:'Your Little North Pole habitat'});
  const portrait=name=>stage.screenshot({path:info.outputPath(name+'.png')});
@@ -42,21 +43,26 @@ test('village greetings, steering, gifts, workshop bonus and saved star sprite',
  await expect.poll(heading).toBeLessThan(yaw-.12);await page.mouse.up();
  expect(Number(await page.locator('.wallet b').innerText())).toBeGreaterThan(0);
  async function finishTrip(capture){
-  for(let i=1;i<=3;i++){
-   const gift=page.getByRole('button',{name:'Deliver',exact:true});
+  const names=[],progress=page.getByRole('progressbar',{name:'Candy canes given'});
+  await expect(progress).toHaveAttribute('max','12');
+  for(let i=1;i<=12;i++){
+   names.push(await page.locator('.mission strong').innerText());
+   await expect(page.locator('.safari-stop')).toContainText('Round '+Math.ceil(i/3)+'/4');
+   const treat=page.getByRole('button',{name:'Feed',exact:true});
    if(!await page.locator('.snack.in-range').count())await page.locator('.mission-guide').click();
-   await expect(gift).toHaveClass(/in-range/,{timeout:30000});
-   if(capture&&i===1){await canvas.focus();await page.keyboard.press('Space');await portrait('present-in-flight');}
-   else await gift.click();
-   await expect(page.getByLabel(i+' of 3 friends visited')).toBeVisible();
+   await expect(treat).toHaveClass(/in-range/,{timeout:30000});
+   if(capture&&i===1){await canvas.focus();await page.keyboard.press('Space');await portrait('candy-cane-in-flight');}
+   else await treat.click();
+   await expect(progress).toHaveAttribute('value',String(i));
    if(capture&&i===1)await portrait('delivery');
   }
+  expect(new Set(names.slice(0,8)).size).toBe(8);
   await page.getByRole('button',{name:'Dock',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Presents delivered!'})).toBeVisible({timeout:30000});
+  await expect(page.getByRole('heading',{name:'Feeding route complete!'})).toBeVisible({timeout:30000});
   await expect.poll(()=>page.evaluate(()=>window.__littleChristmas.patrol.vehicle.position.y)).toBeLessThan(.06);
  }
  await finishTrip(true);
- await expect(page.locator('.sleigh-tally')).toHaveText(/3 gifts delivered · [1-9]\d* rings? flown/);
+ await expect(page.locator('.sleigh-tally')).toHaveText(/12 candy canes given · [1-9]\d* rings? flown/);
  await portrait('workshop');
  await page.getByRole('button',{name:/Star sprite/}).click();
  await page.getByRole('button',{name:/Polished runners/}).click();
@@ -73,12 +79,12 @@ test('village greetings, steering, gifts, workshop bonus and saved star sprite',
  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('little-north-pole-sleigh-v1')).buddy)).toBe(true);
  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('little-north-pole-sleigh-v1')).motor)).toBe(true);
  await finishTrip(false);
- await page.getByRole('button',{name:/Magic gift sack/}).click();
- await expect(page.getByRole('button',{name:/Magic gift sack/})).toBeDisabled();
+ await page.getByRole('button',{name:/Candy cane sack/}).click();
+ await expect(page.getByRole('button',{name:/Candy cane sack/})).toBeDisabled();
  await portrait('all-upgrades');
  await page.getByRole('button',{name:'Next patrol'}).click();
  await expect(page.locator('.mission-type')).toContainText('03');
- await expect(page.getByLabel('0 of 4 friends visited')).toBeVisible();
+ await expect(page.getByRole('progressbar',{name:'Candy canes given'})).toHaveAttribute('max','16');
  await openVillage(page);
  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('little-north-pole-sleigh-v1'))))
   .toMatchObject({trips:2,motor:true,buddy:true,feeder:true});
@@ -261,18 +267,19 @@ test.describe('phone sleigh controls',()=>{
  });
 });
 
-test('a visiting workshop elf receives sleigh gifts when the family has hidden every sample',async({page})=>{
+test('visiting characters receive candy canes when the family has hidden every sample',async({page})=>{
  await page.goto('/');
  await page.evaluate(types=>localStorage.setItem('little-christmas-hidden',JSON.stringify(types.map(t=>'christmas-sample-'+t))),CHRISTMAS_TYPES);
  await openVillage(page);
  await page.getByRole('button',{name:'Sleigh patrol'}).click();
- await expect(page.locator('.mission')).toContainText('Deliver to Workshop elf');
+ await expect(page.locator('.mission')).toContainText('Feed Workshop elf');
  const exists=()=>page.evaluate(()=>!!window.__littleChristmas.scene.getObjectByName('Visiting workshop elf'));
  expect(await exists()).toBe(true);
  await page.locator('.mission-guide').click();
  await expect(page.locator('.snack')).toHaveClass(/in-range/,{timeout:30000});
- await page.getByRole('button',{name:'Deliver',exact:true}).click();
- await expect(page.getByLabel('1 of 3 friends visited')).toBeVisible();
+ await page.getByRole('button',{name:'Feed',exact:true}).click();
+ await expect(page.getByRole('progressbar',{name:'Candy canes given'})).toHaveAttribute('value','1');
+ await expect(page.locator('.mission strong')).not.toHaveText('Feed Workshop elf');
  expect(await page.evaluate(()=>window.__littleChristmas.petCount)).toBe(1);
  await page.getByRole('button',{name:'Leave sleigh'}).click();
  expect(await exists()).toBe(false);

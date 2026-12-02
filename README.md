@@ -179,7 +179,7 @@ generations, and the skinned wings carrying the butterfly's spots.
 
 Open **Christmas** to visit the snowy workshop village. Download the eight-sheet A4 PDF or all eight PNGs in a ZIP, draw in the creator, or photograph a coloured sheet with its four corner markers visible. **My Christmas friends** keeps the drawings on this device and opens each model for orbit inspection.
 
-**Sleigh patrol** uses WASD, arrow keys or the touch helm. Shift boosts, and Space delivers a gift in range. The mission arrow follows the requested friend. Collect stars and fly through rings on the way back to the workshop, where completed deliveries pay for faster runners, a star sprite and a longer-range gift sack.
+**Sleigh patrol** uses WASD, arrow keys or the touch helm. Shift boosts, and Space or the Feed button tosses a candy cane to the friend marked by the beacon. Each patrol has four rounds, starting with 12 feeding stops and growing to 16 and then 20 as you complete trips. The route visits each friend before repeating. Collect stars and fly through rings on the way back to the workshop, where feeding friends earns stars for faster runners, a star sprite and a longer-range candy cane sack.
 
 To rebuild the sheets, panel atlases and Blender gallery from the approved curves, run these commands from the project root. The print step uses headless Chrome.
 
