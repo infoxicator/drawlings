@@ -4,6 +4,31 @@ import {loadLog,saveLog,SLEIGH_LOG,SLEIGH_EQUIPMENT} from './diveProgress.js';
 import {starGeometry,WORKSHOP,disposeObjects} from './winterLandscape.js';
 
 const clamp=T.MathUtils.clamp;
+const feedingRounds=4;
+const mouths={reindeer:[.98,1.18,0],polarbear:[1.38,1.33,0],snowyowl:[.86,1.12,0],
+ snowman:[0,1.31,.27],penguin:[0,1.25,.25],elf:[0,1.33,.23],santa:[0,1.38,.26],gingerbread:[0,1.43,.17]};
+
+// Start with a family drawing when available. Choose the next stop across the
+// village so flying between friends is part of the trip, even with the range upgrade.
+function feedingRoute(residents,trips,count){
+ if(!residents.length)return [];
+ const family=residents.filter(a=>a.f.id&&!a.f.id.startsWith('christmas-sample-'));
+ const first=family.length?residents.indexOf(family[trips%family.length]):trips%residents.length;
+ const roster=[...residents.slice(first),...residents.slice(0,first)];
+ const route=[roster[0]],visited=new Set(route);
+ while(route.length<count){
+  if(visited.size===roster.length)visited.clear();
+  const previous=route.at(-1),from=previous.group.position;
+  let next,best=-1;
+  for(const friend of roster){
+   if(visited.has(friend)||(roster.length>1&&friend===previous))continue;
+   const to=friend.group.position,distance=(from.x-to.x)**2+(from.z-to.z)**2;
+   if(distance>best){best=distance;next=friend;}
+  }
+  route.push(next);visited.add(next);
+ }
+ return route;
+}
 const course=t=>new T.Vector3(13*Math.sin(t),2.2+1.15*Math.sin(t)**2,8*Math.cos(t)-1);
 export function createSleighPatrol({scene,vehicle,aspect,compact=false,reducedMotion=()=>false,residents,onChange,onTrack,onReward,cue,greet}){
  const log=loadLog(SLEIGH_LOG),camera=new T.PerspectiveCamera(56,aspect,.08,145);
@@ -14,19 +39,21 @@ export function createSleighPatrol({scene,vehicle,aspect,compact=false,reducedMo
  const bauble=new T.SphereGeometry(.24,compact?8:16,compact?6:12),cap=new T.CylinderGeometry(.083,.1,.09,compact?6:12);
  const peppermint=new T.CatmullRomCurve3([[-.13,.15],[-.12,.26],[-.03,.31],[.07,.25],[.08,.13],[.08,-.26]].map(([x,y])=>new T.Vector3(x,y,0)));
  const cane=new T.TubeGeometry(peppermint,compact?14:32,.055,compact?5:8,false);
+ const candyCane=new T.Group();
+ candyCane.add(new T.Mesh(cane,frost));
+ const stripe=new T.CylinderGeometry(.057,.057,.065,compact?6:10);
+ for(const t of [.12,.36,.59,.82]){
+  const band=new T.Mesh(stripe,berry);
+  band.position.copy(peppermint.getPointAt(t));
+  band.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),peppermint.getTangentAt(t));
+  candyCane.add(band);
+ }
  function pickup(i){
   if(i%3===0)return new T.Mesh(star,gold);
+  if(i%3===2)return candyCane.clone();
   const piece=new T.Group();
-  if(i%3===1){
-   piece.add(new T.Mesh(bauble,berry));const top=new T.Mesh(cap,gold);top.position.y=.24;piece.add(top);
-   const belt=new T.Mesh(new T.TorusGeometry(.237,.018,5,compact?12:24),gold);belt.rotation.x=Math.PI/2;piece.add(belt);
-  }else{
-   piece.add(new T.Mesh(cane,frost));for(const t of [.12,.36,.59,.82]){
-    const band=new T.Mesh(new T.CylinderGeometry(.057,.057,.065,compact?6:10),berry);
-    band.position.copy(peppermint.getPointAt(t));band.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),peppermint.getTangentAt(t));piece.add(band);
-   }
-   piece.rotation.z=-.25;
-  }
+  piece.add(new T.Mesh(bauble,berry));const top=new T.Mesh(cap,gold);top.position.y=.24;piece.add(top);
+  const belt=new T.Mesh(new T.TorusGeometry(.237,.018,5,compact?12:24),gold);belt.rotation.x=Math.PI/2;piece.add(belt);
   return piece;
  }
  const gates=[],pickups=[],keys=new Set(),stick=new T.Vector2();
@@ -71,12 +98,8 @@ export function createSleighPatrol({scene,vehicle,aspect,compact=false,reducedMo
   }
   wake.instanceMatrix.needsUpdate=true;
  }
- const present=new T.Group(),parcel=new T.Mesh(new T.BoxGeometry(.34,.34,.34),new T.MeshStandardMaterial({color:'#bc344f'}));
- present.add(parcel);
- for(const scale of [[1.02,1.02,.17],[.17,1.02,1.02]]){
-  const ribbon=new T.Mesh(parcel.geometry,gold);ribbon.scale.set(...scale);present.add(ribbon);
- }
- present.name='Delivery parcel';root.add(present);present.visible=false;
+ candyCane.name='Candy cane treat';candyCane.scale.setScalar(1.55);
+ root.add(candyCane);candyCane.visible=false;
  const sprite=new T.Mesh(star,gold);sprite.name='Star sprite';root.add(sprite);sprite.visible=log.buddy;
  const eyePaint=new T.MeshBasicMaterial({color:'#573a40'}),eye=new T.SphereGeometry(.022,8,6);
  for(const x of [-.062,.062]){
@@ -85,17 +108,17 @@ export function createSleighPatrol({scene,vehicle,aspect,compact=false,reducedMo
  const spriteGoal=new T.Vector3(),travel=new T.Vector3();
  const berth=new T.Vector3(11.1,-.035,-3.85),porchView=new T.Vector3(8.3,2.2,1.5),porchFocus=new T.Vector3(9,1.4,-6.8);
  const vehiclePosition=vehicle.position,previous=new T.Vector3();
- let phase,quota,fed,earned,pilot,recipient,range,message,tripFriends=[],yaw,speed,held=false,cooldown=0,burst=0,clock=0,flight=0;
+ let phase,quota,stopsPerRound,fed,earned,pilot,recipient,range,message,tripFriends=[],yaw,speed,held=false,cooldown=0,burst=0,clock=0,flight=0;
  let stopName='',lastSnapshot='',lastDelivery=-1,elapsedMessage=0,rings=0,gateStreak=0,comboUntil=-1,rangeUntil=-1,locked=false;
  const miss=new T.Vector3();
  function publish(){
-  const snapshot={...log,phase,quota,fed,earned,rings,pilot,range,name:phase==='return'?'Toy Workshop':recipient?.f.name||'Workshop elves',
+  const snapshot={...log,phase,quota,fed,round:Math.min(feedingRounds,1+Math.floor(fed/stopsPerRound)),rounds:feedingRounds,earned,rings,pilot,range,name:phase==='return'?'Toy Workshop':recipient?.f.name||'Workshop elves',
    stop:phase==='feed'?stopName:null,boost:Math.ceil(cooldown),message};
   const serial=JSON.stringify(snapshot);if(serial!==lastSnapshot){lastSnapshot=serial;onChange(snapshot);}
  }
  function say(text){message=text;elapsedMessage=3;}
  function selectFriend(){
-  recipient=tripFriends[fed%tripFriends.length]??null;
+  recipient=tripFriends[fed]??null;
   const position=recipient?.group.position;
   stopName=!position?'Workshop garden':position.x<-2?'Candy Cane Grove':position.x>2?'Lantern Meadow':'Workshop Green';
   rangeUntil=-1;
@@ -113,7 +136,11 @@ export function createSleighPatrol({scene,vehicle,aspect,compact=false,reducedMo
  }
  function locate(){
   if(phase==='return')return destination.copy(WORKSHOP);
-  if(recipient){destination.copy(recipient.group.position);destination.y+=1;return destination;}
+  if(recipient){
+   const mouth=mouths[recipient.f.type];
+   if(mouth&&recipient.model)return recipient.model.localToWorld(destination.fromArray(mouth));
+   destination.copy(recipient.group.position);destination.y+=1;return destination;
+  }
   return destination.set(-4.7,1.4,-2.6);
  }
  function measureTarget(){
@@ -128,17 +155,13 @@ export function createSleighPatrol({scene,vehicle,aspect,compact=false,reducedMo
   projected.copy(position).project(camera);onReward?.(points,clamp(projected.x,-.85,.85),clamp(projected.y,-.7,.7),gate);
  }
  function begin(){
-  lastSnapshot='';phase='feed';fed=0;earned=0;rings=0;tripFriends=[...residents()];quota=Math.min(5,3+Math.floor(log.trips/2));pilot=false;range=false;
-  if(tripFriends.length){
-   const custom=tripFriends.filter(a=>a.f.id&&!a.f.id.startsWith('christmas-sample-'));
-   const first=custom.length?tripFriends.indexOf(custom[log.trips%custom.length]):log.trips%tripFriends.length;
-   tripFriends=[...tripFriends.slice(first),...tripFriends.slice(0,first)];
-  }
-  comboUntil=-1;rangeUntil=-1;lastDelivery=-1;flight=0;cooldown=0;burst=0;held=false;speed=0;keys.clear();stick.set(0,0);present.visible=false;
+  lastSnapshot='';phase='feed';fed=0;earned=0;rings=0;stopsPerRound=Math.min(5,3+Math.floor(log.trips/2));
+  quota=feedingRounds*stopsPerRound;tripFriends=feedingRoute(residents(),log.trips,quota);pilot=false;range=false;
+  comboUntil=-1;rangeUntil=-1;lastDelivery=-1;flight=0;cooldown=0;burst=0;held=false;speed=0;keys.clear();stick.set(0,0);candyCane.visible=false;
   vehiclePosition.copy(course(-.16));yaw=-Math.PI/2;vehicle.rotation.set(0,yaw,0);
   for(const o of [...gates,...pickups])o.visible=true;
   sprite.position.copy(vehiclePosition);sprite.position.y+=.8;
-  selectFriend();layDeliveryRings();posePickups();runnerTrail();say('Follow the stars or track your first delivery');updateCamera(1);publish();
+  selectFriend();layDeliveryRings();posePickups();runnerTrail();say('Follow the beacon to feed your first friend');updateCamera(1);publish();
  }
  function updateCamera(blend){
   ahead.set(-Math.sin(yaw),0,-Math.cos(yaw));
@@ -168,18 +191,21 @@ export function createSleighPatrol({scene,vehicle,aspect,compact=false,reducedMo
   burst=log.motor?3:1.8;cooldown=burst+3;cue?.('boost');say('Sleigh bells ringing!');publish();
  }
  function shoot(){
-  if(phase!=='feed'||present.visible||clock-lastDelivery<.55)return;
+  if(phase!=='feed'||candyCane.visible||clock-lastDelivery<.55)return;
   locked=range;cue?.('snack');
-  if(!locked){miss.copy(vehiclePosition).addScaledVector(ahead,2.8);say('Glide closer to deliver your gift');publish();}
-  launch.copy(vehiclePosition);launch.y+=.45;present.position.copy(launch);present.visible=true;flight=0;lastDelivery=clock;
+  if(!locked){miss.copy(vehiclePosition).addScaledVector(ahead,2.8);say('Glide closer to feed your friend');publish();}
+  launch.copy(vehiclePosition);launch.y+=.45;candyCane.position.copy(launch);candyCane.visible=true;flight=0;lastDelivery=clock;
  }
  function finishDelivery(){
   if(recipient)greet?.(recipient);
   const points=clock<comboUntil?4:3;comboUntil=clock+14;
-  reward(points,destination);cue?.('feed');say(points===4?'Delivery streak · +4 stars':'Gift delivered!');
+  reward(points,destination);cue?.('feed');say(points===4?'Feeding streak · +4 stars':'Candy cane enjoyed!');
   fed++;pilot=false;
   if(fed===quota){phase='return';range=false;say('Return to the workshop for your bonus');}
-  else selectFriend();
+  else{
+   if(fed%stopsPerRound===0)for(const item of [...gates,...pickups])item.visible=true;
+   selectFriend();
+  }
   layDeliveryRings();
  }
  function guide(){if(phase==='dock')return;pilot=!pilot;if(pilot)cue?.('beacon');keys.clear();stick.set(0,0);publish();}
@@ -250,14 +276,14 @@ export function createSleighPatrol({scene,vehicle,aspect,compact=false,reducedMo
   }
   runnerTrail();moveSprite(dt,true);
   let distance=measureTarget();
-  if(pilot&&range&&distance<2.45){pilot=false;speed=0;say('Your friend is ready for a gift');}
+  if(pilot&&range&&distance<2.45){pilot=false;speed=0;say('Your friend is ready for a candy cane');}
   if(held||keys.has(' '))shoot();
-  if(present.visible){
+  if(candyCane.visible){
    flight=Math.min(1,flight+dt*1.7);
-   present.position.lerpVectors(launch,locked?destination:miss,flight);
-   present.position.y+=Math.sin(flight*Math.PI)*1.15;present.rotation.y=flight*4;
+   candyCane.position.lerpVectors(launch,locked?destination:miss,flight);
+   candyCane.position.y+=Math.sin(flight*Math.PI)*1.15;candyCane.quaternion.copy(camera.quaternion);candyCane.rotateZ(-.35+flight*Math.PI*2);
    if(flight===1){
-    present.visible=false;
+    candyCane.visible=false;
     if(locked){finishDelivery();distance=measureTarget();}
    }
   }

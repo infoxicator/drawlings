@@ -22,5 +22,5 @@ export const SLEIGH_LOG='little-north-pole-sleigh-v1';
 export const SLEIGH_EQUIPMENT=[
  {id:'motor',name:'Polished runners',cost:5,benefit:'Fly faster and boost for longer'},
  {id:'buddy',name:'Star sprite',cost:6,benefit:'Your helper flies out to collect nearby ornaments'},
- {id:'feeder',name:'Magic gift sack',cost:7,benefit:'Deliver presents from twice as far away'},
+ {id:'feeder',name:'Candy cane sack',cost:7,benefit:'Feed friends from twice as far away'},
 ];
