@@ -4,6 +4,26 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {seededRandom} from './artCatalogue.js';
 
 export const WORKSHOP = new T.Vector3(6,1.4,-5);
+export const PATROL_STOPS = [
+ {name:'Starlight Green',x:0,z:11.6},
+ {name:'Lantern Meadow',x:16.2,z:8.2},
+ {name:'Aurora Meadow',x:21.2,z:-3.2},
+ {name:'Pinewood Grove',x:14.4,z:-12.4},
+ {name:'Workshop Green',x:3.2,z:1.2},
+ {name:'Gingerbread Grove',x:-7.0,z:-12.8},
+ {name:'Candy Cane Grove',x:-18.4,z:-6.8},
+ {name:'Frosty Meadow',x:-18.2,z:7.2},
+];
+const SLEIGH_WAYPOINTS = [
+ [0.0,2.2,14.0],[7.8,2.4,13.8],
+ [16.2,3.0,11.6],[22.4,4.5,6.0],[15.2,2.7,0.8],[23.0,4.3,-5.2],
+ [18.2,5.5,-12.4],[8.8,6.1,-11.4],[1.0,5.7,-2.5],
+ [-7.5,3.0,5.8],[-16.6,2.3,11.4],[-23.4,4.0,5.0],
+ [-15.6,2.6,-1.2],[-22.6,4.3,-8.8],[-15.2,3.6,-12.0],[-5.2,2.9,-13.0],
+ [1.0,2.3,-5.2],[4.4,2.4,3.0],[-3.2,2.5,8.8],[-11.5,2.3,13.2],[-4.8,2.2,14.0]
+];
+export const SLEIGH_TRACK = new T.CatmullRomCurve3(SLEIGH_WAYPOINTS.map(([x,y,z])=>new T.Vector3(x,y,z)),true,'centripetal');
+SLEIGH_TRACK.arcLengthDivisions = 400;
 export function starGeometry(radius=1,compact=false){
  const shape=new T.Shape();
  for(let i=0;i<10;i++){
@@ -73,14 +93,24 @@ function auroraMap(){
 }
 function snowField(){
  const c=document.createElement('canvas');c.width=c.height=1024;
- const g=c.getContext('2d'),random=seededRandom(2512),unit=1024/64;
+ const g=c.getContext('2d'),random=seededRandom(2512),unit=1024/84;
  g.fillStyle='#d3e2f0';g.fillRect(0,0,1024,1024);g.translate(512,512);g.scale(unit,unit);
- // Wind-carved drifts and the oval sleigh tracks underneath the flight course.
- for(let i=0;i<460;i++){const x=random()*66-33,z=random()*66-33;
-  const drift=g.createRadialGradient(x,z,0,x,z,1.6+random()*4);drift.addColorStop(0,i%2?'#faf9ff68':'#93abd13b');drift.addColorStop(1,'#cedcf000');g.fillStyle=drift;g.fillRect(x-6,z-6,12,12);}
+ // Wind-carved drifts and the scenic sleigh tracks underneath the flight course.
+ for(let i=0;i<560;i++){const x=random()*84-42,z=random()*84-42;
+  const drift=g.createRadialGradient(x,z,0,x,z,1.8+random()*4.5);drift.addColorStop(0,i%2?'#faf9ff68':'#93abd13b');drift.addColorStop(1,'#cedcf000');g.fillStyle=drift;g.fillRect(x-7,z-7,14,14);}
+ const trackSamples=SLEIGH_TRACK.getSpacedPoints(220);
  for(const offset of [-.45,.45]){
-  g.strokeStyle='#8faac459';g.lineWidth=.11;g.beginPath();g.ellipse(0,-1,13+offset,8+offset,0,0,Math.PI*2);g.stroke();
-  g.strokeStyle='#ffffffa0';g.lineWidth=.07;g.beginPath();g.ellipse(0,-1,13.12+offset,8.12+offset,0,0,Math.PI*2);g.stroke();
+  for(const [stroke,width,shift] of [['#8faac459',.13,0],['#ffffffa0',.08,.12]]){
+   g.strokeStyle=stroke;g.lineWidth=width;g.beginPath();
+   for(let i=0;i<=220;i++){
+    const curr=trackSamples[i%220],prev=trackSamples[(i+219)%220],next=trackSamples[(i+1)%220];
+    const tx=next.x-prev.x,tz=next.z-prev.z,len=Math.hypot(tx,tz)||1;
+    const nx=-tz/len,nz=tx/len;
+    const x=curr.x+nx*(offset+shift),z=curr.z+nz*(offset+shift);
+    if(i===0)g.moveTo(x,z);else g.lineTo(x,z);
+   }
+   g.closePath();g.stroke();
+  }
  }
  for(let i=0;i<68;i++){
   const t=i/67,x=6-12*t+Math.sin(t*7)*1.5,z=-6+10*t;
@@ -106,11 +136,11 @@ export function winterLandscape(scene){
   batches.get(key).transforms.push(dummy.matrix.clone());
  }
  const snow='#edf7ff',green='#1e6163',brass='#e8b965',cranberry='#a93c47';
- add(box,'#c9dced',0,-.26,0,145,.48,145);
- const field=new T.Mesh(new T.PlaneGeometry(64,64),new T.MeshStandardMaterial({map:snowField(),roughness:1}));
+ add(box,'#c9dced',0,-.26,0,165,.48,165);
+ const field=new T.Mesh(new T.PlaneGeometry(84,84),new T.MeshStandardMaterial({map:snowField(),roughness:1}));
  field.rotation.x=-Math.PI/2;root.add(field);
  for(let i=0;i<48;i++){
-  const a=i*.49,r=31+random()*18;
+  const a=i*.49,r=36+random()*18;
   add(ball,i%3===0?'#bdcfe8':'#d2deee',Math.cos(a)*r,-1.7,Math.sin(a)*r,5+random()*13,3+random()*6,6+random()*7);
  }
  function pine(x,z,h,distant=false){
@@ -123,7 +153,7 @@ export function winterLandscape(scene){
  }
  const farTreeCount=142;
  for(let i=0;i<farTreeCount;i++){
-  const a=random()*Math.PI*2,r=17+random()*37;pine(Math.cos(a)*r,Math.sin(a)*r,2.5+random()*7,true);
+  const a=random()*Math.PI*2,r=28+random()*32;pine(Math.cos(a)*r,Math.sin(a)*r,2.5+random()*7,true);
  }
  for(const [x,z,h] of [[-8,-5,4.2],[-7,-8,5.3],[-5.9,-7.1,3.1],[9,-5,3.4],[10,-8,5.1],[3.3,-11,4.1],[-10,2,3.7]])pine(x,z,h);
  function board(words,bg,x,y,z,w,h){
@@ -172,9 +202,9 @@ export function winterLandscape(scene){
   add(ball,brass,x,h+.08,z,.15,.15,.15);
  }
  stripedPost(-4.7,-3.8,2.72);board('NORTH POLE','#943b48',-4.7,2.39,-3.67,1.74,.36);
- for(let i=0;i<8;i++){
-  const a=i/8*Math.PI*2,x=Math.cos(a)*12,z=Math.sin(a)*10;
-  stripedPost(x,z,1.07);add(ball,'#ffe1a1',x,1.30,z,.14,.22,.14,0,0,true);
+ for(const stop of PATROL_STOPS){
+  const lx=stop.x+(stop.x>=0?-2.2:2.2),lz=stop.z+(stop.z>=0?-1.8:1.8);
+  stripedPost(lx,lz,1.25);add(ball,'#ffe1a1',lx,1.48,lz,.16,.24,.16,0,0,true);
  }
  const bulbs=[],clock={value:0};
  for(const [start,end] of [[[-5.9,3.9,-7.1],[.5,3.25,-7.2]],[[.5,3.25,-7.2],[6,3.8,-6.15]]]){

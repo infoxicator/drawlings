@@ -62,10 +62,11 @@ export function safariLandscape(road,zones){
   }
   place(leaves,x,y+height,z,1.9*size,(birch?1.36:.94)*size,1.95*size,canopy);
  }
- for(let i=0;i<100;i++){
-  const progress=(i+random())/100,side=i%2?1:-1;
+ for(let i=0;i<110;i++){
+  const progress=(i+random())/110,side=i%2?1:-1;
   road.roadside(point,progress,side*(9+random()*16));
   const {x,z}=point;
+  if(road.roadFrame(point).distance<6.5)continue;
   if(zones.some(zone=>Math.hypot(x-zone.x,z-zone.z)<8))continue;
   if(Math.hypot((x-road.lake.x)/road.lake.width,(z-road.lake.z)/road.lake.depth)<1.2)continue;
   if(i%2===0||progress>.51)tree(x,z,.74+random()*.64,progress>.54&&progress<.72);
@@ -76,16 +77,18 @@ export function safariLandscape(road,zones){
  }
  for(let i=0;i<1300;i++){
   const side=i%2?1:-1;
-  road.roadside(point,random(),side*(3.25+random()**2*14));
+  road.roadside(point,random(),side*(3.45+random()**2*14));
   const {x,z}=point;
+  if(road.roadFrame(point).distance<3.35)continue;
   if(Math.hypot((x-road.lake.x)/road.lake.width,(z-road.lake.z)/road.lake.depth)<1.02)continue;
   const size=.34+random()*.63;
   place(grass,x,point.y-.012,z,size,size*.73,size,i%4===0?'#a2a45b':'#7b8d4d',random()*6.28);
  }
  for(let i=0;i<24;i++){
-  road.roadside(point,i/24,28+random()*19);
-  const radius=10+random()*15;
-  place(hills,point.x,point.y-.8,point.z,radius,2.4+random()*5,radius*.76,'#9eaf82');
+  const angle=(i+.35)*Math.PI*2/24;
+  const x=Math.cos(angle)*(72+random()*18),z=Math.sin(angle)*(52+random()*14);
+  const y=courseHeight(x,z),radius=10+random()*15;
+  place(hills,x,y-.8,z,radius,2.4+random()*5,radius*.76,'#9eaf82');
  }
  return group;
 }

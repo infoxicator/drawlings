@@ -23,11 +23,11 @@ for(const viewport of [{width:820,height:1180},{width:1180,height:820}]){
     await expect.poll(()=>page.evaluate(start=>window.__littleOcean.dive.sub.position.toArray().some((v,i)=>Math.abs(v-start[i])>.28),start)).toBe(true);
     await page.mouse.up();await page.getByRole('button',{name:'Boost',exact:true}).tap();
     await expect(page.locator('.boost')).toBeDisabled();
-    for(let i=1;i<=3;i++){
+    for(let i=1;i<=5;i++){
       if(!await page.locator('.snack.in-range').count())await page.locator('.fish-contact').tap({force:true});
       await expect(page.locator('.snack')).toHaveClass(/in-range/);
       await page.getByRole('button',{name:'Snack',exact:true}).tap();
-      await expect(page.getByLabel(i+' of 3 fish fed')).toBeVisible();
+      await expect(page.getByLabel(i+' of 5 fish fed')).toBeVisible();
     }
     await page.getByRole('button',{name:'Dock',exact:true}).tap();
     await expect(page.getByRole('heading',{name:'Lunch delivered!'})).toBeVisible({timeout:25000});
@@ -38,7 +38,7 @@ for(const viewport of [{width:820,height:1180},{width:1180,height:820}]){
     await expect(page.locator('.wallet b')).toHaveText(String(balance-cost));
     await expect(page.getByRole('button',{name:equipment})).toBeDisabled();
     await page.getByRole('button',{name:'Next patrol'}).tap();
-    await expect(page.getByLabel('0 of 3 fish fed')).toBeVisible();
+    await expect(page.getByLabel('0 of 5 fish fed')).toBeVisible();
     await page.getByRole('button',{name:'Surface'}).tap();
     expect(await page.evaluate(f=>window.__littleOcean.fishObjects.includes(f),registered)).toBe(true);
     await page.reload();await page.getByRole('button',{name:'Submarine dive'}).tap();
@@ -69,7 +69,7 @@ test('an equipped patrol feeds wild fish in an empty tank and its hatchling retr
   });
   await expect(page.locator('.snack')).toHaveClass(/in-range/);
   await page.getByRole('button',{name:'Snack',exact:true}).tap();
-  await expect(page.getByLabel('1 of 3 fish fed')).toBeVisible();
+  await expect(page.getByLabel('1 of 5 fish fed')).toBeVisible();
 });
 
 test('coin trails and consecutive ring crossings credit the wallet and show point bursts',async({page})=>{
@@ -79,7 +79,7 @@ test('coin trails and consecutive ring crossings credit the wallet and show poin
     const {scene}=window.__littleOcean;
     return ['Treasure shell','Reef bubble gate','Delivery bubble gate'].map(name=>scene.getObjectsByProperty('name',name).length);
   });
-  expect(counts).toEqual([30,6,5]);
+  expect(counts).toEqual([48,8,5]);
   const wallet=page.locator('.wallet b');
   const balance=Number(await wallet.innerText());
   await page.evaluate(()=>{
@@ -154,7 +154,7 @@ test('Snack and Space launch multiple pellets while one delivery earns one meal'
   const activeFood=()=>page.evaluate(()=>window.__littleOcean.scene.getObjectByName('Patrol food').count);
   await snack.tap();
   await expect.poll(activeFood,{intervals:[25]}).toBe(3);
-  await expect(page.getByLabel('1 of 3 fish fed')).toBeVisible();
+  await expect(page.getByLabel('1 of 5 fish fed')).toBeVisible();
   await expect.poll(activeFood).toBe(0);
 
   const pad=await snack.boundingBox();
@@ -163,12 +163,11 @@ test('Snack and Space launch multiple pellets while one delivery earns one meal'
   await expect.poll(activeFood,{intervals:[25]}).toBeGreaterThanOrEqual(6);
   await page.mouse.up();
   await expect.poll(activeFood).toBe(0);
-  await expect(page.getByLabel('2 of 3 fish fed')).toBeVisible();
+  await expect(page.getByLabel('2 of 5 fish fed')).toBeVisible();
 
   await page.getByLabel('Interactive 3D aquarium with your hand-coloured fish').focus();
   await page.keyboard.down('Space');
   await expect.poll(activeFood,{intervals:[25]}).toBeGreaterThanOrEqual(6);
   await page.keyboard.up('Space');
-  await expect(page.getByLabel('3 of 3 fish fed')).toBeVisible();
-  await expect(page.getByRole('button',{name:'Dock',exact:true})).toBeVisible();
+  await expect(page.getByLabel('3 of 5 fish fed')).toBeVisible();
 });

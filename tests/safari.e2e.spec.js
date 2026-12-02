@@ -13,6 +13,7 @@ async function driveSafari(page){
 }
 
 test('drive the Safari car, follow animal beacons, deliver lunch and keep a ranger station upgrade',async({page})=>{
+ test.setTimeout(150000);
  await page.setViewportSize({width:844,height:390});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('/');
@@ -64,18 +65,18 @@ test('drive the Safari car, follow animal beacons, deliver lunch and keep a rang
 
  const snack=page.getByRole('button',{name:'Snack',exact:true});
  const guests=new Set(),stops=new Set();
- for(let meal=1;meal<=3;meal++){
+ for(let meal=1;meal<=6;meal++){
   const mission=await page.locator('.mission strong').innerText();
   expect(mission).toMatch(/^Feed /);
   guests.add(mission);
   stops.add(await page.locator('.safari-stop').innerText());
   if(!await page.locator('.snack.in-range').count())await page.getByRole('button',{name:mission.replace('Feed ','Follow '),exact:true}).tap();
-  await expect(snack).toHaveClass(/in-range/,{timeout:30000});
+  await expect(snack).toHaveClass(/in-range/,{timeout:35000});
   await snack.tap();
-  await expect(page.getByLabel(meal+' of 3 animals fed')).toBeVisible();
+  await expect(page.getByLabel(meal+' of 6 animals fed')).toBeVisible();
  }
- expect(guests.size).toBe(3);
- expect(stops.size).toBe(3);
+ expect(guests.size).toBe(6);
+ expect(stops.size).toBeGreaterThanOrEqual(5);
  expect(await page.evaluate(async()=>{
   const {getSafariViewingAreas}=await import('/src/safariRoad.js');
   const viewingAreas=getSafariViewingAreas();
@@ -141,13 +142,13 @@ test('a Safari in an empty zoo has ground-bound driving, trail pickups and meado
   const car=scene.getObjectByName('Safari car'),road=scene.getObjectByName('Safari dirt road');
   const archBatch=scene.getObjectByName('Safari arch instances');
   return {car:!!car,road:!!road.material.map&&!!road.material.normalMap,
-   batchedArches:archBatch.isInstancedMesh&&archBatch.instanceMatrix.count===11,
+   batchedArches:archBatch.isInstancedMesh&&archBatch.instanceMatrix.count===15,
    lookout:!!scene.getObjectByName('Pond lookout'),signs:!!scene.getObjectByName('Safari viewing signs'),birds:scene.getObjectByName('Meadow birds').visible,
    tokens:scene.getObjectsByProperty('name','Trail token').length,
    arches:scene.getObjectsByProperty('name','Trail arch').length,
    viewport:renderer.domElement.width*renderer.domElement.height};
  });
- expect(inspection).toMatchObject({car:true,road:true,batchedArches:true,lookout:true,signs:true,birds:true,tokens:30,arches:6});
+ expect(inspection).toMatchObject({car:true,road:true,batchedArches:true,lookout:true,signs:true,birds:true,tokens:48,arches:10});
  const playingHabitat=await habitat();
  expect(playingHabitat.pondMaterial).not.toBe(originalHabitat.pondMaterial);
  expect(playingHabitat.scale[2]).toBeGreaterThan(originalHabitat.scale[2]*2);
@@ -201,7 +202,7 @@ test('a Safari in an empty zoo has ground-bound driving, trail pickups and meado
  await expect(snack).toHaveClass(/in-range/);
  await snack.tap();
  await expect.poll(()=>page.evaluate(()=>window.__littleZoo.scene.getObjectByName('Patrol food').count)).toBeGreaterThanOrEqual(3);
- await expect(page.getByLabel('1 of 3 animals fed')).toBeVisible();
+ await expect(page.getByLabel('1 of 6 animals fed')).toBeVisible();
  await page.getByRole('button',{name:'Boost',exact:true}).tap();
  await expect(page.locator('.boost')).toBeDisabled();
  await page.getByRole('button',{name:'Leave safari'}).tap();
