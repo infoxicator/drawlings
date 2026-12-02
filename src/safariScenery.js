@@ -71,9 +71,14 @@ function place(position){
 
 function animalClearance(animal){return 1.18+animal.group.scale.x*.45;}
 
-function approachesObstacle(position,previous,center,radius){
- const distance=Math.hypot(position.x-center.x,position.z-center.z);
- return distance<radius&&distance<Math.hypot(previous.x-center.x,previous.z-center.z);
+function slideAroundObstacle(position,center,radius){
+ const dx=position.x-center.x,dz=position.z-center.z;
+ const distance=Math.hypot(dx,dz);
+ if(distance>=radius)return;
+ if(distance<.001){position.x=center.x+radius;return;}
+ const scale=radius/distance;
+ position.x=center.x+dx*scale;
+ position.z=center.z+dz*scale;
 }
 
 function trailDog(){
@@ -116,8 +121,8 @@ function trailDog(){
 export function createSafariWorld(shadowTexture,model){
  const car=safariCar(shadowTexture,model),base=rangerStation(),road=createSafariRoad();
  const lookout=pondLookout();
- road.roadside(lookout.position,.543,-4.35);
- lookout.rotateY(Math.PI);
+ road.roadside(lookout.position,.49,-4.35);
+ lookout.lookAt(road.lake.x,lookout.position.y,road.lake.z);
  const zones=getSafariViewingAreas().map(area=>({...area,occupancy:0}));
  road.group.add(lookout,safariLandscape(road,zones));
  const signs=safariCourseSigns(zones.map(area=>{
@@ -197,12 +202,12 @@ export function createSafariWorld(shadowTexture,model){
    return out;
   },
   constrain(position,previous,animals){
+   slideAroundObstacle(position,base.group.position,1.55);
+   slideAroundObstacle(position,lookout.position,1.05);
+   for(const animal of animals){
+    if(!animal.fly)slideAroundObstacle(position,animal.group.position,animalClearance(animal));
+   }
    place(position);
-   if(approachesObstacle(position,previous,base.group.position,1.55)||
-    approachesObstacle(position,previous,lookout.position,1.05)||
-    animals.some(animal=>!animal.fly&&approachesObstacle(
-     position,previous,animal.group.position,animalClearance(animal)
-    )))place(position.copy(previous));
   },
   guideDirection(out,position,waypoint,animals){
    out.set(waypoint.x-position.x,0,waypoint.z-position.z);
@@ -224,8 +229,15 @@ export function createSafariWorld(shadowTexture,model){
    return out.normalize();
   },
   tokenPosition(out,trail,step){
-   road.sample(out,(trail+.31+step*.14)/6);
+   road.sample(out,(trail+.18+step*.11)/8);
    out.y+=.60;
+  },
+  archPosition(out,heading,index,total){
+   const progress=(index+.5)/total;
+   road.sample(out,progress);
+   const ahead=road.sample(new THREE.Vector3(),progress+.012);
+   heading.set(ahead.x-out.x,0,ahead.z-out.z).normalize();
+   return place(out);
   },
   route(start,end,returning){
    const goal=place(end.clone());

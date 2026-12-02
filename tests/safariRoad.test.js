@@ -14,9 +14,10 @@ test('the Safari road follows the terrain and gives cars a speed advantage over 
   previous.copy(point);
   assert.ok(Math.abs(point.y-courseHeight(point.x,point.z))<1e-8);
   assert.ok(Math.hypot((point.x/COURSE_SCALE_X-5)/3.7,(point.z/COURSE_SCALE_Z-.8)/2.6)>=1,'the road stays clear of the pond');
+  assert.ok(Math.abs(point.x/COURSE_SCALE_X)<=10&&point.z/COURSE_SCALE_Z>=-4,'the road stays on the flat meadow without clipping the terrain rim');
   assert.equal(road.speedFactor(point),1);
  }
- assert.ok(length>275&&length<325,'the course is three to four times longer than the old 84 m loop');
+ assert.ok(length>325&&length<385,'the expanded winding rally course is ~345 m long');
  assert.equal(road.speedFactor(road.roadside(point,.20,ROAD_HALF_WIDTH-.3)),1);
  assert.ok(road.speedFactor(point.set(-3,0,.5))<.8);
 });
@@ -26,7 +27,7 @@ test('assisted steering can take a short route across the sampling seam',()=>{
  const start=road.sample(new Vector3(),.96),end=road.sample(new Vector3(),.08);
  const route=[start,...road.route(start,end)];
  const distance=route.slice(1).reduce((sum,point,i)=>sum+point.distanceTo(route[i]),0);
- assert.ok(distance<38,'crossing the seam stays on the shorter side of the loop');
+ assert.ok(distance<55,'crossing the seam stays on the shorter side of the loop');
  assert.ok(route.at(-1).distanceTo(end)<1e-8);
 });
 
