@@ -26,7 +26,7 @@ try {
     await expect(page.getByText('Automatically aligned from all four corner markers.')).toBeVisible();
     const name = 'Signature ' + type;
     await page.locator('#fish-name').fill(name);
-    await page.getByRole('button', {name: 'Visit Little North Pole'}).click();
+    await page.getByRole('button', {name: 'Add to the village'}).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await page.reload();
     await village.click();

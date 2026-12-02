@@ -10,7 +10,7 @@ for(const type of CHRISTMAS_TYPES)for(const exposure of ['pale','glare','curl','
   await page.getByRole('button',{name:'Bring a friend to life'}).click();
   await page.getByLabel('Upload coloured Christmas template').setInputFiles({name:'indoor.jpg',mimeType:'image/jpeg',buffer:Buffer.from(jpeg.split(',')[1],'base64')});
   await expect(page.getByText('Automatically aligned from all four corner markers.')).toBeVisible();
-  const name='Indoor '+type;await page.locator('#fish-name').fill(name);await page.getByRole('button',{name:'Visit Little North Pole'}).click();
+  const name='Indoor '+type;await page.locator('#fish-name').fill(name);await page.getByRole('button',{name:'Add to the village'}).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);await page.reload();await village();
   await page.waitForFunction(n=>window.__littleChristmas?.animals.some(a=>a.f.name===n&&a.texture),name);
   const result=await page.evaluate(async({name,reference})=>{
@@ -21,7 +21,7 @@ for(const type of CHRISTMAS_TYPES)for(const exposure of ['pale','glare','curl','
    return {type,panels:panelMarks(a,phoneMark),colour:await measurePhoneColour(type,reference,a.f.artwork),
     views:await compareTransferredInk(a,reference,window.__littleChristmas.renderer,pose=>measureOrbitMarks(pose,phoneMark))};
   },{name,reference});
-  await page.getByRole('button',{name:/My Christmas friends/}).click();await page.getByRole('button',{name:new RegExp(name)}).click();
+  await page.getByRole('button',{name:'Collection',exact:true}).click();await page.getByRole('button',{name:new RegExp(name)}).click();
   const canvas=page.locator('.detail-preview [data-ready=true] canvas');await canvas.waitFor();
   const rect=await canvas.boundingBox();await page.mouse.move(rect.x+rect.width*.65,rect.y+rect.height*.55);await page.mouse.down();
   await page.mouse.move(rect.x+rect.width*.31,rect.y+rect.height*.55,{steps:8});await page.mouse.up();

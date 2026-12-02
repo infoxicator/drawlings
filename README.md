@@ -1,6 +1,6 @@
-# Little Ocean
+# Drawlings
 
-An aquarium where children's drawings become swimming 3D ocean friends. The fish, dolphin, jellyfish and reef were modelled and exported using the **MCP for Blender** server and its `execute_blender_code` tool.
+A drawing game where children's artwork comes to life in three 3D worlds: the Aquarium, Zoo and Christmas village. The fish, dolphin, jellyfish and reef were modelled and exported using the **MCP for Blender** server and its `execute_blender_code` tool.
 
 ## Run
 
@@ -125,7 +125,7 @@ Previously printed version-4 QR sheets still identify their model and offer the 
 
 `tests/markers.test.js` checks geometric fitting, rejection cases and real printed-photo marker observations across rotation, resizing and JPEG compression. `tests/fixtures/markerPhotos.js` supplies browser fixtures with handwriting, perspective, four rotations, a blue cast and missing markers; `tests/markers.e2e.spec.js` exercises these plus upload, 3D texture transfer, movement and reload persistence. Legacy QR regressions remain in `tests/e2e.spec.js`.
 
-### Little Zoo
+### Zoo
 
 Open **Zoo** in the navigation for a separate meadow with zebra, lion, pangolin,
 elephant, buffalo, rhino, butterfly and eagle. Its colouring sheets and drawing/photo
@@ -140,7 +140,7 @@ paper coordinates as the skeleton walks or flies. The eagle unfolds its printed
 wings into flight space, and the butterfly uses the sheet as its overhead view.
 Children's drawings replace the sample coat, including the printed eyes and mouth.
 
-Open an animal in **My animals** to inspect it. Drag to orbit and scroll or
+Open an animal in **Collection** to inspect it. Drag to orbit and scroll or
 pinch to zoom. The six land animals use planted feet and a shared skin across
 their joints. The eagle alternates wingbeats and glides while banking in turns.
 
@@ -175,9 +175,9 @@ model without stretching the drawing. Current marker sheets align automatically.
 `npm test` verifies the exported paint coordinates, template bounds, both marker
 generations, and the skinned wings carrying the butterfly's spots.
 
-### Little North Pole
+### Christmas
 
-Open **Christmas** to visit the snowy workshop village. Download the eight-sheet A4 PDF or all eight PNGs in a ZIP, draw in the creator, or photograph a coloured sheet with its four corner markers visible. **My Christmas friends** keeps the drawings on this device and opens each model for orbit inspection.
+Open **Christmas** to visit the snowy workshop village. Download the eight-sheet A4 PDF or all eight PNGs in a ZIP, draw in the creator, or photograph a coloured sheet with its four corner markers visible. **Collection** keeps the drawings on this device and opens each model for orbit inspection.
 
 **Sleigh patrol** uses WASD, arrow keys or the touch helm. Shift boosts, and Space or the Feed button tosses a candy cane to the friend marked by the beacon. Each patrol has four rounds, starting with 12 feeding stops and growing to 16 and then 20 as you complete trips. The route visits each friend before repeating. Collect stars and fly through rings on the way back to the workshop, where feeding friends earns stars for faster runners, a star sprite and a longer-range candy cane sack.
 

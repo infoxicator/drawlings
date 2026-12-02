@@ -25,10 +25,10 @@ for(const [name,engine] of Object.entries({chromium,webkit,firefox})){
   await button('Christmas').click();await button('Bring a friend to life').click();
   await page.getByLabel('Upload coloured Christmas template').setInputFiles('output/verification/christmas/round-six/santa-photo.jpg');
   await page.getByText('Automatically aligned from all four corner markers.').waitFor();
-  await page.locator('#fish-name').fill('Mia’s Santa');await button('Visit Little North Pole').click();
+  await page.locator('#fish-name').fill('Mia’s Santa');await button('Add to the village').click();
   await page.getByRole('dialog').waitFor({state:'hidden'});
   await page.reload();await button('Christmas').click();
-  await page.getByRole('button',{name:/My Christmas friends/}).click();
+  await page.getByRole('button',{name:'Collection',exact:true}).click();
   await page.getByRole('button',{name:/Mia’s Santa/}).click();
   await page.locator('.detail-preview [data-ready=true] canvas').waitFor();
   await page.waitForFunction(()=>!!window.portrait);

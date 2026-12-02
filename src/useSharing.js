@@ -95,7 +95,7 @@ export default function useSharing(localFish,localLoaded){
   localStorage.setItem(OWNER,JSON.stringify(next));
   await queueFish(next.id,fishRef.current);connect(next);void refresh();
  }
- function join(value){const next=parseShareLink(value);if(!next)throw new Error('Please enter a complete Little Ocean aquarium link.');const owner=read(OWNER);connect(owner?.id===next.id&&owner.token===next.token?owner:next);void refresh();}
+ function join(value){const next=parseShareLink(value);if(!next)throw new Error('Please enter a complete aquarium viewing link.');const owner=read(OWNER);connect(owner?.id===next.id&&owner.token===next.token?owner:next);void refresh();}
  function leave(){connect(null);cache.current=[];setSharedFish([]);if(parseShareLink(location.href)){const url=new URL(location.href);url.hash='';history.replaceState(null,'',url);}}
  return {configured:cloudConfigured,connection,sharedFish,status,error,pending,start,join,leave,refresh,
   ownerAquarium:connection?.mode==='owner'?connection.id:undefined,

@@ -40,7 +40,7 @@ try{
    assert(zoo.some(p=>p.includes('zoo-definitions')));assert(!zoo.some(p=>christmasFiles.test(p)||christmasModels.includes(p)));
   }
   await page.getByRole('button',{name:'Christmas',exact:true}).click();
-  await page.getByRole('region',{name:'Your Little North Pole habitat'}).waitFor();
+  await page.getByRole('region',{name:'Snowy village'}).waitFor();
   const winter=await record(direct?'christmasDirect':'christmas','[data-animal-count="8"][data-ready=true]');
   assert(winter.some(p=>p.includes('christmas-definitions'))&&winter.some(p=>p.includes('christmasScene')));
   assert(christmasModels.every(p=>winter.includes(p)));assert(!winter.some(p=>/sleighPatrol|santa-sleigh/.test(p)||zooFiles.test(p)));
