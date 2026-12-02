@@ -1,5 +1,5 @@
 import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {ArrowUp,ChevronLeft,ChevronsUp,Compass,Crosshair,Flag,Fish,Radio,Volume2,VolumeX,Shell,Ship,Utensils,Check,Navigation,Maximize,Minimize,CarFront,Leaf,Gift,Star,Snowflake} from 'lucide-react';
+import {ArrowUp,ChevronLeft,ChevronsUp,Compass,Crosshair,Flag,Fish,Radio,Volume2,VolumeX,Shell,Ship,Utensils,Check,Navigation,Maximize,Minimize,CarFront,Leaf,CandyCane,Star,Snowflake} from 'lucide-react';
 import {stageIsFullscreen,toggleStageFullscreen} from './stageFullscreen.js';
 import {playPatrolCue} from './diveScenery.js';
 import {EQUIPMENT,SAFARI_EQUIPMENT,SLEIGH_EQUIPMENT} from './diveProgress.js';
@@ -10,7 +10,7 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
   const touchHelm=window.matchMedia('(pointer:coarse)').matches||
     (navigator.maxTouchPoints>0&&window.matchMedia('(max-width:760px)').matches);
   const sleighHint=christmas&&!touchHelm
-    ?'WASD or arrows to fly · Shift to boost · Space to deliver':'Steer with the helm or tap the beacon';
+    ?'WASD or arrows to fly · Shift to boost · Space to feed':'Steer with the helm or tap the beacon';
   const equipment=christmas?SLEIGH_EQUIPMENT:safari?SAFARI_EQUIPMENT:EQUIPMENT;
   const [view,setView]=useState(null),[loading,setLoading]=useState(false),[error,setError]=useState('');
   const [fullscreen,setFullscreen]=useState(false),[fullscreenError,setFullscreenError]=useState('');
@@ -155,10 +155,11 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
         <ChevronLeft size={19}/><span>{leaveLabel}</span>
       </button>
       <div className="mission">
-        <div className="mission-type"><span className="signal"/> {christmas?'Gift delivery':safari?'Safari patrol':'Reef patrol'} <span> / {String(view.trips+(docked?0:1)).padStart(2,'0')}</span></div>
-        <strong>{docked?'Patrol complete':home?(christmas?'Return to the workshop':safari?'Return to the ranger station':'Return to the supply buoy'):(christmas?'Deliver to ':'Feed ')+view.name}</strong>
-        {view.stop&&<small className="safari-stop">{view.stop}</small>}
-        <div className="meal-meter" aria-label={view.fed+' of '+view.quota+' '+guest+(christmas?' visited':' fed')}>{Array.from({length:view.quota},(_,i)=><i key={i} className={i<view.fed?'filled':''}/>)}</div>
+        <div className="mission-type"><span className="signal"/> {christmas?'Candy cane patrol':safari?'Safari patrol':'Reef patrol'} <span> / {String(view.trips+(docked?0:1)).padStart(2,'0')}</span></div>
+        <strong>{docked?'Patrol complete':home?(christmas?'Return to the workshop':safari?'Return to the ranger station':'Return to the supply buoy'):'Feed '+view.name}</strong>
+        {view.stop&&<small className="safari-stop">{view.stop}{christmas&&' · Round '+view.round+'/'+view.rounds}</small>}
+        {christmas?<div className="cane-progress"><progress value={view.fed} max={view.quota} aria-label="Candy canes given"/><span>{view.fed}/{view.quota}</span></div>:
+          <div className="meal-meter" aria-label={view.fed+' of '+view.quota+' '+guest+' fed'}>{Array.from({length:view.quota},(_,i)=><i key={i} className={i<view.fed?'filled':''}/>)}</div>}
         {overland&&!docked&&<button className="mission-guide" aria-pressed={view.pilot}
           aria-label={'Follow '+view.name} onClick={()=>engine()?.guide()}><Navigation size={14}/></button>}
       </div>
@@ -186,7 +187,7 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
       </button></div>
       <div className="patrol-feedback" role="status">{view.message}</div>
       <div className="pilot-panel"><div className="helm-group">
-        <button className="helm" aria-description={christmas?'Press Enter to steer with arrow keys or WASD. Shift boosts and Space delivers a gift.':undefined} onClick={e=>{if(christmas&&e.detail===0)controlRef.current?.state.renderer.domElement.focus({preventScroll:true});}} aria-label={christmas?'Steer sleigh. Hold to glide, slide to turn':safari?'Steering. Hold to drive, slide to turn or reverse':'Helm. Hold to cruise, slide to turn or dive'} onPointerDown={e=>{e.preventDefault();stickPointer.current=e.pointerId;e.currentTarget.setPointerCapture(e.pointerId);drive(e);}} onPointerMove={drive} onLostPointerCapture={release} onKeyDown={e=>{if(e.key==='Enter'){engine()?.guide();}}}>
+        <button className="helm" aria-description={christmas?'Press Enter to steer with arrow keys or WASD. Shift boosts and Space tosses a candy cane.':undefined} onClick={e=>{if(christmas&&e.detail===0)controlRef.current?.state.renderer.domElement.focus({preventScroll:true});}} aria-label={christmas?'Steer sleigh. Hold to glide, slide to turn':safari?'Steering. Hold to drive, slide to turn or reverse':'Helm. Hold to cruise, slide to turn or dive'} onPointerDown={e=>{e.preventDefault();stickPointer.current=e.pointerId;e.currentTarget.setPointerCapture(e.pointerId);drive(e);}} onPointerMove={drive} onLostPointerCapture={release} onKeyDown={e=>{if(e.key==='Enter'){engine()?.guide();}}}>
           <span className="helm-tick north"/><span className="helm-tick east"/><span className="helm-tick south"/><span className="helm-tick west"/><span className="helm-thumb" ref={thumb}><Navigation size={28}/></span>
         </button><small>{christmas?'Hold to glide':safari?'Hold to drive':'Hold to pilot'}</small></div>
         <div className="action-group">
@@ -198,16 +199,16 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
               onPointerUp={releaseSnack} onPointerCancel={releaseSnack} onLostPointerCapture={releaseSnack}
               onKeyDown={snackKey} onKeyUp={snackKey} onBlur={()=>engine()?.setSnackHeld(false)}
               onClick={e=>{if(e.detail===0)engine()?.shoot();}}>
-              {christmas?<Gift size={29}/>:<Utensils size={29}/>}<span>{christmas?'Deliver':'Snack'}</span>
+              {christmas?<CandyCane size={29}/>:<Utensils size={29}/>}<span>{christmas?'Feed':'Snack'}</span>
             </button>}
         </div>
       </div>
-      <div className="pilot-tip">{view.pilot?'Following beacon':home?(safari?'Park to collect your bonus':'Dock to collect your bonus'):view.range?(christmas?'Tap Deliver to give a present':'Tap or hold Snack to feed'):christmas?sleighHint:safari?(view.offTrail?'Follow the dirt road for more speed':'Drive closer or tap the mission to follow'):'Pilot closer or tap the fish beacon'}</div>
+      <div className="pilot-tip">{view.pilot?'Following beacon':home?(safari?'Park to collect your bonus':'Dock to collect your bonus'):view.range?(christmas?'Tap Feed to toss a candy cane':'Tap or hold Snack to feed'):christmas?sleighHint:safari?(view.offTrail?'Follow the dirt road for more speed':'Drive closer or tap the mission to follow'):'Pilot closer or tap the fish beacon'}</div>
     </>}
-    {docked&&<section className="patrol-dock" aria-label={dockLabel}><div className="dock-stamp"><Flag/></div><p>{dockLabel}</p><h2>{christmas?'Presents delivered!':'Lunch delivered!'}</h2><div className="payout"><Currency size={17}/> {view.earned} {currency} earned</div>
-      {christmas&&<div className="sleigh-tally">{view.fed} gifts delivered · {view.rings} {view.rings===1?'ring':'rings'} flown</div>}
+    {docked&&<section className="patrol-dock" aria-label={dockLabel}><div className="dock-stamp"><Flag/></div><p>{dockLabel}</p><h2>{christmas?'Feeding route complete!':'Lunch delivered!'}</h2><div className="payout"><Currency size={17}/> {view.earned} {currency} earned</div>
+      {christmas&&<div className="sleigh-tally">{view.fed} candy canes given · {view.rings} {view.rings===1?'ring':'rings'} flown</div>}
       <div className="equipment">{equipment.map(item=><button key={item.id} disabled={view[item.id]||view.shells<item.cost} onClick={()=>engine()?.buy(item.id)}>
-        {item.id==='motor'?<ChevronsUp/>:item.id==='buddy'?(christmas?<Star/>:<Fish/>):christmas?<Gift/>:<Radio/>}<span><b>{item.name}</b><small>{item.benefit}</small></span><em>{view[item.id]?<Check aria-label="Installed"/>:<><Currency size={14}/>{item.cost}</>}</em>
+        {item.id==='motor'?<ChevronsUp/>:item.id==='buddy'?(christmas?<Star/>:<Fish/>):christmas?<CandyCane/>:<Radio/>}<span><b>{item.name}</b><small>{item.benefit}</small></span><em>{view[item.id]?<Check aria-label="Installed"/>:<><Currency size={14}/>{item.cost}</>}</em>
       </button>)}</div><button className="next-patrol" onClick={()=>engine()?.again()}>Next patrol <ArrowUp size={17}/></button></section>}
   </div>;
 }

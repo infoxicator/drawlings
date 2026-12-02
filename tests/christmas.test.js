@@ -100,7 +100,7 @@ test('a rotated star ring rewards passage through its opening in either directio
  assert.equal(cross([2,2,2.5],[7,2,2.5]),false);
 });
 
-test('the next delivery beacon publishes its own range as soon as a gift lands',async()=>{
+test('the next delivery beacon publishes its own range as soon as a candy cane lands',async()=>{
  const {Group,Scene}=await import('three');
  const {createSleighPatrol}=await import('../src/sleighPatrol.js');
  const {loadLog,saveLog,SLEIGH_LOG}=await import('../src/diveProgress.js');
@@ -145,7 +145,7 @@ test('the sleigh starts with a family drawing on later trips and relays cue and 
  const flight=createSleighPatrol({vehicle,scene,aspect:1.5,residents:()=>friends,
   onChange:v=>{hud=v;},cue:k=>cues.push(k),onReward:n=>awards.push(n)});
  try{
-  assert.equal(hud.name,'Mia');assert.equal(hud.quota,4);assert.ok(hud.stop);
+  assert.equal(hud.name,'Mia');assert.equal(hud.quota,16);assert.ok(hud.stop);
   assert.ok(scene.getObjectsByProperty('name','Delivery star ring').some(o=>o.visible));
   const launch=vehicle.position.clone(),camera=flight.camera.clone(),orientation=vehicle.quaternion.clone();
   const probe=camera.clone();
@@ -193,4 +193,29 @@ test('both drawn eyes are visible from directly ahead of the bear, reindeer and 
   const center=side=>(side[0]+side.at(-1))/2;
   assert.ok(Math.abs(center(visible[0])+center(visible[1]))<32,type+' eyes flank its centerline');
  }
+});
+
+test('experienced sleigh pilots feed 20 times across four rounds before the workshop opens',async()=>{
+ const {Group,Scene}=await import('three');
+ const {createSleighPatrol}=await import('../src/sleighPatrol.js');
+ const {loadLog,saveLog,SLEIGH_LOG}=await import('../src/diveProgress.js');
+ const original=loadLog(SLEIGH_LOG),scene=new Scene(),vehicle=new Group();
+ const friends=['Elf','Penguin','Owl'].map((name,i)=>{
+  const group=new Group();group.position.set(i*4-4,0,i);return {f:{name},group};
+ });
+ const fed=[];let hud;
+ saveLog({trips:4},SLEIGH_LOG);
+ const patrol=createSleighPatrol({scene,vehicle,aspect:1.5,residents:()=>friends,onChange:v=>{hud=v;},greet:a=>fed.push(a)});
+ try{
+  for(let i=0;i<20;i++){
+   assert.equal(hud.quota,20);assert.equal(hud.round,1+Math.floor(i/5));assert.equal(hud.phase,'feed');
+   const friend=friends.find(a=>a.f.name===hud.name);
+   vehicle.position.copy(friend.group.position);patrol.update(1/60);
+   patrol.shoot();assert.equal(scene.getObjectByName('Candy cane treat').visible,true);
+   for(let frame=0;frame<38;frame++)patrol.update(1/60);
+   assert.equal(hud.fed,i+1);assert.equal(fed[i],friend);
+   if(i%3===2)assert.equal(new Set(fed.slice(i-2)).size,3);
+  }
+  assert.equal(hud.phase,'return');
+ }finally{patrol.dispose();saveLog(original,SLEIGH_LOG);}
 });
