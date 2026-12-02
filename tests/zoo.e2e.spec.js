@@ -4,7 +4,7 @@ test('a coloured animal previews, walks into the meadow, and keeps its artwork i
  await page.goto('/');
  await page.getByRole('button',{name:'Zoo',exact:true}).click();
  await page.getByRole('button',{name:'Bring an animal to life'}).click();
- await page.getByRole('button',{name:'Draw right here'}).click();
+ await page.getByRole('button',{name:'Draw on screen'}).click();
  await page.locator('.type-card').filter({hasText:'Zebra'}).click();
  await page.getByRole('button',{name:'Start colouring'}).click();
  const sheet=page.getByLabel('Draw colours and handwriting on your animal');
@@ -24,7 +24,7 @@ test('a coloured animal previews, walks into the meadow, and keeps its artwork i
   a.model.traverse(o=>{if(o.isMesh&&o.name.startsWith('Paint_'))painted.push(o);});
   return painted.length>0&&painted.every(o=>o.material.map===a.texture&&a.texture.channel===2&&o.geometry.hasAttribute('uv2'));
  })).toBe(true);
- await page.getByRole('button',{name:/My animals/}).click();
+ await page.getByRole('button',{name:'Collection',exact:true}).click();
  await page.getByRole('button',{name:/Pencil Zebra/}).click();
  await expect(page.locator('.detail-preview [data-ready="true"]')).toBeVisible();
 });
@@ -159,7 +159,7 @@ for(const type of ['elephant','rhino','buffalo','lion','zebra','pangolin','eagle
    const {animals,renderer}=window.__littleZoo,a=animals.find(a=>a.f.name===name);
    return {type:a.f.type,version:a.f.modelVersion,...await compareTransferredInk(a,mask,renderer)};
   },{mask,name});
-  await page.getByRole('button',{name:/My animals/}).click();
+  await page.getByRole('button',{name:'Collection',exact:true}).click();
   await page.getByRole('button',{name:new RegExp(name)}).click();
   const zoom=page.locator('.detail-preview [data-ready="true"] canvas');
   await expect(zoom).toBeVisible();
@@ -294,7 +294,7 @@ for(const type of ['elephant','rhino','buffalo','lion','zebra','pangolin','eagle
    const {animals,renderer}=window.__littleZoo;
    return compareTransferredInk(animals.find(a=>a.f.name===name),reference,renderer,measurePrintedPose);
   },{reference,name});
-  await page.getByRole('button',{name:/My animals/}).click();
+  await page.getByRole('button',{name:'Collection',exact:true}).click();
   await page.getByRole('button',{name:new RegExp(name)}).click();
   const zoom=page.locator('.detail-preview [data-ready="true"] canvas');
   await expect(zoom).toBeVisible();

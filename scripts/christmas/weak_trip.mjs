@@ -21,7 +21,7 @@ try{
  }
  await btn('Play winter chimes').tap();await expect(btn('Mute winter chimes')).toHaveAttribute('aria-pressed','true');
  await btn('Sleigh patrol').tap();await btn('Leave sleigh').waitFor();
- const canvas=p.getByLabel('Interactive 3D North Pole'),stage=p.getByRole('region',{name:'Your Little North Pole habitat'});
+ const canvas=p.getByLabel('Interactive 3D North Pole'),stage=p.getByRole('region',{name:'Snowy village'});
  log.adapter=await canvas.evaluate(c=>{const g=c.getContext('webgl2');return g.getParameter(g.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL);});
  if(!log.adapter.includes('SwiftShader'))throw Error(log.adapter);
  log.vehicle=await p.evaluate(()=>performance.getEntriesByType('resource').map(r=>new URL(r.name).pathname).find(path=>path.startsWith('/models/santa-sleigh')));

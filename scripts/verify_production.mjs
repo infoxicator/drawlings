@@ -33,7 +33,7 @@ try {
   await page.reload();
   await expect(ocean).toHaveAttribute('data-ready', 'true', { timeout: 30000 });
   await expect(ocean).toHaveAttribute('data-fish-count', '9');
-  await page.getByRole('button', { name: /^My fish/ }).click();
+  await page.getByRole('button', { name: 'Collection', exact: true }).click();
   await page.getByRole('button', { name: 'Your creations' }).click();
   await expect(page.getByRole('button', { name: /Mia Production/ })).toBeVisible();
   if (errors.length || failed.length) throw new Error(JSON.stringify({ errors, failed }));

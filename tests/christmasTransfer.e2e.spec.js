@@ -30,7 +30,7 @@ for(const type of CHRISTMAS_TYPES){
   });
   await expect(page.getByText('Automatically aligned from all four corner markers.')).toBeVisible();
   await page.locator('#fish-name').fill(name);
-  await page.getByRole('button',{name:'Visit Little North Pole'}).click();
+  await page.getByRole('button',{name:'Add to the village'}).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await village(page);
   await page.waitForFunction(name=>window.__littleChristmas.animals.some(a=>a.f.name===name&&a.texture),name);
@@ -43,7 +43,7 @@ for(const type of CHRISTMAS_TYPES){
     measurePrintedPose(pose,(...pixels)=>measureSignature(a.f.type,...pixels))),
     projection:await compareTransferredInk(a,reference,renderer,measureOrbitMarks),panels:panelMarks(a)};
   },{name,reference});
-  await page.getByRole('button',{name:/My Christmas friends/}).click();
+  await page.getByRole('button',{name:'Collection',exact:true}).click();
   await page.getByRole('button',{name:new RegExp(name)}).click();
   const canvas=page.locator('.detail-preview [data-ready="true"] canvas');
   await expect(canvas).toBeVisible();

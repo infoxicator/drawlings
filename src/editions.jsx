@@ -1,5 +1,6 @@
 import React,{lazy,Suspense} from 'react';
 import {loadDrawings} from './loadDrawings.js';
+import {WORLDS} from './WorldUI.jsx';
 
 async function loadEdition(habitat,scenePromise){
  const [page,scene,rewards]=await Promise.all([import('./ZooPage.jsx'),scenePromise,
@@ -15,7 +16,9 @@ export class EditionBoundary extends React.Component{
  state={failed:false};
  static getDerivedStateFromError(){return {failed:true};}
  render(){
-  if(this.state.failed)return <p role="alert">This habitat could not load. <button onClick={()=>location.reload()}>Reload</button></p>;
-  return <Suspense fallback={<p role="status">Opening the habitat…</p>}>{this.props.children}</Suspense>;
+  const {world,children}=this.props;
+  const label=WORLDS[world].label;
+  if(this.state.failed)return <p className="edition-status" role="alert">Couldn’t open {label}. <button className="outline-button" onClick={()=>location.reload()}>Reload</button></p>;
+  return <Suspense fallback={<p className="edition-status" role="status">Opening {label}…</p>}>{children}</Suspense>;
  }
 }

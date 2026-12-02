@@ -9,7 +9,7 @@ async function openVillage(page){
 test('four candy cane rounds visit the Christmas friends before returning to the workshop',async({page},info)=>{
  test.setTimeout(240000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));await openVillage(page);
- const stage=page.getByRole('region',{name:'Your Little North Pole habitat'});
+ const stage=page.getByRole('region',{name:'Snowy village'});
  const portrait=name=>stage.screenshot({path:info.outputPath(name+'.png')});
  await portrait('village');
  const chimes=page.getByRole('button',{name:'Play winter chimes'});
@@ -91,10 +91,10 @@ test('four candy cane rounds visit the Christmas friends before returning to the
  expect(errors).toEqual([]);
 });
 test('a coloured, rotated Christmas photo aligns, persists and reopens in the orbit inspector',async({page})=>{
- await openVillage(page);await page.getByRole('button',{name:'Christmas colouring sheets'}).click();
+ await openVillage(page);await page.getByRole('button',{name:'Colouring sheets'}).click();
  await expect(page.getByRole('button',{name:'Print sheet'})).toHaveCount(8);
- await expect(page.getByRole('link',{name:'PNG',exact:true})).toHaveCount(8);
- for(const [label,filename] of [['Download all 8 sheets · PDF','little-north-pole-colouring-pack.pdf'],['All 8 PNGs · ZIP','little-north-pole-png-pack.zip']]){
+ await expect(page.getByRole('link',{name:/^Download .* PNG$/})).toHaveCount(8);
+ for(const [label,filename] of [['All sheets (PDF)','little-north-pole-colouring-pack.pdf'],['All PNGs (ZIP)','little-north-pole-png-pack.zip']]){
   const download=page.waitForEvent('download');await page.getByRole('link',{name:label}).click();
   const file=await download;expect(await file.failure()).toBeNull();expect(file.suggestedFilename()).toBe(filename);
  }
@@ -115,7 +115,7 @@ test('a coloured, rotated Christmas photo aligns, persists and reopens in the or
  await expect(page.getByText('Automatically aligned from all four corner markers.')).toBeVisible();
  await expect(page.locator('.review-preview [data-ready=true]')).toBeVisible();
  expect(await page.evaluate(()=>window.endScanReadCheck())).toEqual({photoReads:0,openedCornerEditor:false});
- await page.locator('#fish-name').fill('Mia’s snowman');await page.getByRole('button',{name:'Visit Little North Pole'}).click();
+ await page.locator('#fish-name').fill('Mia’s snowman');await page.getByRole('button',{name:'Add to the village'}).click();
  await expect(page.getByRole('dialog')).toHaveCount(0);
  await page.waitForFunction(()=>window.__littleChristmas?.animals.length===9);
  expect(await page.evaluate(()=>new Set(window.__littleChristmas.animals.map(a=>a.home.toArray().join(','))).size)).toBe(9);
@@ -127,14 +127,17 @@ test('a coloured, rotated Christmas photo aligns, persists and reopens in the or
  });
  expect(marks[0][0]).toBeGreaterThan(marks[0][1]*1.3);
  expect(marks[1][1]).toBeGreaterThan(marks[1][0]*1.5);
- await openVillage(page);await page.getByRole('button',{name:/My Christmas friends · 9/}).click();
+ await openVillage(page);await page.getByRole('button',{name:'Collection',exact:true}).click();
+ await expect(page.getByRole('region',{name:'Christmas collection'}).getByRole('button')).toHaveCount(9);
  await page.getByRole('button',{name:/Mia’s snowman/}).click();
  await expect(page.getByRole('dialog').locator('[data-ready=true]')).toBeVisible();
- await page.getByLabel('Close animal details').click();await page.getByRole('button',{name:/My fish/}).first().click();
+ await page.getByLabel('Close friend details').click();
+ await page.getByRole('navigation',{name:'Worlds'}).getByRole('button',{name:'Aquarium'}).click();
+ await page.getByRole('navigation',{name:'Aquarium views'}).getByRole('button',{name:'Collection'}).click();
  await expect(page.getByRole('button',{name:/Mia’s snowman/})).toHaveCount(0);
 });
 test('all eight isolated coats carry the scanned handwriting into WebGL',async({page},info)=>{
- await openVillage(page);await page.getByRole('button',{name:'Christmas colouring sheets'}).click();
+ await openVillage(page);await page.getByRole('button',{name:'Colouring sheets'}).click();
  const result=await page.evaluate(async types=>{
   const {createChristmasScene}=await import('/src/christmasScene.js');
   const {markerPhoto,imageFrom}=await import('/tests/fixtures/markerPhotos.js');
@@ -193,7 +196,7 @@ test('all eight isolated coats carry the scanned handwriting into WebGL',async({
 
 test('the digital pencil keeps its strokes when the artist returns from the 3D preview',async({page})=>{
  await openVillage(page);await page.getByRole('button',{name:'Bring a friend to life'}).click();
- await page.getByRole('button',{name:'Draw right here'}).click();
+ await page.getByRole('button',{name:'Draw on screen'}).click();
  await page.getByRole('button',{name:/Gingerbread Friend/}).click();await page.getByRole('button',{name:'Start colouring'}).click();
  const sheet=page.getByLabel('Draw colours and handwriting on your friend'),b=await sheet.boundingBox();
  await page.mouse.move(b.x+b.width*.47,b.y+b.height*.52);await page.mouse.down();
@@ -201,10 +204,10 @@ test('the digital pencil keeps its strokes when the artist returns from the 3D p
  const sample=()=>sheet.evaluate(c=>Array.from(c.getContext('2d').getImageData(510,358,1,1).data));
  const pixel=await sample();expect(pixel[0]).toBeGreaterThan(pixel[1]*1.5);
  await page.getByRole('button',{name:'See my friend in 3D'}).click();
- await expect(page.getByRole('button',{name:'Visit Little North Pole'})).toBeEnabled();
+ await expect(page.getByRole('button',{name:'Add to the village'})).toBeEnabled();
  await page.getByRole('button',{name:'Back to my drawing'}).click();await expect.poll(sample).toEqual(pixel);
  await page.getByRole('button',{name:'See my friend in 3D'}).click();
- await page.getByRole('button',{name:'Visit Little North Pole'}).click();
+ await page.getByRole('button',{name:'Add to the village'}).click();
  await page.waitForFunction(()=>window.__littleChristmas?.animals.length===9);
  expect(await page.evaluate(()=>new Set(window.__littleChristmas.animals.map(a=>a.slot)).size)).toBe(9);
 });
