@@ -1,6 +1,6 @@
 // Bind keyboard and canvas steering once for the lifetime of a scene.
 export function bindPatrolInput(canvas,getPatrol){
- const keys=new Set(['w','a','s','d','ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' ','Shift']);
+ const keys=new Set(['w','a','s','d','q','e','ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' ','Shift']);
  let pointer=null;
  function steer(event){
   const box=canvas.getBoundingClientRect();

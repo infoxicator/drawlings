@@ -62,7 +62,7 @@ try {
   if(mode==='orbit'){
    await button('Leave sleigh').click();
    if(await page.evaluate(()=>!!document.fullscreenElement))await button('Exit full-screen christmas').click();
-   await page.getByRole('button',{name:/My Christmas friends/}).click();
+   await page.getByRole('button',{name:'Collection',exact:true}).click();
    await page.locator('.collection-card').first().click();
    canvas=page.locator('[role=dialog] [data-ready=true] canvas');await canvas.waitFor();
    const b=await canvas.boundingBox();
@@ -120,7 +120,7 @@ try {
   await canvas.screenshot({path:output.replace(/\.json$/,'-'+mode+'.png')});
   if(mobile||cpuThrottle===6)await page.screenshot({path:output.replace(/\.json$/,'-'+mode+'-controls.png')});
  }
- await button('Close animal details').click();
+ await button('Close friend details').click();
  const retired=await page.evaluate(()=>window.retiredRenderers);
  if(retired.some(r=>r.geometries||r.textures))throw Error('Unreleased renderer resources: '+JSON.stringify(retired));
  await writeFile(output,JSON.stringify({chrome:browser.version(),viewport:[viewport.width,viewport.height],dpr,cpuThrottle,anonymous,seconds,samples,retired,tierChanges:await page.evaluate(()=>window.tierChanges)},null,2)+'\n');

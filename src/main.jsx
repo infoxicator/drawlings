@@ -1,51 +1,153 @@
-import React,{useEffect,useRef,useState,useMemo} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
+import {ArrowUpRight, Check, Download, Share2, Shell, Trash2, X} from 'lucide-react';
 import {createRoot} from 'react-dom/client';
-import {Waves,Fish,Palette,Plus,ArrowUpRight,ArrowRight,Printer,Upload,Sparkles,Volume2,VolumeX,Maximize,Minimize,Pause,Play,Camera,X,Download,Trash2,Check,HelpCircle,Shell,Share2,Snowflake} from 'lucide-react';
 import Aquarium from './Aquarium.jsx';
 import PatrolControls from './PatrolControls.jsx';
+import StageControls from './StageControls.jsx';
 import Creator from './Creator.jsx';
-import {ChristmasEdition,ZooEdition,EditionBoundary} from './editions.jsx';
-import FishArt,{downloadTemplate,printTemplate} from './Art.jsx';
-import {TYPES,createSamples,demoCanvas} from './artCatalogue.js';
-import {loadFish,saveFish,removeFish} from './storage.js';
-import Sharing,{sharingStatus} from './Sharing.jsx';
+import {ChristmasEdition, ZooEdition, EditionBoundary} from './editions.jsx';
+import FishArt from './Art.jsx';
+import {TYPES, createSamples, demoCanvas} from './artCatalogue.js';
+import {loadFish, saveFish, removeFish} from './storage.js';
+import Sharing, {sharingStatus} from './Sharing.jsx';
+import {Brand, ColouringSheets, WORLDS, WorldGuide, WorldToolbar} from './WorldUI.jsx';
 import useSharing from './useSharing.js';
+import useDialog from './useDialog.js';
 import './styles.css';
-const SAMPLE_FISH=createSamples();
-function Logo(){return <span className="logo"><span className="logo-mark"><Waves size={22}/></span>little ocean<span className="logo-dot">.</span></span>;}
+
+const SAMPLE_FISH = createSamples();
+const AQUARIUM_TYPES = Object.entries(TYPES).filter(([, type]) => !type.habitat);
 function readHidden(){try{return JSON.parse(localStorage.getItem('little-ocean-hidden')||'[]');}catch{return[];}}
 function App(){
- const [arrivalId,setArrivalId]=useState(null),[view,setView]=useState('aquarium'),[customFish,setCustomFish]=useState([]),[hidden,setHidden]=useState(readHidden),[creator,setCreator]=useState(null),[detail,setDetail]=useState(null),[guide,setGuide]=useState(false),[paused,setPaused]=useState(false),[feedSignal,setFeedSignal]=useState(0),[feeding,setFeeding]=useState(false),[sound,setSound]=useState(false),[cinema,setCinema]=useState(false),[toast,setToast]=useState(''),[filter,setFilter]=useState('all'),[loaded,setLoaded]=useState(false),[confirmRemove,setConfirmRemove]=useState(false),[shareOpen,setShareOpen]=useState(false);const stage=useRef(null),toastTimer=useRef(null),feedTimer=useRef(null),audio=useRef(null),ocean=useRef(null);
+ const [world,setWorld]=useState('aquarium');
+ const [view,setView]=useState('scene');
+ const [customFish,setCustomFish]=useState([]);
+ const [hidden,setHidden]=useState(readHidden);
+ const [loaded,setLoaded]=useState(false);
+ const [filter,setFilter]=useState('all');
+ const [arrivalId,setArrivalId]=useState(null);
+ const [creator,setCreator]=useState(null);
+ const [detail,setDetail]=useState(null);
+ const [confirmRemove,setConfirmRemove]=useState(false);
+ const [guide,setGuide]=useState(false);
+ const [shareOpen,setShareOpen]=useState(false);
+ const [paused,setPaused]=useState(false);
+ const [feedSignal,setFeedSignal]=useState(0);
+ const [feeding,setFeeding]=useState(false);
+ const [sound,setSound]=useState(false);
+ const [toast,setToast]=useState('');
+ const stage=useRef(null),toastTimer=useRef(null),feedTimer=useRef(null),audio=useRef(null),ocean=useRef(null);
  const oceanCustomFish=useMemo(()=>customFish.filter(f=>TYPES[f.type]&&!TYPES[f.type].habitat),[customFish]);
  const sharing=useSharing(oceanCustomFish,loaded);
  const activeCustomFish=sharing.isViewer?sharing.sharedFish:oceanCustomFish;
  const fish=useMemo(()=>[...activeCustomFish,...SAMPLE_FISH].filter(f=>TYPES[f.type]&&!TYPES[f.type].habitat&&!hidden.includes(f.id)),[activeCustomFish,hidden]);const selected=fish.find(f=>f.id===detail);
  const notify=message=>{setToast(message);clearTimeout(toastTimer.current);toastTimer.current=setTimeout(()=>setToast(''),5500);};
  useEffect(()=>{let alive=true;loadFish().then(f=>{if(alive)setCustomFish(f.sort((a,b)=>b.createdAt-a.createdAt));}).catch(()=>{if(alive)notify('This browser can’t save drawings. Your fish will stay for this visit.');}).finally(()=>{if(alive)setLoaded(true);});return()=>{alive=false;clearTimeout(toastTimer.current);clearTimeout(feedTimer.current);audio.current?.close();};},[]);
- const modalOpen=!!creator||!!selected||guide||shareOpen;
- useEffect(()=>{if(!modalOpen)return;const prior=document.activeElement;const timer=requestAnimationFrame(()=>document.querySelector('[role="dialog"] button')?.focus());const key=e=>{const dialog=document.querySelector('[role="dialog"]');if(e.key==='Escape'){setCreator(null);setDetail(null);setGuide(false);setShareOpen(false);setConfirmRemove(false);}if(e.key==='Tab'&&dialog){const elements=[...dialog.querySelectorAll('button:not(:disabled),input:not(:disabled),a[href],select')].filter(e=>e.getClientRects().length);if(!elements.length)return;const first=elements[0],last=elements.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}};document.addEventListener('keydown',key);return()=>{cancelAnimationFrame(timer);document.removeEventListener('keydown',key);prior?.focus();};},[modalOpen]);
- useEffect(()=>{const listener=()=>setCinema(!!document.fullscreenElement);const key=e=>{if(e.key==='Escape'&&!document.fullscreenElement)setCinema(false);};document.addEventListener('fullscreenchange',listener);document.addEventListener('keydown',key);return()=>{document.removeEventListener('fullscreenchange',listener);document.removeEventListener('keydown',key);};},[]);
- async function release(f){if(sharing.isViewer)return;let persisted=true;try{await saveFish(f,sharing.ownerAquarium);}catch{persisted=false;}setArrivalId(f.id);setCustomFish(previous=>[f,...previous]);if(sharing.ownerAquarium)void sharing.refresh();setCreator(null);setView('aquarium');setPaused(false);notify(persisted?`${f.name} is making a splash!`:`${f.name} joined for this visit. This browser couldn’t save the drawing.`);}
+
+ const modalOpen = !!(creator || selected || guide || shareOpen);
+ const rememberDialogTrigger = useDialog(modalOpen, () => {
+  setCreator(null);
+  setDetail(null);
+  setGuide(false);
+  setShareOpen(false);
+  setConfirmRemove(false);
+ });
+
+ function openGuide(event) {
+  rememberDialogTrigger(event);
+  setGuide(true);
+ }
+ function openCreator(event, initialType) {
+  rememberDialogTrigger(event);
+  setCreator({initialType});
+ }
+
+ useEffect(() => {
+  const context = audio.current;
+  if (!sound || !context) return;
+  if (world === 'aquarium' && view === 'scene') void context.resume().catch(() => {});
+  else void context.suspend().catch(() => {});
+ }, [world, view, sound]);
+
+ async function release(f){if(sharing.isViewer)return;let persisted=true;try{await saveFish(f,sharing.ownerAquarium);}catch{persisted=false;}setArrivalId(f.id);setCustomFish(previous=>[f,...previous]);if(sharing.ownerAquarium)void sharing.refresh();setCreator(null);setView('scene');setPaused(false);notify(persisted?`${f.name} is making a splash!`:`${f.name} joined for this visit. This browser couldn’t save the drawing.`);}
  function feed(){setPaused(false);setFeedSignal(s=>s+1);setFeeding(true);clearTimeout(feedTimer.current);feedTimer.current=setTimeout(()=>setFeeding(false),8000);}
  async function toggleSound(){if(sound){await audio.current?.close();audio.current=null;setSound(false);return;}try{const AC=window.AudioContext||window.webkitAudioContext;const ctx=new AC();await ctx.resume();const buffer=ctx.createBuffer(1,ctx.sampleRate*3,ctx.sampleRate),data=buffer.getChannelData(0);let last=0;for(let i=0;i<data.length;i++){last=(last+Math.random()*.04-.02)/1.02;data[i]=last*3;}const source=ctx.createBufferSource();source.buffer=buffer;source.loop=true;const low=ctx.createBiquadFilter();low.type='lowpass';low.frequency.value=450;const gain=ctx.createGain();gain.gain.value=.12;source.connect(low);low.connect(gain);gain.connect(ctx.destination);source.start();audio.current=ctx;setSound(true);}catch{notify('Ocean sound isn’t available in this browser.');}}
- async function fullscreen(){if(cinema){if(document.fullscreenElement)await document.exitFullscreen();setCinema(false);return;}setCinema(true);try{await stage.current.requestFullscreen?.();}catch{notify('Ocean view expanded. Press Esc to come back.');}}
- function capture(){try{const data=ocean.current?.capture();if(!data)throw new Error();const a=document.createElement('a');a.download='my-little-ocean.png';a.href=data;a.click();notify('Picture saved.');}catch{notify('The picture couldn’t be saved. Please try again once the ocean loads.');}}
+ function capture(){try{const data=ocean.current?.capture();if(!data)throw new Error();const a=document.createElement('a');a.download='drawlings-aquarium.png';a.href=data;a.click();notify('Picture saved.');}catch{notify('The picture couldn’t be saved. Please try again once the ocean loads.');}}
  async function erase(f){if(sharing.isViewer&&!f.id.startsWith('sample-'))return;if(f.id.startsWith('sample-')){const ids=[...hidden,f.id];setHidden(ids);try{localStorage.setItem('little-ocean-hidden',JSON.stringify(ids));}catch{notify('Removed for this visit only.');}}else{try{await removeFish(f.id,sharing.ownerAquarium);}catch{notify('Couldn’t remove the saved fish. Please try again.');return;}setCustomFish(previous=>previous.filter(x=>x.id!==f.id));if(sharing.ownerAquarium)void sharing.refresh();}setDetail(null);setConfirmRemove(false);notify(`${f.name} has left the ocean.`);}
- function print(type){try{printTemplate(type);}catch(e){notify(e.message);}}
- const displayed=fish.filter(f=>filter==='all'||(filter==='mine'?!f.id.startsWith('sample-'):f.id.startsWith('sample-')));
- return <><div className="app-shell"><header className="site-header"><button className="brand-button" aria-label="Little Ocean home" onClick={()=>setView('aquarium')}><Logo/></button><nav className="main-nav" aria-label="Main navigation">{[['aquarium',Waves,'Aquarium'],['zoo',Shell,'Zoo'],['christmas',Snowflake,'Christmas'],['templates',Palette,'Colouring sheets'],['fish',Fish,'My fish']].map(([key,Icon,label])=><button key={key} className={view===key?'active':''} aria-current={view===key?'page':undefined} onClick={()=>setView(key)}><Icon size={16}/>{label}{key==='fish'&&<span className="nav-count">{fish.length}</span>}</button>)}</nav><div className="header-actions"><button className="icon-button" aria-label="How Little Ocean works" title="How it works" onClick={()=>setGuide(true)}><HelpCircle size={19}/></button></div></header>
- <main>
- {(view==='zoo'||view==='christmas')&&<EditionBoundary key={view}>{view==='zoo'?<ZooEdition notify={notify}/>:<ChristmasEdition notify={notify}/>}</EditionBoundary>}
- {view==='aquarium'&&<><div className="aquarium-toolbar"><h1 className="sr-only">Aquarium</h1><button className="share-aquarium-button" onClick={()=>setShareOpen(true)}><Share2 size={16}/><span>{sharing.connection?sharingStatus(sharing):'Share aquarium'}</span></button>{!sharing.isViewer&&<button className="primary" onClick={()=>setCreator({})}><Plus size={18}/> Bring a fish to life</button>}</div>
- <section ref={stage} className={`aquarium-stage ${cinema?'cinema':''}`} aria-label="Your Little Ocean aquarium"><Aquarium fish={fish} suspended={modalOpen} arrivalId={arrivalId} onArrivalStarted={()=>setArrivalId(null)} paused={paused} feedSignal={feedSignal} onTap={()=>setPaused(false)} controlRef={ocean}/><div className="stage-vignette"/><PatrolControls stageRef={stage} audio={audio} sound={sound} toggleSound={toggleSound} controlRef={ocean} unpause={()=>setPaused(false)} blocked={modalOpen}/><div className="stage-top"><div className="stage-top-actions"><button className="glass-icon" aria-label={cinema?'Exit full-screen aquarium':'Enter full-screen aquarium'} title={cinema?'Exit full screen':'Full screen'} onClick={fullscreen}>{cinema?<Minimize size={17}/>:<Maximize size={17}/>}</button></div></div><div className="stage-bottom"><div className="ocean-controls"><button aria-label={paused?'Play aquarium':'Pause aquarium'} onClick={()=>setPaused(v=>!v)}>{paused?<Play size={15}/>:<Pause size={15}/>}<span>{paused?'Play':'Pause'}</span></button><i/><button disabled={feeding||!fish.length} aria-label="Feed the fish" onClick={feed}><Shell size={16}/><span>{feeding?'Snack time…':'Feed fish'}</span></button></div><div className="stage-utilities"><button className="glass-icon" aria-label="Save aquarium picture" title="Save a picture" onClick={capture}><Camera size={17}/></button><button className="glass-icon" aria-label={sound?'Mute ocean sounds':'Play ocean sounds'} aria-pressed={sound} title={sound?'Sound on':'Sound off'} onClick={toggleSound}>{sound?<Volume2 size={18}/>:<VolumeX size={18}/>}</button></div></div></section></>}
- {view==='templates'&&<><div className="page-heading"><h1>Colouring sheets</h1><a className="primary" href="/templates/little-ocean-colouring-pack.pdf" download><Download size={17}/> Download all sheets</a></div><div className="template-grid">{Object.entries(TYPES).filter(([,t])=>!t.habitat).map(([key,t],i)=><article className={`template-card tone-${i}`} key={key}><div className="template-art"><FishArt fish={{type:key}} plain/></div><div className="template-info"><div><h2>{t.label}</h2></div><div className="template-buttons"><button className="primary dark" onClick={()=>print(key)}><Printer size={15}/> Print sheet</button><a className="outline-button" href={`/templates/${key}.png`} download={`little-ocean-${key}.png`}><Download size={15}/> PNG</a><button className="icon-button" aria-label={`Download ${t.label} SVG`} title="Download SVG" onClick={()=>downloadTemplate(key)}><Download size={16}/></button></div><button className="text-button upload-template" disabled={sharing.isViewer} onClick={()=>setCreator({initialType:key})}>I’ve coloured this one <ArrowRight size={15}/></button></div></article>)}</div></>}
- {view==='fish'&&<><div className="page-heading"><h1>My fish</h1>{!sharing.isViewer&&<button className="primary" onClick={()=>setCreator({})}><Plus size={18}/> Bring a fish to life</button>}</div><div className="fish-filter" role="group" aria-label="Filter fish">{[['all','All friends',fish.length],['mine','Your creations',activeCustomFish.length],['demo','Ocean friends',fish.filter(f=>f.id.startsWith('sample-')).length]].map(([key,label,count])=><button key={key} aria-pressed={filter===key} className={filter===key?'active':''} onClick={()=>setFilter(key)}>{label}<span>{count}</span></button>)}</div>{!loaded?<p className="empty-state">Loading fish…</p>:!displayed.length?<div className="empty-state"><Palette size={38}/><h2>No fish yet</h2>{!sharing.isViewer&&<button className="primary" onClick={()=>setCreator({})}><Plus size={17}/> Create your first fish</button>}</div>:<div className="fish-grid">{displayed.map((f,i)=><button key={f.id} className={`collection-card tone-${(f.palette||i)%6}`} onClick={()=>{setDetail(f.id);setConfirmRemove(false);}}><div className="collection-art"><FishArt fish={f}/></div><div className="collection-info"><div><h2>{f.name}</h2>{f.artist&&!f.id.startsWith('sample-')&&<p>{f.artist}</p>}</div><ArrowUpRight size={19}/></div></button>)}</div>}</>}
- </main></div>
- {creator&&<Creator initialType={creator.initialType} onClose={()=>setCreator(null)} onRelease={release} notify={notify} shared={!!sharing.ownerAquarium}/>}
- {selected&&<div className="modal-backdrop" onClick={e=>{if(e.target===e.currentTarget)setDetail(null);}}><section className="detail-modal" role="dialog" aria-modal="true" aria-labelledby="detail-title"><button className="close-button" aria-label="Close fish details" onClick={()=>setDetail(null)}><X size={21}/></button><div className="detail-preview"><Aquarium fish={[selected]} preview/></div><h2 id="detail-title">Hello, {selected.name}<span>!</span></h2><p>{TYPES[selected.type].label}{selected.artist&&!selected.id.startsWith('sample-')?` · Made by ${selected.artist}`:''}</p><div className="detail-actions"><a className="outline-button" href={selected.artwork||demoCanvas(selected.type,selected.palette,selected.name).toDataURL()} download={`${selected.name}-drawing.png`}><Download size={16}/> Save drawing</a>{(!sharing.isViewer||selected.id.startsWith('sample-'))&&<button className="text-button danger" onClick={()=>setConfirmRemove(true)}><Trash2 size={16}/> Remove fish</button>}</div>{confirmRemove&&<div className="delete-confirm"><p>Remove {selected.name} from your ocean?{!selected.id.startsWith('sample-')?(sharing.ownerAquarium?' It will also be removed from the shared aquarium.':' Its saved drawing will be deleted.'):''}</p><button className="outline-button" onClick={()=>setConfirmRemove(false)}>Keep my fish</button><button className="danger-button" onClick={()=>erase(selected)}>Remove fish</button></div>}</section></div>}
- {guide&&<div className="modal-backdrop" onClick={e=>{if(e.target===e.currentTarget)setGuide(false);}}><section className="guide-modal" role="dialog" aria-modal="true" aria-labelledby="guide-title"><button className="close-button" aria-label="Close guide" onClick={()=>setGuide(false)}><X size={21}/></button><h2 id="guide-title">How it works</h2>{[['01',Printer,'Print a sheet','Print one of our four colouring sheets. Each sheet matches its own 3D ocean friend.'],['02',Palette,'Colour it in','Colour the body, fins and tentacles. Add a name, patterns or a secret message. Keep all four patterned corner markers clear.'],['03',Upload,'Upload a photo','Take a clear photo of the whole sheet. Upload it; the corner markers choose the model and align the drawing automatically. Give your fish a name and let it swim.']].map(([n,Icon,title,desc])=><div className="guide-step" key={n}><span className="step-icon mint"><Icon size={23}/></span><div><small>{n}</small><h3>{title}</h3><p>{desc}</p></div></div>)}<p className="guide-privacy"><Check size={16}/> {sharing.connection?'Shared fish are also saved online when you choose to share.':'Drawings are saved only in this browser, on this device.'}</p><button className="primary dark" onClick={()=>{setGuide(false);setView('templates');}}>Find a colouring sheet <ArrowRight size={17}/></button></section></div>}
- {shareOpen&&<Sharing sharing={sharing} onClose={()=>setShareOpen(false)} notify={notify} loaded={loaded}/>}
- {toast&&<div className="toast" role="status"><Sparkles size={17}/>{toast}<button aria-label="Dismiss notification" onClick={()=>setToast('')}><X size={16}/></button></div>}
+
+ function openWorld(next) {
+  setWorld(next);
+  setView('scene');
+ }
+
+ const displayed = fish.filter(f => filter === 'all' || (filter === 'mine' ? !f.id.startsWith('sample-') : f.id.startsWith('sample-')));
+ const Edition = world === 'zoo' ? ZooEdition : ChristmasEdition;
+ const shareLabel = sharing.connection ? sharingStatus(sharing) : 'Share aquarium';
+
+ return <>
+  <div className="app-shell" data-world={world} inert={modalOpen || undefined}>
+   <header className="site-header">
+    <button className="brand-button" aria-label="Drawlings home" onClick={() => openWorld('aquarium')}><Brand/></button>
+    <nav className="main-nav" aria-label="Worlds">
+     {Object.entries(WORLDS).map(([key, {Icon, label}]) => <button key={key} type="button" aria-current={world === key ? 'page' : undefined} onClick={() => openWorld(key)}>
+      <Icon size={17} aria-hidden="true"/>{label}
+     </button>)}
+    </nav>
+   </header>
+
+   <main>
+    <h1 className="sr-only">{WORLDS[world].label}</h1>
+    {world === 'aquarium' ? <>
+     <WorldToolbar world={world} view={view} onView={setView} onGuide={openGuide} onCreate={sharing.isViewer ? undefined : openCreator} createDisabled={!loaded}>
+      <button className="share-aquarium-button" aria-label={shareLabel} title={shareLabel} onClick={event => {rememberDialogTrigger(event);setShareOpen(true);}}><Share2 size={17}/><span>{shareLabel}</span></button>
+     </WorldToolbar>
+     {view === 'scene' && <section ref={stage} className="aquarium-stage" aria-label="Aquarium reef">
+      <Aquarium fish={fish} suspended={modalOpen} arrivalId={arrivalId} onArrivalStarted={() => setArrivalId(null)} paused={paused} feedSignal={feedSignal} onTap={() => setPaused(false)} controlRef={ocean}/>
+      <div className="stage-vignette"/>
+      <PatrolControls stageRef={stage} audio={audio} sound={sound} toggleSound={toggleSound} controlRef={ocean} unpause={() => setPaused(false)} blocked={modalOpen}/>
+      <StageControls stage={stage} label="aquarium" paused={paused} onPause={() => setPaused(value => !value)}
+       feed={{Icon: Shell, label: 'Feed the fish', text: feeding ? 'Feeding…' : 'Feed fish', disabled: feeding || !fish.length, onClick: feed}}
+       onCapture={capture} audio={{enabled: sound, onToggle: toggleSound, muteLabel: 'Mute ocean sounds', playLabel: 'Play ocean sounds'}} notify={notify}/>
+     </section>}
+     {view === 'templates' && <ColouringSheets world={world} types={AQUARIUM_TYPES} onCreate={loaded && !sharing.isViewer ? openCreator : undefined} notify={notify}/>}
+     {view === 'collection' && <section aria-label="Aquarium collection">
+      <div className="fish-filter" role="group" aria-label="Filter fish">
+       {[['all','All fish'], ['mine', sharing.isViewer ? 'Shared creations' : 'Your creations'], ['demo','Ocean friends']].map(([key, label]) => <button key={key} aria-pressed={filter === key} className={filter === key ? 'active' : ''} onClick={() => setFilter(key)}>{label}</button>)}
+      </div>
+      {!loaded ? <p className="empty-state" role="status">Loading fish…</p> : !displayed.length ? <p className="empty-state">No fish yet</p> :
+       <div className="fish-grid">{displayed.map((f, index) => <button key={f.id} className={`collection-card tone-${(f.palette || index) % 6}`} onClick={event => {rememberDialogTrigger(event);setDetail(f.id);setConfirmRemove(false);}}>
+        <div className="collection-art" aria-hidden="true"><FishArt fish={f}/></div>
+        <div className="collection-info"><div><h2>{f.name}</h2>{f.artist && !f.id.startsWith('sample-') && <p>{f.artist}</p>}</div><ArrowUpRight size={19}/></div>
+       </button>)}</div>}
+     </section>}
+    </> : <EditionBoundary key={world} world={world}>
+     <Edition notify={notify} tab={view} setTab={setView} guideOpen={guide} onGuide={openGuide}/>
+    </EditionBoundary>}
+   </main>
+  </div>
+
+  {creator && <Creator initialType={creator.initialType} onSheets={() => {setCreator(null);setView('templates');}} onClose={() => setCreator(null)} onRelease={release} shared={!!sharing.ownerAquarium}/>}
+  {selected && <div className="modal-backdrop" onClick={event => { if (event.target === event.currentTarget) setDetail(null); }}>
+   <section className="detail-modal" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+    <button className="close-button" aria-label="Close fish details" onClick={() => setDetail(null)}><X size={21}/></button>
+    <div className="detail-preview"><Aquarium fish={[selected]} preview/></div>
+    <h2 id="detail-title">Hello, {selected.name}<span>!</span></h2>
+    <p>{TYPES[selected.type].label}{selected.artist && !selected.id.startsWith('sample-') ? ` · Made by ${selected.artist}` : ''}</p>
+    <div className="detail-actions">
+     <a className="outline-button" href={selected.artwork || demoCanvas(selected.type, selected.palette, selected.name).toDataURL()} download={`${selected.name}-drawing.png`}><Download size={16}/> Save drawing</a>
+     {(!sharing.isViewer || selected.id.startsWith('sample-')) && <button className="text-button danger" onClick={() => setConfirmRemove(true)}><Trash2 size={16}/> Remove fish</button>}
+    </div>
+    {confirmRemove && <div className="delete-confirm">
+     <p>Remove {selected.name} from the aquarium?{!selected.id.startsWith('sample-') && (sharing.ownerAquarium ? ' It will also be removed from the shared aquarium.' : ' Its saved drawing will be deleted.')}</p>
+     <button className="outline-button" onClick={() => setConfirmRemove(false)}>Keep fish</button>
+     <button className="danger-button" onClick={() => erase(selected)}>Remove fish</button>
+    </div>}
+   </section>
+  </div>}
+  {guide && <WorldGuide world={world} shared={world === 'aquarium' && !!sharing.ownerAquarium} viewer={world === 'aquarium' && sharing.isViewer}
+   onClose={() => setGuide(false)} onSheets={() => {setGuide(false);setView('templates');}}/>}
+  {shareOpen && <Sharing sharing={sharing} onClose={() => setShareOpen(false)} notify={notify} loaded={loaded}/>}
+  {toast && <div className="toast" role="status"><Check size={17}/>{toast}<button aria-label="Dismiss notification" onClick={() => setToast('')}><X size={16}/></button></div>}
  </>;
 }
 createRoot(document.getElementById('root')).render(<App/>);

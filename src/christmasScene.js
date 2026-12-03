@@ -12,7 +12,7 @@ import {bindPatrolInput} from './patrolInput.js';
 import {winterQuality,winterDevice,winterPixelBudget,useWinterVertexLight} from './christmasQuality.js';
 import {winterSnapshot} from './winterSnapshot.js';
 import {winterBackdrop} from './winterBackdrop.js';
-import {winterLandscape} from './winterLandscape.js';
+import {winterLandscape,PATROL_STOPS} from './winterLandscape.js';
 
 const departureSeconds=[0,.18,.45,.65,.85,1.4,2.65];
 // Perspective-camera distances that contain each animated limb envelope at
@@ -305,6 +305,50 @@ export function createChristmasScene(host,{preview,habitatPortrait=false,onReady
   if(slot.sync)renderer.getContext().deleteSync(slot.sync);
   slot.flight?.dispose();slot.asset.release();
  }
+ function assignPatrolStops(shift=0,avoidPos=null,nextFriend=null){
+  let chosen=shift;
+  if(avoidPos&&nextFriend){
+   const index=state.animals.indexOf(nextFriend);
+   if(index>=0){
+    let best=-1;
+    for(let offset=0;offset<PATROL_STOPS.length;offset++){
+     const candidate=shift+offset;
+     const stop=PATROL_STOPS[(index+candidate)%PATROL_STOPS.length];
+     const d=Math.hypot(stop.x-avoidPos.x,stop.z-avoidPos.z);
+     if(d>best){best=d;chosen=candidate;}
+     if(d>=18&&offset>0)break;
+    }
+   }
+  }
+  state.animals.forEach((a,i)=>{
+   if(!a.villageHome)a.villageHome=a.home.clone();
+   const stop=PATROL_STOPS[(i+chosen)%PATROL_STOPS.length];
+   const spread=Math.floor(i/PATROL_STOPS.length);
+   const x=stop.x+(spread?(spread%2?2.2:-2.2):0),z=stop.z+(spread?1.5:0);
+   a.patrolStop=stop;
+   a.home.set(x,0,z);
+   if(a.motion){a.motion.x=x;a.motion.z=z;a.motion.cx=x;a.motion.cz=z;}
+   a.group.position.set(x,0,z);
+   a.group.updateMatrixWorld(true);
+  });
+  visitors.forEach((guest,i)=>{
+   const stop=PATROL_STOPS[(i*2+chosen)%PATROL_STOPS.length];
+   guest.patrolStop=stop;
+   guest.group.position.set(stop.x,0,stop.z);
+   guest.group.updateMatrixWorld(true);
+  });
+ }
+ function restoreVillageHomes(){
+  for(const a of state.animals){
+   if(a.villageHome){
+    a.home.copy(a.villageHome);
+    if(a.motion){a.motion.x=a.home.x;a.motion.z=a.home.z;a.motion.cx=a.home.x;a.motion.cz=a.home.z;}
+    a.group.position.set(a.home.x,0,a.home.z);
+    a.group.updateMatrixWorld(true);
+   }
+   a.patrolStop=null;
+  }
+ }
  function reserveFlight(){
   if(hangar)return hangar.loaded;
   const compact=quality.tier===2;
@@ -316,8 +360,9 @@ export function createChristmasScene(host,{preview,habitatPortrait=false,onReady
    if(dead||hangar!==slot)return;
    const flight=createSleighPatrol({scene,compact,vehicle:model.clone(true),aspect:compact?window.innerWidth/window.innerHeight:camera.aspect,
     reducedMotion:()=>state.reducedMotion,residents:()=>[...state.animals,...visitors],greet,
+    onRound:(round,avoidPos,nextFriend)=>{if(state.patrol)assignPatrolStops(round*3,avoidPos,nextFriend);},
     onChange:v=>flightEvents?.onChange(v),onTrack:(...v)=>flightEvents?.onTrack(...v),
-    onReward:(...v)=>flightEvents?.onReward(...v),cue:k=>flightEvents?.cue(k)});
+    onReward:(...v)=>flightEvents?.onReward(...v),cue:(...v)=>flightEvents?.cue(...v)});
    slot.flight=flight;flight.root.visible=false;slot.camera=flight.camera.clone();
    if(compact)useWinterVertexLight(flight.root);
    return flight;
@@ -328,6 +373,7 @@ export function createChristmasScene(host,{preview,habitatPortrait=false,onReady
   ticket++;finishBoarding();input?.deactivate();state.patrol=null;flightEvents=null;
   for(const guest of visitors.splice(0))guest.group.removeFromParent();
   for(const asset of visitorAssets.splice(0))asset.release();
+  restoreVillageHomes();
   if(parked)parked.root.visible=false;
   else{releaseFlight();if(!dead&&!preview)onPreparation?.(false);}
   dirty=true;}
@@ -347,6 +393,7 @@ export function createChristmasScene(host,{preview,habitatPortrait=false,onReady
     scene.add(group);visitors.push({f:{name,type},group,model:group,wave:group.getObjectByName('Paint_'+type+'_'+arm),happy:-100});
     if(hangar.compact)useWinterVertexLight(group);
    });
+   assignPatrolStops(0);
    flightEvents={onChange,onTrack,cue,onReward};state.patrol=flight;
    flight.root.visible=true;flight.depart();
    input.activate();
@@ -453,8 +500,13 @@ export function createChristmasScene(host,{preview,habitatPortrait=false,onReady
   const preparing=!preview&&state.ready&&!state.patrol&&!suspended&&!document.hidden&&
    slot?.compact&&slot.flight&&host.dataset.sleighReady!=='true';
   if(idle&&!dirty&&!rotated&&!preparing)return;dirty=false;time+=dt;
-  for(const a of state.animals)animateChristmasFriend(a,dt,time,preview,gatherUntil>time?target:null);
-  for(const guest of visitors)if(guest.wave)guest.wave.rotation.z=.18+.18*Math.sin(time*(time-guest.happy<2?7:3));
+  const activeTarget=state.patrol?.activeTarget?.(),sleighPos=state.patrol?.vehicle.position;
+  for(const a of state.animals)animateChristmasFriend(a,dt,time,preview,gatherUntil>time?target:null,a===activeTarget?sleighPos:null);
+  for(const guest of visitors){
+   const near=guest===activeTarget&&sleighPos&&guest.group.position.distanceTo(sleighPos)<15;
+   if(near)guest.group.lookAt(sleighPos.x,0,sleighPos.z);
+   if(guest.wave)guest.wave.rotation.z=.18+.22*Math.sin(time*(time-guest.happy<2||near?8:3));
+  }
   winter?.update(dt,time);if(dt)state.patrol?.update(dt);
   const presentProbe=preparing&&firstVillageFrame&&slot.step<3;
   const warming=preparing&&!warmDeparture();

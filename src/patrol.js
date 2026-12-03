@@ -37,18 +37,23 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
   const ring=new THREE.Mesh(new THREE.TorusGeometry(.48,.028,8,44),new THREE.MeshBasicMaterial({color:'#c9ffda',transparent:true,opacity:0,depthWrite:false}));root.add(ring);
   const wake=new THREE.InstancedMesh(new THREE.SphereGeometry(1,8,6),new THREE.MeshStandardMaterial({color:safari?'#ddc299':'#b8eff3',metalness:safari?0:.35,roughness:safari?1:.17,transparent:true,opacity:safari ? .32 : .48,depthWrite:false}),28);
   root.add(wake);wake.frustumCulled=false;const bubbles=Array.from({length:wake.count},()=>({p:V(),age:2}));
-  const coins=safari?safari.tokenInstances(30):coinInstances(30);root.add(coins);
+  const reefCourse=safari?null:new THREE.CatmullRomCurve3([
+    [0.5,-0.6,2.0],[7.5,0.8,0.5],[14.2,2.4,-4.5],[15.5,-0.5,-13.0],[9.0,-2.3,-19.5],
+    [1.0,-1.8,-14.5],[0.2,2.3,-7.2],[-6.8,3.1,-1.5],[-14.5,1.4,-3.5],[-16.0,-1.9,-11.5],
+    [-11.5,-2.4,-19.5],[-3.5,-0.2,-20.5],[1.5,2.5,-14.0],[6.2,1.6,-6.8],[-0.5,-1.5,-3.2],[-7.2,-1.9,1.8]
+  ].map(([x,y,z])=>V(x,y,z)),true,'centripetal');
+  const coins=safari?safari.tokenInstances(48):coinInstances(48);root.add(coins);
   const pickups=Array.from({length:coins.count},(_,i)=>{
-    // Six sweeping strings at distinct depths; each string can be followed on one thrust.
-    const trail=Math.floor(i/5),step=i%5,a=trail*Math.PI/3+(step-2)*.205+log.trips*.19;
+    // Eight sweeping ribbons along the Safari rally loop or 3D Figure-8 reef canyon slalom.
+    const trail=Math.floor(i/6),step=i%6;
     const m=new THREE.Object3D();m.name=safari?'Trail token':'Treasure shell';
     if(safari)safari.tokenPosition(m.position,trail,step);
-    else m.position.set(Math.cos(a)*(6+trail%3),-1.9+(trail%3)*1.35+.46*Math.sin(step*.8+trail),-5+Math.sin(a)*6.1);
-    root.add(m);return {m,y:m.position.y};
+    else m.position.copy(reefCourse.getPointAt(((i/coins.count)+log.trips*.07)%1));
+    root.add(m);return {m,y:m.position.y,home:m.position.clone()};
   });
   let buddy=null;
   function hatch(){if(!buddy)buddy=safari?safari.createBuddy():createBuddy(hatchling);root.add(buddy.group);buddy.group.visible=true;buddy.group.position.copy(vehicle.position);}
-  const routeGateCount=5,gateCount=routeGateCount+6;
+  const routeGateCount=5,trailGateCount=safari?10:8,gateCount=routeGateCount+trailGateCount;
   const archBatch=safari?.arches(gateCount),gateTemplate=safari?null:bubbleGate();
   if(archBatch)root.add(archBatch.mesh);
   const gates=Array.from({length:gateCount},(_,i)=>{
@@ -57,8 +62,8 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
   const previous=V();
   const distanceBetween=safari?(a,b)=>Math.hypot(a.x-b.x,a.z-b.z):(a,b)=>a.distanceTo(b);
   let route=[],routeIndex=0;const routeTarget=V();
-  let gateStreak=0;
-  let phase='feed',fed=0,quota=3,target=null,t=0,yaw=0,pitch=0,speed=0,helm=false,pilot=false,range=false;
+  let gateStreak=0,coinStreak=0,coinStreakUntil=0,feedStreak=0;
+  let phase='feed',fed=0,quota=safari?6:5,target=null,t=0,yaw=0,pitch=0,speed=0,helm=false,pilot=false,range=false;
   let burstUntil=0,boostDriveUntil=0,boostReady=0,ringAge=2,wakeIndex=0,wakeClock=0,earned=0;
   let message='',until=0,lastUI=null,comboUntil=0;
   let snackHeld=false,nextBurst=0,carSteering=0,offTrail=false;
@@ -97,7 +102,8 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
     return distance<limit||(safari&&snackRangeTarget===target&&t<snackRangeUntil&&distance<limit+1);
   }
   function publish(){
-    const view={phase,fed,quota,shells:log.shells,trips:log.trips,motor:log.motor,feeder:log.feeder,buddy:log.buddy,earned,
+    const streak=Math.max(gateStreak,t<comboUntil?feedStreak:0);
+    const view={phase,fed,quota,shells:log.shells,trips:log.trips,motor:log.motor,feeder:log.feeder,buddy:log.buddy,magnet:log.magnet,turbo:log.turbo,earned,streak,
       name:phase==='return'?(safari?'Ranger station':'Supply buoy'):(target?record(target).name:null)??(safari?'Meadow birds':'Silverside school'),range,pilot,offTrail,
       stop:phase==='feed'?safari?.stopName(target):null,
       boost:Math.max(0,Math.ceil(boostReady-t)),message:t<until?message:''};
@@ -111,9 +117,21 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
     award(n);const p=projected.copy(position).project(camera);
     onReward(n,clamp(p.x,-.80,.80),clamp(p.y,-.52,.55),gate);
   }
+  function resetTrailCourse(){
+    for(const s of pickups){s.m.position.copy(s.home);s.y=s.home.y;s.m.visible=true;}
+    gates.slice(routeGateCount).forEach((g,i)=>{
+      if(safari){
+        safari.archPosition(g.position,aim,i,trailGateCount);
+        g.quaternion.setFromUnitVectors(FORWARD,aim);g.visible=true;return;
+      }
+      const trail=pickups.slice(i*6,i*6+6);g.position.lerpVectors(trail[2].home,trail[3].home,.5);
+      aim.copy(trail[4].home).sub(trail[1].home);
+      g.quaternion.setFromUnitVectors(FORWARD,aim.normalize());g.visible=true;
+    });
+  }
   function setOrientation(dir){yaw=Math.atan2(-dir.x,-dir.z);pitch=Math.asin(clamp(dir.y,-.76,.76));}
   function begin(){
-    phase='feed';fed=0;earned=0;visited.clear();quota=Math.min(5,3+Math.floor(log.trips/2));pilot=false;
+    phase='feed';fed=0;earned=0;visited.clear();quota=safari?Math.min(9,6+Math.floor(log.trips/2)):Math.min(8,5+Math.floor(log.trips/2));pilot=false;
     lastStop=null;safari?.setBirdStop(0);
     if(safari)safari.start(vehicle.position);else vehicle.position.set(.25,-.7,4.5);
     route=[];routeIndex=0;carSteering=0;offTrail=false;
@@ -121,15 +139,9 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
     if(safari)safari.startHeading(aim);else aim.copy(destination());
     setOrientation(aim.sub(vehicle.position).normalize());if(safari)pitch=0;
     if(log.buddy)hatch();
-    speed=0;velocity.set(0,0,0);keys.clear();helm=false;stick.set(0,0);comboUntil=0;message='';
-    for(const s of pickups)s.m.visible=true;
+    speed=0;velocity.set(0,0,0);keys.clear();helm=false;stick.set(0,0);comboUntil=0;feedStreak=0;coinStreak=0;coinStreakUntil=0;message='';
+    resetTrailCourse();
     for(const b of bubbles)b.age=2;
-    gates.slice(routeGateCount).forEach((g,i)=>{
-      const trail=pickups.slice(i*5,i*5+5);g.position.lerpVectors(trail[1].m.position,trail[2].m.position,.5);
-      aim.copy(trail[3].m.position).sub(trail[0].m.position);
-      if(safari){safari.place(g.position);aim.y=0;}
-      g.quaternion.setFromUnitVectors(FORWARD,aim.normalize());g.visible=true;
-    });
     for(const shot of shots){shot.active=false;shot.recipient=null;}
     food.count=0;snackHeld=false;nextBurst=t;snackRangeUntil=t;
     ringAge=2;boostReady=t;burstUntil=t;boostDriveUntil=t;frameCamera(1);layGates();archBatch?.sync(gates,frustum);publish();
@@ -248,7 +260,7 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
     food.count=count;
     if(count)food.instanceMatrix.needsUpdate=true;
   }
-  function boost(){if(t<boostReady||phase==='dock')return;burstUntil=t+(log.motor?2.8:1.6);boostDriveUntil=burstUntil;boostReady=burstUntil+3.5;say('Turbo boost!');cue('boost');publish();}
+  function boost(){if(t<boostReady||phase==='dock')return;burstUntil=t+(log.motor?3.0:1.8)+(log.turbo?.6:0);boostDriveUntil=burstUntil;boostReady=burstUntil+(log.turbo?1.8:3.2);say('Turbo boost!');cue('boost');publish();}
   function guide(){if(phase==='dock')return;pilot=!pilot;if(pilot){route=[];cue('beacon');}keys.clear();helm=false;publish();}
   function steer(x,y){if(phase==='dock')return;pilot=false;helm=true;stick.set(clamp(x,-1,1),clamp(y,-1,1));}
   function release(){helm=false;stick.set(0,0);}
@@ -263,12 +275,17 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
     if(phase!=='dock'||!item||log[id]||log.shells<item.cost)return;
     log.shells-=item.cost;log[id]=true;if(id==='buddy')hatch();saveLog(log,safari?.saveKey);cue('buy');publish();
   }
-  function finishTrip(){phase='dock';pilot=false;release();keys.clear();log.trips++;award(2);cue('dock');gates.forEach(g=>g.visible=false);publish();}
+  function finishTrip(){phase='dock';pilot=false;release();keys.clear();log.trips++;award(3);cue('dock');gates.forEach(g=>g.visible=false);publish();}
   function feedFriend(){
     const name=(target?record(target).name:null)??(safari?'Meadow birds':'Silversides');if(target){visited.add(record(target).id);celebrate(target);}
     lastStop=safari?.stopName(target);
-    cue('feed');const reward=t<comboUntil?3:2;comboUntil=t+14;award(reward);fed++;
-    feedback(destination());say(name+' fed!  +'+reward+' '+currency);pilot=false;
+    feedStreak=t<comboUntil?feedStreak+1:1;
+    cue('feed',feedStreak-1);const reward=feedStreak>=2?3:2;comboUntil=t+18;award(reward);fed++;
+    feedback(destination());
+    const halfway=fed===Math.ceil(quota/2)&&fed<quota;
+    if(halfway)resetTrailCourse();
+    say(halfway?(name+' fed! Fresh '+currency+' ahead!'):(feedStreak>=2?name+' fed! '+feedStreak+'x streak · +'+reward+' '+currency:name+' fed! +'+reward+' '+currency));
+    pilot=false;
     snackRangeUntil=t;
     if(fed===quota){phase='return';target=null;snackHeld=false;keys.delete(' ');}
     else{safari?.setBirdStop(fed);selectFriend();}
@@ -313,16 +330,21 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
           throttle*=1-.44*Math.abs(carSteering);
           turn=carSteering;
         }else{
-          yaw-=horizontal*dt*1.85;
-          const vertical=helm?stick.y:Number(keys.has('ArrowUp'))-Number(keys.has('ArrowDown'));
-          pitch+=(vertical*.87-pitch)*ease(dt,3.2);
-          throttle=helm||keys.has('w')||keys.has('ArrowUp')||keys.has('ArrowDown')?1:keys.has('s')?-.6:0;
+          yaw-=horizontal*dt*1.9;
+          const manualVertical=helm?stick.y:Number(keys.has('e'))-Number(keys.has('q'));
+          throttle=helm?1:keys.has('w')||keys.has('ArrowUp')?1:keys.has('s')||keys.has('ArrowDown')?-.6:0;
+          let targetPitch=manualVertical*.85;
+          // Gentle depth assist while cruising on keyboard so kids reach fish and rings cleanly.
+          if(!helm&&throttle>0&&manualVertical===0&&distance>2){
+            targetPitch=clamp(Math.asin(clamp((dest.y-vehicle.position.y)/distance,-.55,.55)),-.42,.42);
+          }
+          pitch+=(targetPitch-pitch)*ease(dt,3.2);
         }
       }
       if(safari&&!pilot&&t<boostDriveUntil&&throttle>=0)throttle=Math.max(.75,throttle);
       if(!safari&&t<burstUntil)throttle=Math.max(.95,throttle);
     }
-    const cruise=safari?(log.motor?SAFARI_UPGRADED_SPEED:SAFARI_CRUISE_SPEED):(log.motor?4.9:3.6);
+    const cruise=safari?(log.motor?SAFARI_UPGRADED_SPEED:SAFARI_CRUISE_SPEED):(log.motor?6.2:4.6);
     const boosting=t<burstUntil&&(!safari||!pilot||distance>15);
     const desired=throttle*roadSpeed*cruise*(boosting?(safari?1.46:1.85):1);
     speed+=(desired-speed)*ease(dt,safari&&Math.abs(desired)<Math.abs(speed)?6.4:3.5);
@@ -332,29 +354,42 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
       safari.constrain(vehicle.position,previous,residents());
       vehicle.rotation.y=yaw;safari.car.update(dt,Math.sign(speed)*distanceBetween(vehicle.position,previous)/Math.max(dt,.001),turn);
     }else{
-      const stretch=Math.max(11,scene.userData.patrolBounds*1.9);
-      vehicle.position.clamp(LOW.set(-stretch,-3.05,-16),HIGH.set(stretch,5,6));
-      vehicle.rotation.set(pitch,yaw,THREE.MathUtils.lerp(vehicle.rotation.z,helm?-stick.x*.23:0,ease(dt,4)),'YXZ');
+      const stretch=Math.max(18,scene.userData.patrolBounds*2.4);
+      vehicle.position.clamp(LOW.set(-stretch,-3.2,-24),HIGH.set(stretch,5.2,8));
+      vehicle.rotation.set(pitch,yaw,THREE.MathUtils.lerp(vehicle.rotation.z,helm?-stick.x*.23:-turn*.16,ease(dt,4)),'YXZ');
       hull.position.y=.034*Math.sin(t*2);props.forEach((p,i)=>{if(p)p.rotation.z+=dt*(i?1:-1)*(4+Math.abs(speed)*7);});
     }
     frameCamera(ease(dt,5));
-    if(phase==='return'&&distance<2.15)finishTrip();
+    if(phase==='return'&&distance<2.35)finishTrip();
     updateFood(dt);
     for(const gate of gates){
       if(!gate.visible)continue;
       if(!safari)gate.children[0].rotation.z=t*.35;
-      if(!crossedPatrolGate(previous,vehicle.position,gate,safari?2.48:1.26))continue;
-      gate.visible=false;gateStreak++;const points=Math.min(5,gateStreak);awardPickup(points,gate.position,true);feedback(gate.position);cue('gate');
-      burstUntil=Math.max(burstUntil,t+1.15);say((safari?'Trail boost!  +':'Bubble current!  +')+points+' '+(points===1?currency.slice(0,-1):currency));
+      if(!crossedPatrolGate(previous,vehicle.position,gate,safari?2.85:1.65))continue;
+      gate.visible=false;gateStreak++;const points=Math.min(log.turbo?7:5,gateStreak);awardPickup(points,gate.position,true);feedback(gate.position);cue('gate',gateStreak-1);
+      burstUntil=Math.max(burstUntil,t+(log.turbo?1.65:1.2));say((safari?'Trail boost! +':'Bubble current! +')+points+' '+(points===1?currency.slice(0,-1):currency));
     }
     archBatch?.sync(gates,frustum);
     const fetched=buddy?.update(vehicle,pickups,t,dt);
+    const magnetRange=log.magnet?(safari?6.0:5.4):0;
     let visibleCoins=0;
     for(const [i,s] of pickups.entries()){
       if(!s.m.visible)continue;
+      if(magnetRange&&phase!=='dock'){
+        const d=distanceBetween(s.m.position,vehicle.position);
+        if(d<magnetRange&&d>.15){
+          const pull=Math.min(1,dt*11/Math.max(.5,d));
+          s.m.position.lerp(vehicle.position,pull);
+          s.y=THREE.MathUtils.lerp(s.y,vehicle.position.y+(safari?.6:0),pull);
+        }
+      }
       s.m.scale.setScalar(.75*THREE.MathUtils.smoothstep(s.m.position.distanceTo(camera.position),1,2.5));
       s.m.position.y=s.y+Math.sin(t*1.6+i)*.16;s.m.rotation.y=t*1.2+i;
-      if(phase!=='dock'&&(s===fetched||distanceBetween(s.m.position,vehicle.position)<(safari ? 1.55 : 1.4))){s.m.visible=false;awardPickup(1,s.m.position,false);feedback(s.m.position);cue('shell');say(safari?(s===fetched?'Your dog found a token!':'Trail token  +1'):(s===fetched?'Your helper found a shell!':'Treasure shell  +1'));continue;}
+      if(phase!=='dock'&&(s===fetched||distanceBetween(s.m.position,vehicle.position)<(safari?1.9:1.75))){
+        s.m.visible=false;coinStreak=t<coinStreakUntil?coinStreak+1:1;coinStreakUntil=t+3.2;
+        awardPickup(1,s.m.position,false);feedback(s.m.position);cue('shell',coinStreak-1);
+        say(safari?(s===fetched?'Your dog found a token!':'Trail token +1'):(s===fetched?'Your helper found a shell!':'Treasure shell +1'));continue;
+      }
       coinBounds.center.copy(s.m.position);
       if(!frustum.intersectsSphere(coinBounds)||!s.m.scale.x)continue;
       s.m.rotation.z=.12*Math.sin(i+t);s.m.updateMatrix();coins.setMatrixAt(visibleCoins++,s.m.matrix);

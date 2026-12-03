@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {crossedPatrolGate} from './patrolGate.js';
 import {loadLog,saveLog,SLEIGH_LOG,SLEIGH_EQUIPMENT} from './diveProgress.js';
-import {starGeometry,WORKSHOP,disposeObjects} from './winterLandscape.js';
+import {starGeometry,WORKSHOP,SLEIGH_TRACK,disposeObjects} from './winterLandscape.js';
 
 const clamp=T.MathUtils.clamp;
 const feedingRounds=4;
@@ -29,8 +29,20 @@ function feedingRoute(residents,trips,count){
  }
  return route;
 }
-const course=t=>new T.Vector3(13*Math.sin(t),2.2+1.15*Math.sin(t)**2,8*Math.cos(t)-1);
-export function createSleighPatrol({scene,vehicle,aspect,compact=false,reducedMotion=()=>false,residents,onChange,onTrack,onReward,cue,greet}){
+const trackSamples=SLEIGH_TRACK.getSpacedPoints(160);
+const course=u=>SLEIGH_TRACK.getPointAt(((u%1)+1)%1);
+function trackAltitude(x,z,y){
+ let best=Infinity,height=2.3;
+ for(let i=0;i<160;i++){
+  const p=trackSamples[i],dx=p.x-x,dz=p.z-z,dy=p.y-y;
+  // Bias gently by current altitude so overpass and underpass stay on their own level.
+  const score=dx*dx+dz*dz+dy*dy*.65;
+  if(score<best){best=score;height=p.y;}
+ }
+ const blend=T.MathUtils.smoothstep(Math.sqrt(best),9,1.8);
+ return T.MathUtils.lerp(2.35,height,blend);
+}
+export function createSleighPatrol({scene,vehicle,aspect,compact=false,reducedMotion=()=>false,residents,onChange,onTrack,onReward,onRound,cue,greet}){
  const log=loadLog(SLEIGH_LOG),camera=new T.PerspectiveCamera(56,aspect,.08,145);
  const root=new T.Group();root.name='Starlight delivery route';scene.add(root);root.add(vehicle);
  const gold=new T.MeshStandardMaterial({color:'#ffcd5b',emissive:'#b96e12',emissiveIntensity:.42,metalness:.38,roughness:.34});
@@ -58,24 +70,26 @@ export function createSleighPatrol({scene,vehicle,aspect,compact=false,reducedMo
  }
  const gates=[],pickups=[],keys=new Set(),stick=new T.Vector2();
  const destination=new T.Vector3(),ahead=new T.Vector3(),mount=new T.Vector3(),aim=new T.Vector3(),projected=new T.Vector3(),launch=new T.Vector3();
- const ringGeometry=new T.TorusGeometry(1.38,.052,compact?5:8,compact?36:64),charm=new T.Object3D();
- for(let i=0;i<32;i++){
-  const t=i*Math.PI/16,p=course(t);
+ const ringGeometry=new T.TorusGeometry(1.52,.055,compact?5:8,compact?36:64),charm=new T.Object3D();
+ const pickupHomes=[];
+ const trackCount=80;
+ for(let i=0;i<trackCount;i++){
+  const u=i/trackCount,p=course(u);
   if(i%4===0){
    const gate=new T.Group(),ring=new T.Mesh(ringGeometry,frost);
    const charms=new T.InstancedMesh(star,gold,8);gate.add(ring,charms);
    for(let j=0;j<8;j++){
     const angle=j*Math.PI/4;charm.scale.setScalar(j%2?.42:.69);
-    charm.position.set(1.38*Math.cos(angle),1.38*Math.sin(angle),0);charm.updateMatrix();charms.setMatrixAt(j,charm.matrix);
+    charm.position.set(1.52*Math.cos(angle),1.52*Math.sin(angle),0);charm.updateMatrix();charms.setMatrixAt(j,charm.matrix);
    }
-   gate.position.copy(p);gate.lookAt(course(t+.02));gates.push(gate);root.add(gate);
+   gate.position.copy(p);gate.lookAt(course(u+.006));gates.push(gate);root.add(gate);
   }else{
-   const token=pickup(i);token.position.copy(p);pickups.push(token);root.add(token);
+   const token=pickup(i);token.position.copy(p);pickups.push(token);pickupHomes.push(p.clone());root.add(token);
   }
  }
  // Delivery rings follow the active recipient; the outer loop remains open
- // for free flight. All three markers share the original ring geometry.
- const deliveryGates=Array.from({length:3},()=>{
+ // for free flight. All four markers share the original ring geometry.
+ const deliveryGates=Array.from({length:4},()=>{
   const gate=new T.Mesh(ringGeometry,gold);gate.name='Delivery star ring';root.add(gate);return gate;
  });
  const allGates=[...gates,...deliveryGates];
@@ -108,28 +122,34 @@ export function createSleighPatrol({scene,vehicle,aspect,compact=false,reducedMo
  const spriteGoal=new T.Vector3(),travel=new T.Vector3();
  const berth=new T.Vector3(11.1,-.035,-3.85),porchView=new T.Vector3(8.3,2.2,1.5),porchFocus=new T.Vector3(9,1.4,-6.8);
  const vehiclePosition=vehicle.position,previous=new T.Vector3();
- let phase,quota,stopsPerRound,fed,earned,pilot,recipient,range,message,tripFriends=[],yaw,speed,held=false,cooldown=0,burst=0,clock=0,flight=0;
- let stopName='',lastSnapshot='',lastDelivery=-1,elapsedMessage=0,rings=0,gateStreak=0,comboUntil=-1,rangeUntil=-1,locked=false;
+ let phase,quota,stopsPerRound,fed,earned,pilot,recipient,range,message,tripFriends=[],yaw,speed,held=false,helmActive=false,cooldown=0,burst=0,clock=0,flight=0;
+ let stopName='',lastSnapshot='',lastDelivery=-1,elapsedMessage=0,rings=0,gateStreak=0,coinStreak=0,coinStreakUntil=-1,feedStreak=0,comboUntil=-1,rangeUntil=-1,locked=false;
  const miss=new T.Vector3();
  function publish(){
-  const snapshot={...log,phase,quota,fed,round:Math.min(feedingRounds,1+Math.floor(fed/stopsPerRound)),rounds:feedingRounds,earned,rings,pilot,range,name:phase==='return'?'Toy Workshop':recipient?.f.name||'Workshop elves',
+  const streak=Math.max(gateStreak,clock<comboUntil?feedStreak:0);
+  const snapshot={...log,phase,quota,fed,round:Math.min(feedingRounds,1+Math.floor(fed/stopsPerRound)),rounds:feedingRounds,earned,rings,streak,pilot,range,name:phase==='return'?'Toy Workshop':recipient?.f.name||'Workshop elves',
    stop:phase==='feed'?stopName:null,boost:Math.ceil(cooldown),message};
   const serial=JSON.stringify(snapshot);if(serial!==lastSnapshot){lastSnapshot=serial;onChange(snapshot);}
+ }
+ function resetCoursePickups(){
+  for(const g of gates)g.visible=true;
+  pickups.forEach((token,i)=>{token.position.copy(pickupHomes[i]);token.visible=true;});
  }
  function say(text){message=text;elapsedMessage=3;}
  function selectFriend(){
   recipient=tripFriends[fed]??null;
   const position=recipient?.group.position;
-  stopName=!position?'Workshop garden':position.x<-2?'Candy Cane Grove':position.x>2?'Lantern Meadow':'Workshop Green';
+  stopName=recipient?.patrolStop?.name??(!position?'Workshop Green':position.x<-2?'Candy Cane Grove':position.x>2?'Lantern Meadow':'Workshop Green');
   rangeUntil=-1;
  }
  function layDeliveryRings(){
   const end=locate(),length=Math.hypot(end.x-vehiclePosition.x,end.z-vehiclePosition.z);
-  const count=Math.min(deliveryGates.length,Math.floor(length/4.1));
+  const count=Math.min(deliveryGates.length,Math.floor(length/5.5));
   deliveryGates.forEach((gate,i)=>{
    gate.visible=i<count;if(!gate.visible)return;
-   gate.position.lerpVectors(vehiclePosition,end,(i+1)/(count+1));
-   gate.position.y=2.2+1.15*(gate.position.x/13)**2;
+   const f=(i+1)/(count+1);
+   gate.position.lerpVectors(vehiclePosition,end,f);
+   gate.position.y=Math.max(2.3,trackAltitude(gate.position.x,gate.position.z,2.5));
    gate.lookAt(end.x,gate.position.y,end.z);
   });
   gateStreak=0;
@@ -145,9 +165,9 @@ export function createSleighPatrol({scene,vehicle,aspect,compact=false,reducedMo
  }
  function measureTarget(){
   const point=locate(),distance=Math.hypot(point.x-vehiclePosition.x,point.z-vehiclePosition.z);
-  const limit=log.feeder?6:3.1;
-  if(distance<limit)rangeUntil=clock+.45;
-  range=phase==='feed'&&(distance<limit||(clock<rangeUntil&&distance<limit+.55));
+  const limit=log.feeder?9.5:5.4;
+  if(distance<limit)rangeUntil=clock+.6;
+  range=phase==='feed'&&(distance<limit||(clock<rangeUntil&&distance<limit+1.1));
   return distance;
  }
  function reward(points,position,gate=false){
@@ -156,12 +176,13 @@ export function createSleighPatrol({scene,vehicle,aspect,compact=false,reducedMo
  }
  function begin(){
   lastSnapshot='';phase='feed';fed=0;earned=0;rings=0;stopsPerRound=Math.min(5,3+Math.floor(log.trips/2));
-  quota=feedingRounds*stopsPerRound;tripFriends=feedingRoute(residents(),log.trips,quota);pilot=false;range=false;
-  comboUntil=-1;rangeUntil=-1;lastDelivery=-1;flight=0;cooldown=0;burst=0;held=false;speed=0;keys.clear();stick.set(0,0);candyCane.visible=false;
-  vehiclePosition.copy(course(-.16));yaw=-Math.PI/2;vehicle.rotation.set(0,yaw,0);
-  for(const o of [...gates,...pickups])o.visible=true;
+  quota=feedingRounds*stopsPerRound;onRound?.(0);tripFriends=feedingRoute(residents(),log.trips,quota);pilot=false;range=false;
+  comboUntil=-1;rangeUntil=-1;lastDelivery=-1;flight=0;cooldown=0;burst=0;held=false;helmActive=false;speed=0;keys.clear();stick.set(0,0);candyCane.visible=false;
+  gateStreak=0;coinStreak=0;coinStreakUntil=-1;feedStreak=0;
+  vehiclePosition.copy(course(-.011));yaw=-Math.PI/2;vehicle.rotation.set(0,yaw,0);
+  resetCoursePickups();
   sprite.position.copy(vehiclePosition);sprite.position.y+=.8;
-  selectFriend();layDeliveryRings();posePickups();runnerTrail();say('Follow the beacon to feed your first friend');updateCamera(1);publish();
+  selectFriend();layDeliveryRings();posePickups();runnerTrail();say('Follow the beacon to visit '+ (recipient?.f.name||'your first friend'));updateCamera(1);publish();
  }
  function updateCamera(blend){
   ahead.set(-Math.sin(yaw),0,-Math.cos(yaw));
@@ -188,38 +209,45 @@ export function createSleighPatrol({scene,vehicle,aspect,compact=false,reducedMo
  }
  function boost(){
   if(cooldown>0||phase==='dock')return;
-  burst=log.motor?3:1.8;cooldown=burst+3;cue?.('boost');say('Sleigh bells ringing!');publish();
+  burst=(log.motor?3.2:2.0)+(log.turbo?.6:0);cooldown=burst+(log.turbo?1.8:2.8);cue?.('boost');say('Sleigh bells ringing!');publish();
  }
  function shoot(){
-  if(phase!=='feed'||candyCane.visible||clock-lastDelivery<.55)return;
+  if(phase!=='feed'||candyCane.visible||clock-lastDelivery<.42)return;
   locked=range;cue?.('snack');
   if(!locked){miss.copy(vehiclePosition).addScaledVector(ahead,2.8);say('Glide closer to feed your friend');publish();}
   launch.copy(vehiclePosition);launch.y+=.45;candyCane.position.copy(launch);candyCane.visible=true;flight=0;lastDelivery=clock;
  }
  function finishDelivery(){
   if(recipient)greet?.(recipient);
-  const points=clock<comboUntil?4:3;comboUntil=clock+14;
-  reward(points,destination);cue?.('feed');say(points===4?'Feeding streak · +4 stars':'Candy cane enjoyed!');
-  fed++;pilot=false;
+  feedStreak=clock<comboUntil?feedStreak+1:1;
+  const points=feedStreak>=2?4:3;comboUntil=clock+22;
+  reward(points,destination);cue?.('feed',feedStreak-1);
+  fed++;pilot=false;lastDelivery=-1;
   if(fed===quota){phase='return';range=false;say('Return to the workshop for your bonus');}
   else{
-   if(fed%stopsPerRound===0)for(const item of [...gates,...pickups])item.visible=true;
+   const newRound=fed%stopsPerRound===0;
+   if(newRound){onRound?.(Math.floor(fed/stopsPerRound),vehiclePosition,tripFriends[fed]);resetCoursePickups();}
    selectFriend();
+   say(newRound?'New round! Friends moved around the valley':(feedStreak>=2?feedStreak+'x feeding streak · +4 stars':'Candy cane enjoyed!'));
   }
   layDeliveryRings();
  }
- function guide(){if(phase==='dock')return;pilot=!pilot;if(pilot)cue?.('beacon');keys.clear();stick.set(0,0);publish();}
+ function guide(){if(phase==='dock')return;pilot=!pilot;if(pilot)cue?.('beacon');keys.clear();helmActive=false;stick.set(0,0);publish();}
  function fly(dt,throttle,turn){
   yaw-=turn*dt*1.95;
-  speed=T.MathUtils.damp(speed,clamp(burst?Math.max(throttle,.8):throttle,-.65,1)*(burst?11:log.motor?6.4:5.1),3.5,dt);
+  speed=T.MathUtils.damp(speed,clamp(burst?Math.max(throttle,.8):throttle,-.65,1)*(burst?(log.turbo?15.5:14):log.motor?9.4:7.5),3.5,dt);
   previous.copy(vehiclePosition);
-  vehiclePosition.x=clamp(vehiclePosition.x-Math.sin(yaw)*speed*dt,-16,16);
-  vehiclePosition.z=clamp(vehiclePosition.z-Math.cos(yaw)*speed*dt,-13,12);
-  // Lift gently over the workshop roof and descend along its lantern-lit approach.
+  vehiclePosition.x=clamp(vehiclePosition.x-Math.sin(yaw)*speed*dt,-26,26);
+  vehiclePosition.z=clamp(vehiclePosition.z-Math.cos(yaw)*speed*dt,-19,18);
+  // Follow the 3D Figure-8 roller-coaster elevation while gently lifting over the workshop roof.
   const roof=Math.max(0,1-Math.hypot((vehiclePosition.x-6)/4,(vehiclePosition.z+8)/3.4));
-  const altitude=2.2+1.15*(vehiclePosition.x/13)**2+roof*3.8;
-  vehiclePosition.y=T.MathUtils.damp(vehiclePosition.y,altitude+(reducedMotion()?0:.085*Math.sin(clock*2)),3,dt);
-  vehicle.rotation.set(reducedMotion()?0:.035*Math.sin(clock*2)-speed*.008,yaw,reducedMotion()?0:turn*Math.min(.23,Math.abs(speed)*.06),'YXZ');
+  const targetDistance=Math.hypot(destination.x-vehiclePosition.x,destination.z-vehiclePosition.z);
+  const coasterY=trackAltitude(vehiclePosition.x,vehiclePosition.z,vehiclePosition.y);
+  const approach=phase==='feed'?T.MathUtils.smoothstep(targetDistance,10,4):0;
+  const altitude=Math.max(T.MathUtils.lerp(coasterY,2.3,approach),2.2+roof*3.8);
+  const climb=altitude-vehiclePosition.y;
+  vehiclePosition.y=T.MathUtils.damp(vehiclePosition.y,altitude+(reducedMotion()?0:.085*Math.sin(clock*2)),3.4,dt);
+  vehicle.rotation.set(reducedMotion()?0:clamp(climb*.14,-.24,.26)+.03*Math.sin(clock*2)-speed*.006,yaw,reducedMotion()?0:turn*Math.min(.28,Math.abs(speed)*.065),'YXZ');
   updateCamera(1-Math.exp(-5*dt));
  }
  // Exercise the same chase, attitude and camera interpolation that a pilot
@@ -235,7 +263,7 @@ export function createSleighPatrol({scene,vehicle,aspect,compact=false,reducedMo
     clock+=1/hz;burst=Math.max(0,burst-1/hz);fly(1/hz,1,0);
     // The first ring changes both the sleigh's reach and the chase-camera
     // distance. Warm that real view without awarding stars or firing a cue.
-    for(const gate of allGates)if(gate.visible&&!crossed.has(gate)&&crossedPatrolGate(previous,vehiclePosition,gate,1.24)){
+    for(const gate of allGates)if(gate.visible&&!crossed.has(gate)&&crossedPatrolGate(previous,vehiclePosition,gate,1.55)){
      crossed.add(gate);burst=Math.max(burst,1.15);
     }
    }
@@ -258,28 +286,37 @@ export function createSleighPatrol({scene,vehicle,aspect,compact=false,reducedMo
   }
   locate();
   const dx=destination.x-vehiclePosition.x,dz=destination.z-vehiclePosition.z;
-  let throttle=stick.y+Number(keys.has('w')||keys.has('ArrowUp'))-Number(keys.has('s')||keys.has('ArrowDown'));
+  let throttle=(helmActive?(stick.y<-.45?-.45:1):0)+Number(keys.has('w')||keys.has('ArrowUp'))-Number(keys.has('s')||keys.has('ArrowDown'));
   let turn=stick.x+Number(keys.has('d')||keys.has('ArrowRight'))-Number(keys.has('a')||keys.has('ArrowLeft'));
   if(pilot){
    const delta=Math.atan2(Math.sin(Math.atan2(-dx,-dz)-yaw),Math.cos(Math.atan2(-dx,-dz)-yaw));
-   turn=-clamp(delta*2,-1,1);throttle=clamp(Math.hypot(dx,dz)*.36,0,1)*Math.max(.12,Math.cos(delta));
+   const stop=phase==='return'?1.2:2.6;
+   turn=-clamp(delta*2.2,-1,1);throttle=clamp((Math.hypot(dx,dz)-stop)*.36,0,1)*Math.max(.12,Math.cos(delta));
   }
   fly(dt,throttle,turn);
   posePickups();
+  const magnetRange=log.magnet?5.6:0;
   for(const token of pickups){
    if(!token.visible)continue;
-   if(Math.abs(speed)>.25&&token.position.distanceTo(vehiclePosition)<1.15){token.visible=false;reward(1,token.position);cue?.('shell');}
+   if(magnetRange){
+    const d=token.position.distanceTo(vehiclePosition);
+    if(d<magnetRange&&d>.15)token.position.lerp(vehiclePosition,Math.min(1,dt*12/Math.max(.5,d)));
+   }
+   if(Math.abs(speed)>.25&&token.position.distanceTo(vehiclePosition)<1.55){
+    token.visible=false;coinStreak=clock<coinStreakUntil?coinStreak+1:1;coinStreakUntil=clock+3.2;
+    reward(1,token.position);cue?.('shell',coinStreak-1);
+   }
   }
-  for(const gate of allGates)if(Math.abs(speed)>.25&&gate.visible&&crossedPatrolGate(previous,vehiclePosition,gate,1.24)){
-   gate.visible=false;rings++;const points=Math.min(6,(burst?4:2)+gateStreak++);reward(points,gate.position,true);
-   burst=Math.max(burst,1.15);cue?.('gate');say('Star ring boost · +'+points);
+  for(const gate of allGates)if(Math.abs(speed)>.25&&gate.visible&&crossedPatrolGate(previous,vehiclePosition,gate,1.55)){
+   gate.visible=false;rings++;const points=Math.min(log.turbo?8:6,(burst?4:2)+gateStreak++);reward(points,gate.position,true);
+   burst=Math.max(burst,log.turbo?1.65:1.2);cue?.('gate',gateStreak-1);say('Star ring boost · +'+points);
   }
   runnerTrail();moveSprite(dt,true);
   let distance=measureTarget();
-  if(pilot&&range&&distance<2.45){pilot=false;speed=0;say('Your friend is ready for a candy cane');}
+  if(pilot&&range&&distance<3.8){pilot=false;speed=0;say('Your friend is ready for a candy cane');}
   if(held||keys.has(' '))shoot();
   if(candyCane.visible){
-   flight=Math.min(1,flight+dt*1.7);
+   flight=Math.min(1,flight+dt*(locked?1.7:3.0));
    candyCane.position.lerpVectors(launch,locked?destination:miss,flight);
    candyCane.position.y+=Math.sin(flight*Math.PI)*1.15;candyCane.quaternion.copy(camera.quaternion);candyCane.rotateZ(-.35+flight*Math.PI*2);
    if(flight===1){
@@ -287,9 +324,9 @@ export function createSleighPatrol({scene,vehicle,aspect,compact=false,reducedMo
     if(locked){finishDelivery();distance=measureTarget();}
    }
   }
-  if(phase==='return'&&locate().distanceTo(vehiclePosition)<2.35){
+  if(phase==='return'&&locate().distanceTo(vehiclePosition)<2.5){
    for(const item of [...gates,...deliveryGates,...pickups])item.visible=false;
-   phase='dock';pilot=false;log.trips++;reward(3,vehiclePosition);cue?.('dock');keys.clear();stick.set(0,0);
+   phase='dock';pilot=false;helmActive=false;log.trips++;reward(3,vehiclePosition);cue?.('dock');keys.clear();stick.set(0,0);
   }
   track(distance);publish();
  }
@@ -298,8 +335,8 @@ export function createSleighPatrol({scene,vehicle,aspect,compact=false,reducedMo
   onTrack?.(clamp(projected.x,-.78,.78),clamp(projected.y,-.32,.48),Math.round(distance),projected.z>1||Math.abs(projected.x)>.82);
  }
  begin();
- return {root,camera,vehicle,depart:begin,previewDeparture,track,update,guide,shoot,boost,
-  steer(x,y){pilot=false;stick.set(x,y);},release(){stick.set(0,0);},
+ return {root,camera,vehicle,depart:begin,previewDeparture,track,update,guide,shoot,boost,activeTarget:()=>phase==='feed'?recipient:null,
+  steer(x,y){pilot=false;helmActive=true;stick.set(x,y);},release(){helmActive=false;stick.set(0,0);},
   key(code,down){if(!down){keys.delete(code);return;}if(code==='Shift')boost();else if(code===' '){keys.add(code);shoot();}else{pilot=false;keys.add(code);}},
   setSnackHeld(value){held=value;if(value)shoot();},again(){if(phase==='dock')begin();},
   buy(id){const item=SLEIGH_EQUIPMENT.find(item=>item.id===id);if(phase!=='dock'||!item||log[id]||log.shells<item.cost)return;

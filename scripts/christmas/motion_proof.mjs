@@ -15,7 +15,7 @@ try{
   const mimeType=photo.slice(5,photo.indexOf(';')),name=type+' in motion';
   await page.getByLabel('Upload coloured Christmas template').setInputFiles({name:type+'.jpg',mimeType,buffer:Buffer.from(photo.split(',')[1],'base64')});
   await page.getByText('Automatically aligned from all four corner markers.').waitFor();
-  await page.locator('#fish-name').fill(name);await page.getByRole('button',{name:'Visit Little North Pole'}).click();
+  await page.locator('#fish-name').fill(name);await page.getByRole('button',{name:'Add to the village'}).click();
   await page.waitForFunction(name=>window.__littleChristmas?.animals.some(a=>a.f.name===name&&a.texture),name);
   const result=await page.evaluate(async({type,name})=>{
    const {createChristmasScene}=await import('/src/christmasScene.js');

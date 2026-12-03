@@ -44,9 +44,9 @@ test('reduced motion calms snow and banking, and a keyboard can orbit and return
  const [pitch,,bank]=await read();expect(pitch).toBe(0);expect(bank).toBe(0);
  await page.keyboard.up('d');await page.keyboard.up('w');await page.keyboard.press('Escape');
  await expect(button(page,'Sleigh patrol')).toBeFocused();
- await page.getByRole('button',{name:/My Christmas friends/}).click();
+ await page.getByRole('button',{name:'Collection',exact:true}).click();
  const santa=page.locator('.collection-card').first();await santa.focus();await page.keyboard.press('Enter');
- await expect(button(page,'Close animal details')).toBeFocused();await page.keyboard.press('Tab');
+ await expect(button(page,'Close friend details')).toBeFocused();await page.keyboard.press('Tab');
  const orbit=page.getByLabel('3D preview of your Christmas friend');await expect(orbit).toBeFocused();
  await expect(orbit).toHaveAttribute('aria-description',/arrow keys/);
  const eye=()=>page.evaluate(()=>window.lastPortraitCamera);
@@ -183,7 +183,7 @@ test('the saved village PNG matches the visible paused framebuffer including ori
 
 test('the pencil can make and undo a stroke entirely from the keyboard',async({page})=>{
  await village(page);await button(page,'Bring a friend to life').click();
- await page.getByRole('button',{name:/Draw right here/}).click();
+ await page.getByRole('button',{name:/Draw on screen/}).click();
  await page.getByRole('button',{name:/Santa Claus/}).first().click();
  const drawing=page.getByLabel('Draw colours and handwriting on your friend');
  await button(page,'Start colouring').click();

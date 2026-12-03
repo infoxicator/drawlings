@@ -24,11 +24,12 @@ export function diveLighting(scene,root,renderer){
   root.add(dome);dome.renderOrder=-1000;
   const light=new THREE.DirectionalLight('#fff1ca',2.0);light.position.set(-5,10,3);root.add(light);
   const blades=[],indices=[],colors=[];
-  for(let patch=0;patch<14;patch++){
-    const a=patch*2.4,x=Math.cos(a)*(7+patch%3),z=-5+Math.sin(a)*8;
+  for(let patch=0;patch<22;patch++){
+    const a=patch*2.399,radius=patch<14?7+patch%3:13.5+(patch%4)*2.4;
+    const x=Math.cos(a)*radius,z=-7+Math.sin(a)*(radius*.95);
     for(let j=0;j<8;j++){
       const start=blades.length/3,tint=new THREE.Color().setHSL(.39+.026*Math.sin(j),.56,.22+.045*(j%4));
-      const angle=j*2.4,height=1.2+2.7*((patch*.618+j*.38)%1);
+      const angle=j*2.4,height=1.2+2.9*((patch*.618+j*.38)%1);
       for(let k=0;k<=12;k++){
         const t=k/12,width=.14*(.12+Math.sin(Math.PI*t)**.65),bend=t*t*(.56*Math.sin(angle)+.26*Math.sin(t*7+angle));
         for(const side of [-1,1]){
@@ -60,11 +61,11 @@ export function diveLighting(scene,root,renderer){
       diffuseColor.rgb*=.87+.085*sin(sandPos.z*8.+sin(sandPos.x*1.3))+.35*(1.-smoothstep(.012,.18,edge));`);
   };
   root.add(new THREE.Mesh(floor,sand));
-  const rocks=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),new THREE.MeshStandardMaterial({color:'#789796',roughness:.92,flatShading:true}),64);
+  const rocks=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),new THREE.MeshStandardMaterial({color:'#789796',roughness:.92,flatShading:true}),80);
   const stone=new THREE.Object3D();
   for(let i=0;i<rocks.count;i++){
-    const a=i*2.4,radius=15+4*Math.sin(i*1.9);
-    stone.position.set(radius*Math.cos(a),-4.86,-4+radius*Math.sin(a));stone.scale.set(1.3+1.1*Math.sin(i)**2,.52+1.6*Math.cos(i*1.2)**4,1.1+Math.sin(i*.55)**2);stone.rotation.y=i;stone.updateMatrix();rocks.setMatrixAt(i,stone.matrix);
+    const a=i*2.4,radius=20+6*Math.sin(i*1.9);
+    stone.position.set(radius*Math.cos(a),-4.86,-7+radius*Math.sin(a));stone.scale.set(1.4+1.1*Math.sin(i)**2,.58+1.8*Math.cos(i*1.2)**4,1.2+Math.sin(i*.55)**2);stone.rotation.y=i;stone.updateMatrix();rocks.setMatrixAt(i,stone.matrix);
   }
   root.add(rocks);
   return {update(t){tide.value=t;},restore(){scene.environment=oldEnvironment;scene.fog=oldFog;map.dispose();}};
@@ -120,13 +121,14 @@ export function bubbleGate(){
   group.add(beads);return group;
 }
 
-export function playPatrolCue(ctx,kind){
+export function playPatrolCue(ctx,kind,streak=0){
   if(!ctx||ctx.state!=='running')return;
-  const notes={feed:[440,554,659],shell:[740,988],gate:[392,588,784],dock:[392,494,587,784],snack:[280,400],boost:[145,220],beacon:[825,620],buy:[659,880]}[kind];
+  const notes={feed:[440,554,659],shell:[740,988],gate:[392,588,784],dock:[392,494,587,784],snack:[280,400],boost:[145,220,330],beacon:[825,620],buy:[659,880,1046]}[kind];
   if(!notes)return;
+  const lift=kind==='gate'||kind==='shell'||kind==='feed'?Math.pow(1.06,Math.min(6,Math.max(0,streak))):1;
   notes.forEach((hz,i)=>{
-    const at=ctx.currentTime+i*.078,voice=ctx.createOscillator(),gain=ctx.createGain();
-    voice.type='sine';voice.frequency.setValueAtTime(hz,at);voice.frequency.exponentialRampToValueAtTime(hz*1.04,at+.16);
+    const at=ctx.currentTime+i*.074,voice=ctx.createOscillator(),gain=ctx.createGain();
+    voice.type='sine';voice.frequency.setValueAtTime(hz*lift,at);voice.frequency.exponentialRampToValueAtTime(hz*lift*1.04,at+.16);
     gain.gain.setValueAtTime(.0001,at);gain.gain.exponentialRampToValueAtTime(.07,at+.012);gain.gain.exponentialRampToValueAtTime(.0001,at+.24);
     voice.connect(gain);gain.connect(ctx.destination);voice.start(at);voice.stop(at+.25);voice.onended=()=>{voice.disconnect();gain.disconnect();};
   });

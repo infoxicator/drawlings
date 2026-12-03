@@ -75,9 +75,9 @@ test('existing fish appear normally without an arrival effect',async({page})=>{
  expect(result.effects).toBe(0);expect(result.visible).toBe(true);
 });
 
-test('releasing a drawing from My fish plays the arrival once and reload restores it normally',async({page})=>{
+test('releasing a drawing from the Collection plays the arrival once and reload restores it normally',async({page})=>{
  await page.goto('/');
- await page.getByRole('button',{name:/^My fish/}).click();
+ await page.getByRole('button',{name:'Collection',exact:true}).click();
  await page.getByRole('button',{name:'Bring a fish to life',exact:true}).click();
  await page.getByLabel('Upload coloured fish template').setInputFiles('public/templates/tropical.png');
  await page.getByLabel('What’s your fish called?').fill('Arrival friend');

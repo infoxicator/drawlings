@@ -24,27 +24,40 @@ export function initChristmasMotion(a, preview) {
 
 // Steering and translation share a forward axis. Taking shorter steps into a
 // tight turn lets each foot stay planted until its own toe-off.
-function advanceGround(a, dt, time, preview, treat) {
+function advanceGround(a, dt, time, preview, treat, encounter) {
  const w = a.motion, type = a.f.type;
- const speed = a.rig ? WALK[w.type].speed : type==='snowman' ? .32 : .42;
+ const speed = a.rig ? WALK[w.type].speed : type==='snowman' ? .36 : .48;
+ let excited = false;
  if (preview) {
   w.speed = speed;
  } else {
-  const angle = time*.27 + a.phase;
-  const x = treat ? treat.x + 2.6*Math.sin(a.phase) : a.home.x + 1.6*Math.cos(angle);
-  const z = treat ? treat.z + 1.7*Math.cos(a.phase) : a.home.z + 1.05*Math.sin(angle);
+  const roam = a.patrolStop ? 2.6 : 1.6, roamZ = a.patrolStop ? 2.1 : 1.05;
+  const angle = time*(a.patrolStop ? .36 : .27) + a.phase;
+  let x = treat ? treat.x + 2.6*Math.sin(a.phase) : a.home.x + roam*Math.cos(angle);
+  let z = treat ? treat.z + 1.7*Math.cos(a.phase) : a.home.z + roamZ*Math.sin(angle);
+  if (encounter) {
+   const ex = encounter.x - a.home.x, ez = encounter.z - a.home.z, dist = Math.hypot(ex, ez);
+   if (dist < 16) {
+    excited = true;
+    const reach = Math.min(3.5, Math.max(0, dist - 2.4));
+    if (dist > .1) { x = a.home.x + ex/dist*reach; z = a.home.z + ez/dist*reach; }
+   }
+  }
   const dx = x-w.x, dz = z-w.z, distance = Math.hypot(dx,dz);
-  const delta = distance>.03 ? angleDelta(Math.atan2(-dz,dx),w.heading) : 0;
-  const rate = a.rig ? WALK[w.type].turn : 1.55;
+  let desiredHeading = distance>.03 ? Math.atan2(-dz,dx) : w.heading;
+  if (excited && distance < .5) desiredHeading = Math.atan2(-(encounter.z - w.z), encounter.x - w.x);
+  const delta = angleDelta(desiredHeading, w.heading);
+  const rate = (a.rig ? WALK[w.type].turn : 1.55) * (excited ? 1.5 : 1);
   w.turnRate = MathUtils.clamp(delta*2.6, -rate, rate);
   w.heading += w.turnRate*dt;
-  const desired = speed*(treat ? 1.45 : 1)*Math.min(1,distance*2)*Math.max(0,Math.cos(delta));
+  const desired = speed*(treat || excited ? 1.65 : a.patrolStop ? 1.25 : 1)*Math.min(1,distance*2)*Math.max(0,Math.cos(delta));
   w.speed = MathUtils.damp(w.speed,desired,4,dt);
  }
  w.x += Math.cos(w.heading)*w.speed*dt;
  w.z -= Math.sin(w.heading)*w.speed*dt;
  a.group.position.set(preview ? 0 : w.x,0,preview ? 0 : w.z);
  a.group.rotation.y = preview ? 0 : w.heading + (a.rig ? 0 : Math.PI/2);
+ return excited;
 }
 
 function walkOnFourFeet(a, dt) {
@@ -104,18 +117,18 @@ function flyOwl(a, dt, time, preview, treat) {
  a.shadow.position.y = .009;
 }
 
-export function animateChristmasFriend(a,dt,time,preview,treat) {
+export function animateChristmasFriend(a,dt,time,preview,treat,encounter) {
  const type = a.f.type;
  if (type==='snowyowl') return flyOwl(a,dt,time,preview,treat);
- advanceGround(a,dt,time,preview,treat);
+ const excited = advanceGround(a,dt,time,preview,treat,encounter);
  if (a.rig) return walkOnFourFeet(a,dt);
  const w = a.motion;
  const stride = type==='penguin' ? .38 : type==='elf' ? .52 : .62;
  w.cycle += w.speed*dt/stride;
  const wave = Math.sin(w.cycle*2*Math.PI), effort = Math.min(1,w.speed/.42);
- const happy = Math.max(0,1-(time-a.happy)/2.4);
+ const happy = Math.max(excited ? .75 : 0, 1-(time-a.happy)/2.4);
  const snow = type==='snowman';
- a.model.position.y = -.045 + (snow ? 0 : .017*wave*wave*effort);
+ a.model.position.y = -.045 + (snow ? 0 : .017*wave*wave*effort) + (excited ? Math.abs(Math.sin(time*7))*.07 : 0);
  a.model.rotation.z = snow ? -.065*w.turnRate : wave*effort*(type==='penguin' ? .12 : .034);
  a.model.rotation.x = snow ? .035*effort : .022*effort*Math.cos(w.cycle*4*Math.PI);
  for (const joint of a.joints) {

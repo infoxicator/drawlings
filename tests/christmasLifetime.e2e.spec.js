@@ -118,7 +118,7 @@ test('repeated trips through all habitats release sleigh, orbit and audio resour
   await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
   const during=await page.evaluate(()=>window.readLifetimes());
   await button('Leave sleigh').click();await button('Sleigh patrol').waitFor();
-  await page.getByRole('button',{name:/My Christmas friends/}).click();
+  await page.getByRole('button',{name:'Collection',exact:true}).click();
   await page.locator('.collection-card').nth(i%8).click();
   await page.locator('[role=dialog] [data-ready=true] canvas').waitFor();
   await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
@@ -126,8 +126,9 @@ test('repeated trips through all habitats release sleigh, orbit and audio resour
   if(i%2){
    await page.keyboard.down('Control');await page.keyboard.press('Escape');
    await page.getByRole('dialog').waitFor({state:'hidden'});await page.keyboard.up('Control');
-  }else await button('Close animal details').click();
+  }else await button('Close friend details').click();
   // Leave the edition with chimes enabled to exercise unmount cleanup, too.
+  await button('Aquarium').click();
   await button('Colouring sheets').click();
   await page.waitForFunction(()=>!document.querySelector('canvas'));
   await page.waitForFunction(()=>window.allAudioClosed(),null,{timeout:5000});

@@ -3,11 +3,12 @@ import {routeTo} from './zooMotion.js';
 import {safariDirt} from './safariDirt.js';
 import {COURSE_BACK,COURSE_EDGE,COURSE_FRONT,COURSE_SCALE_X,COURSE_SCALE_Z,ROAD_HALF_WIDTH,courseHeight,viewingStops} from './safariCourse.js';
 
-const segments=512;
+const segments=640;
 const corners=[
- [-8.65,3.90],[-5.4,4.14],[-1.8,3.65],[1.45,3.65],[4.3,4.26],[7.8,4.34],
- [9.2,3.7],[9.6,1.08],[9.25,-1.83],[7.45,-3.05],[4.5,-3.20],[2.1,-2.40],
- [-.8,-1.85],[-3.8,-2.48],[-7.2,-3.23],[-9.0,-2.50],[-9.35,-.45],[-9.4,2.1]
+ [-9.2,4.05],[-5.8,4.25],[-3.0,1.95],[-0.2,4.15],[3.8,4.25],[7.9,4.20],
+ [9.4,3.30],[9.5,0.90],[9.2,-2.00],[7.4,-3.45],[4.4,-3.52],[1.4,-1.75],
+ [-1.2,-3.45],[-4.8,-3.52],[-8.2,-3.15],[-9.35,-1.55],[-4.8,-0.65],[-2.0,0.45],
+ [-6.2,1.65],[-9.4,2.45]
 ];
 const curve=new THREE.CatmullRomCurve3(corners.map(([x,z])=>new THREE.Vector3(x*COURSE_SCALE_X,0,z*COURSE_SCALE_Z)),true);
 curve.arcLengthDivisions=segments*2;
@@ -33,7 +34,7 @@ function roadRibbon(dirt){
    const variation=1.03+.055*Math.sin(index*.63+j*.8)+.038*Math.cos(index*1.67+j*2.37);
    const tint=palette[j];
    const tireRut=j===3||j===7;
-   positions.push(x,courseHeight(x,z)+(tireRut ? .021 : .036),z);
+   positions.push(x,courseHeight(x,z)+(tireRut ? .055 : .075),z);
    uvs.push(shoulder/1.75,i*repeats/segments);
    colors.push(tint.r*variation,tint.g*variation,tint.b*variation);
    if(i<segments&&j<bands-1){
@@ -47,13 +48,13 @@ function roadRibbon(dirt){
  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
  geometry.setIndex(indices);geometry.computeVertexNormals();
- const mesh=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true,map:dirt.map,normalMap:dirt.normalMap,normalScale:new THREE.Vector2(.64,.64),roughness:1,polygonOffset:true,polygonOffsetFactor:-1}));
+ const mesh=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true,map:dirt.map,normalMap:dirt.normalMap,normalScale:new THREE.Vector2(.64,.64),roughness:1,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
  mesh.name='Safari dirt road';mesh.receiveShadow=true;
  return mesh;
 }
 
 function guidePosts(){
- const group=new THREE.Group(),count=72;
+ const group=new THREE.Group(),count=96;
  const wood=new THREE.InstancedMesh(new THREE.BoxGeometry(.106,.50,.099),new THREE.MeshStandardMaterial({color:'#6e5136',roughness:.92}),count);
  const caps=new THREE.InstancedMesh(new THREE.BoxGeometry(.13,.10,.12),new THREE.MeshStandardMaterial({color:'#f1d28c',roughness:.65}),count);
  const pose=new THREE.Object3D();
