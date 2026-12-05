@@ -65,7 +65,7 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
   let route=[],routeIndex=0;const routeTarget=V();
   let gateStreak=0,coinStreak=0,coinStreakUntil=0,feedStreak=0;
   let phase='feed',fed=0,quota=safari?6:5,target=null,t=0,yaw=0,pitch=0,speed=0,helm=false,pilot=false,range=false;
-  let verticalSpeed=0,riseUntil=0,diveUntil=0;
+  let verticalSpeed=0,depthStick=0,riseUntil=0,diveUntil=0;
   let burstUntil=0,boostDriveUntil=0,boostReady=0,ringAge=2,wakeIndex=0,wakeClock=0,earned=0;
   let message='',until=0,lastUI=null,comboUntil=0;
   let snackHeld=false,nextBurst=0,carSteering=0,offTrail=false;
@@ -141,7 +141,7 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
     if(safari)safari.startHeading(aim);else aim.copy(destination());
     setOrientation(aim.sub(vehicle.position).normalize());if(safari)pitch=0;
     if(log.buddy)hatch();
-    speed=0;verticalSpeed=0;riseUntil=diveUntil=t;
+    speed=0;verticalSpeed=0;depthStick=0;riseUntil=diveUntil=t;
     velocity.set(0,0,0);keys.clear();helm=false;stick.set(0,0);comboUntil=0;feedStreak=0;coinStreak=0;coinStreakUntil=0;message='';
     resetTrailCourse();
     for(const b of bubbles)b.age=2;
@@ -268,13 +268,18 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
   function guide(){if(phase==='dock')return;pilot=!pilot;if(pilot){route=[];cue('beacon');}keys.clear();helm=false;publish();}
   function steer(x,y){if(phase==='dock')return;pilot=false;helm=true;boostDriveUntil=t;stick.set(clamp(x,-1,1),clamp(y,-1,1));}
   function release(){helm=false;stick.set(0,0);}
+  function setDepth(value){
+    if(safari||phase==='dock')return;
+    depthStick=clamp(value,-1,1);
+    if(depthStick)pilot=false;
+  }
   function key(code,down){
     if(!down){keys.delete(code);return;}
     if(code===' '){keys.add(code);shoot();nextBurst=t+FOOD_REPEAT;return;}
     if(code==='Shift'){boost();return;}
     if(!safari){
-      if(code==='rise'||code==='e')riseUntil=t+DEPTH_TAP;
-      if(code==='dive'||code==='q')diveUntil=t+DEPTH_TAP;
+      if(code==='e')riseUntil=t+DEPTH_TAP;
+      if(code==='q')diveUntil=t+DEPTH_TAP;
     }
     pilot=false;keys.add(code);
   }
@@ -343,13 +348,12 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
           turn=carSteering;
         }else{
           yaw-=horizontal*dt*(helm?1.45:1.9);
-          const rising=keys.has('rise')||keys.has('e')||t<riseUntil;
-          const diving=keys.has('dive')||keys.has('q')||t<diveUntil;
-          depthInput=Number(rising)-Number(diving);
+          const rising=keys.has('e')||t<riseUntil,diving=keys.has('q')||t<diveUntil;
+          depthInput=depthStick||Number(rising)-Number(diving);
           throttle=helm?stick.y*(stick.y<0?.48:.62):keys.has('w')||keys.has('ArrowUp')?1:keys.has('s')||keys.has('ArrowDown')?-.6:0;
           let targetPitch=depthInput*.36;
           // Gentle depth assist while cruising on keyboard so kids reach fish and rings cleanly.
-          if(!helm&&throttle>0&&!rising&&!diving&&distance>2){
+          if(!helm&&throttle>0&&!depthInput&&!rising&&!diving&&distance>2){
             depthAssist=true;
             targetPitch=clamp(Math.asin(clamp((dest.y-vehicle.position.y)/distance,-.55,.55)),-.42,.42);
           }
@@ -443,7 +447,7 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
     publish();
   }
   const UP=V(0,1,0),LOW=V(),HIGH=V();begin();
-  return {vehicle,sub:vehicle,camera,steer,release,key,shoot,setSnackHeld,boost,guide,buy,again(){if(phase==='dock')begin();},
+  return {vehicle,sub:vehicle,camera,steer,release,setDepth,key,shoot,setSnackHeld,boost,guide,buy,again(){if(phase==='dock')begin();},
     baitFor(f){
       if(target!==f)return null;
       const shot=shots.find(s=>s.active&&s.locked&&s.delivery===fed&&residentId(s.recipient)===residentId(f));

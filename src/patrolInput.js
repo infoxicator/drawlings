@@ -6,51 +6,65 @@ export function patrolStick(x,y){
  return [x/distance*strength,y/distance*strength];
 }
 
-export function bindPatrolTouch(hud,setHeld){
+export function bindPatrolTouch(hud,setHeld,dragDepth){
  const presses=new Map();
  function start(event){
-  const button=event.target.closest('button');
-  if(!button||button.closest('.patrol-dock'))return;
+  const control=event.target.closest('button,[data-depth-stick]');
+  if(!control||control.closest('.patrol-dock'))return;
 
   // iPadOS can show its selection magnifier even on non-selectable controls.
   if(event.cancelable)event.preventDefault();
-  const hold=button.dataset.hold;
-  if(button.disabled||hold===''||(!hold&&!event.cancelable))return;
+  const hold=control.dataset.hold,depth=control.hasAttribute('data-depth-stick');
+  if(control.disabled||hold===''||(!depth&&!hold&&!event.cancelable))return;
   for(const touch of event.changedTouches){
-   presses.set(touch.identifier,button);
+   presses.set(touch.identifier,control);
+   const source='touch:'+touch.identifier;
    // A cancelled native gesture can leave the touch without a pointer press.
-   if(hold)setHeld(hold,'touch:'+touch.identifier,true);
+   if(depth)dragDepth(source,touch.clientY);
+   else if(hold)setHeld(source,true);
+  }
+ }
+ function move(event){
+  for(const touch of event.changedTouches){
+   if(presses.get(touch.identifier)?.hasAttribute('data-depth-stick'))dragDepth('touch:'+touch.identifier,touch.clientY);
   }
  }
  function end(event){
   for(const touch of event.changedTouches){
-   const button=presses.get(touch.identifier);
+   const control=presses.get(touch.identifier);
    presses.delete(touch.identifier);
-   if(!button)continue;
-   if(button.dataset.hold){
-    setHeld(button.dataset.hold,'touch:'+touch.identifier,false);
+   if(!control)continue;
+   if(control.hasAttribute('data-depth-stick')){
+    dragDepth('touch:'+touch.identifier,null);
     continue;
    }
-   if(event.type==='touchcancel'||button.disabled)continue;
-   if(!button.contains(hud.ownerDocument.elementFromPoint(touch.clientX,touch.clientY)))continue;
+   if(control.dataset.hold){
+    setHeld('touch:'+touch.identifier,false);
+    continue;
+   }
+   if(event.type==='touchcancel'||control.disabled)continue;
+   if(!control.contains(hud.ownerDocument.elementFromPoint(touch.clientX,touch.clientY)))continue;
 
    // The cancelled touch won't generate a click. Activate on release so a
    // finger can slide away to cancel, and keep keyboard clicks independent.
-   button.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,detail:1}));
+   control.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,detail:1}));
   }
  }
  function reset(){
-  for(const [id,button] of presses){
-   if(button.dataset.hold)setHeld(button.dataset.hold,'touch:'+id,false);
+  for(const [id,control] of presses){
+   if(control.hasAttribute('data-depth-stick'))dragDepth('touch:'+id,null);
+   else if(control.dataset.hold)setHeld('touch:'+id,false);
   }
   presses.clear();
  }
  hud.addEventListener('touchstart',start,{passive:false,capture:true});
+ hud.addEventListener('touchmove',move);
  hud.addEventListener('touchend',end);
  hud.addEventListener('touchcancel',end);
  return {reset,dispose(){
   reset();
   hud.removeEventListener('touchstart',start,true);
+  hud.removeEventListener('touchmove',move);
   hud.removeEventListener('touchend',end);
   hud.removeEventListener('touchcancel',end);
  }};

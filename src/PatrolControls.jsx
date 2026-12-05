@@ -1,5 +1,5 @@
 import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {ArrowDown,ArrowUp,ChevronLeft,ChevronsUp,Compass,Crosshair,Flag,Fish,Radio,Volume2,VolumeX,Shell,Ship,Utensils,Check,Navigation,Maximize,Minimize,CarFront,Leaf,CandyCane,Star,Snowflake,Magnet,Zap} from 'lucide-react';
+import {ArrowUp,ArrowUpDown,ChevronLeft,ChevronsUp,Compass,Crosshair,Flag,Fish,Radio,Volume2,VolumeX,Shell,Ship,Utensils,Check,Navigation,Maximize,Minimize,CarFront,Leaf,CandyCane,Star,Snowflake,Magnet,Zap} from 'lucide-react';
 import {stageIsFullscreen,toggleStageFullscreen} from './stageFullscreen.js';
 import {bindPatrolTouch,patrolStick} from './patrolInput.js';
 import {playPatrolCue} from './diveScenery.js';
@@ -13,11 +13,12 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
   const overland=safari||christmas;
   const controlHint=!touchHelm
     ?(christmas?'WASD or arrows to fly · Shift to boost · Space to feed':safari?'WASD or arrows to drive · Shift to boost · Space to snack':'WASD or arrows to swim · Q/E depth · Shift boost · Space snack')
-    :overland?'Push the stick to move · Let go to stop':'Stick to swim · Rise and Dive change depth';
+    :overland?'Push the stick to move · Let go to stop':'Left stick to steer · Right stick for depth';
   const equipment=christmas?SLEIGH_EQUIPMENT:safari?SAFARI_EQUIPMENT:EQUIPMENT;
   const [view,setView]=useState(null),[loading,setLoading]=useState(false),[error,setError]=useState('');
   const [fullscreen,setFullscreen]=useState(false),[fullscreenError,setFullscreenError]=useState('');
-  const hud=useRef(null),touchInput=useRef(null),heldControls=useRef({snack:new Set(),rise:new Set(),dive:new Set()}),wasFullscreen=useRef(false);
+  const hud=useRef(null),touchInput=useRef(null),snackPresses=useRef(new Set()),wasFullscreen=useRef(false);
+  const depthPad=useRef(null),depthSource=useRef(null);
   const beacon=useRef(null),marker=useRef(null),distance=useRef(null),thumb=useRef(null),launch=useRef(null),stickPointer=useRef(null),attempt=useRef(0);
   const [rewards,setRewards]=useState([]),rewardId=useRef(0),wallet=useRef(null),overlay=useRef(null);
   const flightScores=useRef(null),coinScore=useRef(null),gateScore=useRef(null),scoreEffects=useRef(new Map());
@@ -52,26 +53,39 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
     }
   },[]);
   const engine=()=>controlRef.current?.state.patrol;
-  const setControlHeld=useCallback((control,source,held)=>{
-    const presses=heldControls.current[control],wasHeld=presses.size>0;
+  const setSnackHeld=useCallback((source,held)=>{
+    const presses=snackPresses.current,wasHeld=presses.size>0;
     if(held)presses.add(source);
     else presses.delete(source);
     const isHeld=presses.size>0;
     if(isHeld===wasHeld)return;
-    const patrol=controlRef.current?.state.patrol;
-    if(control==='snack')patrol?.setSnackHeld(isHeld);
-    else patrol?.key(control,isHeld);
+    controlRef.current?.state.patrol?.setSnackHeld(isHeld);
   },[controlRef]);
+  const updateDepth=useCallback((source,value)=>{
+    const active=depthSource.current;
+    if(value===null?active!==source:active!==null&&active!==source)return;
+    depthSource.current=value===null?null:source;
+    const depth=value??0,pad=depthPad.current;
+    if(pad){
+      pad.style.setProperty('--depth-position',String(-depth));
+      pad.setAttribute('aria-valuenow',String(Math.round(depth*100)));
+    }
+    controlRef.current?.state.patrol?.setDepth(depth);
+  },[controlRef]);
+  const dragDepth=useCallback((source,clientY)=>{
+    if(clientY===null){updateDepth(source,null);return;}
+    const rect=depthPad.current?.getBoundingClientRect();
+    if(rect?.height)updateDepth(source,patrolStick(0,1-(clientY-rect.top)/rect.height*2)[1]);
+  },[updateDepth]);
   const resetPointerControls=useCallback(()=>{
     const patrol=controlRef.current?.state.patrol;
     if(stickPointer.current!==null)patrol?.release();
     stickPointer.current=null;
     touchInput.current?.reset();
-    for(const [control,presses] of Object.entries(heldControls.current)){
-      for(const source of presses)setControlHeld(control,source,false);
-    }
+    for(const source of snackPresses.current)setSnackHeld(source,false);
+    if(depthSource.current!==null)updateDepth(depthSource.current,null);
     if(thumb.current)thumb.current.style.transform='';
-  },[controlRef,setControlHeld]);
+  },[controlRef,setSnackHeld,updateDepth]);
   const track=useCallback((x,y,meters,edge)=>{
     if(!beacon.current)return;
     const compact=beacon.current.closest('.compact-patrol');
@@ -114,10 +128,10 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
   },[]);
   useEffect(()=>{
     if(!view)return;
-    const touch=bindPatrolTouch(hud.current,(control,source,held)=>{
-      setControlHeld(control,source,held);
+    const touch=bindPatrolTouch(hud.current,(source,held)=>{
+      setSnackHeld(source,held);
       if(held&&christmas)controlRef.current?.state.renderer.domElement.focus({preventScroll:true});
-    });
+    },dragDepth);
     touchInput.current=touch;
     function escape(e){
       if(e.key!=='Escape')return;
@@ -141,7 +155,7 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
       window.removeEventListener('keydown',escape);
       document.removeEventListener('fullscreenchange',syncFullscreen);
     };
-  },[!!view,leave,stageRef,resetPointerControls,setControlHeld,christmas,controlRef]);
+  },[!!view,leave,stageRef,resetPointerControls,setSnackHeld,dragDepth,christmas,controlRef]);
   async function toggleFullscreen(){
     const stage=stageRef.current,token=attempt.current;
     setFullscreenError('');
@@ -152,31 +166,43 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
       if(attempt.current===token)setFullscreenError('Fullscreen is unavailable.');
     }
   }
-  function pressControl(e){
+  function pressSnack(e){
     if(e.button!==0)return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
-    setControlHeld(e.currentTarget.dataset.hold,e.pointerId,true);
+    setSnackHeld(e.pointerId,true);
   }
-  function releaseControl(e){
-    setControlHeld(e.currentTarget.dataset.hold,e.pointerId,false);
+  function releaseSnack(e){
+    setSnackHeld(e.pointerId,false);
   }
-  function controlKey(e){
+  function snackKey(e){
     if(e.key!==' '&&e.key!=='Enter')return;
     e.preventDefault();
-    if(!e.repeat)setControlHeld(e.currentTarget.dataset.hold,'keyboard',e.type==='keydown');
+    if(!e.repeat)setSnackHeld('keyboard',e.type==='keydown');
   }
-  function releaseControlKey(e){
-    setControlHeld(e.currentTarget.dataset.hold,'keyboard',false);
-  }
-  function clickControl(e){
+  function clickSnack(e){
     if(e.detail!==0)return;
-    const control=e.currentTarget.dataset.hold;
-    setControlHeld(control,'click',true);
-    setControlHeld(control,'click',false);
+    setSnackHeld('click',true);
+    setSnackHeld('click',false);
   }
-  const holdEvents={onPointerDown:pressControl,onPointerUp:releaseControl,onPointerCancel:releaseControl,
-    onLostPointerCapture:releaseControl,onKeyDown:controlKey,onKeyUp:controlKey,onBlur:releaseControlKey,onClick:clickControl};
+  function pressDepth(e){
+    // The native touch listener owns touch input on browsers that supply it.
+    if(e.button!==0||depthSource.current!==null||(e.pointerType==='touch'&&'ontouchstart' in window))return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragDepth(e.pointerId,e.clientY);
+  }
+  function moveDepthPointer(e){
+    if(depthSource.current===e.pointerId)dragDepth(e.pointerId,e.clientY);
+  }
+  function releaseDepthPointer(e){updateDepth(e.pointerId,null);}
+  function depthKey(e){
+    const direction=e.key==='ArrowUp'?1:e.key==='ArrowDown'?-1:0;
+    if(!direction)return;
+    e.preventDefault();
+    updateDepth(e.key,e.type==='keydown'?direction:null);
+  }
+  function releaseDepthKeys(){updateDepth('ArrowUp',null);updateDepth('ArrowDown',null);}
   function drive(e){
     if(stickPointer.current!==e.pointerId)return;
     e.preventDefault();
@@ -249,18 +275,26 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
           onKeyDown={e=>{if(e.key==='Enter')engine()?.guide();}}>
           <span className="helm-tick north"/><span className="helm-tick east"/><span className="helm-tick south"/><span className="helm-tick west"/><span className="helm-thumb" ref={thumb}><ArrowUp size={28}/></span>
         </button></div>
-        {!overland&&<div className="depth-controls" role="group" aria-label="Submarine depth">
-          <button aria-label="Rise" data-hold="rise" {...holdEvents}><ArrowUp size={16}/> Rise</button>
-          <button aria-label="Dive deeper" data-hold="dive" {...holdEvents}><ArrowDown size={16}/> Dive</button>
-        </div>}
-        <div className="action-group">
-          <button className={'boost '+(view.boost?'cooling':'')} disabled={!!view.boost} onClick={()=>engine()?.boost()}>
-            <ChevronsUp size={26}/>{view.boost?view.boost+'s':'Boost'}
-          </button>
-          {home?<button key="dock" className="snack" onClick={()=>engine()?.guide()}><Compass size={29}/><span>{safari?'Park':'Dock'}</span></button>:
-            <button key="snack" className={'snack '+(view.range?'in-range':'')} data-hold="snack" {...holdEvents}>
-              {christmas?<CandyCane size={29}/>:<Utensils size={29}/>}<span>{christmas?'Feed':'Snack'}</span>
-            </button>}
+        <div className="pilot-actions">
+          <div className="action-group">
+            <button className={'boost '+(view.boost?'cooling':'')} disabled={!!view.boost} onClick={()=>engine()?.boost()}>
+              <ChevronsUp size={26}/>{view.boost?view.boost+'s':'Boost'}
+            </button>
+            {home?<button key="dock" className="snack" onClick={()=>engine()?.guide()}><Compass size={29}/><span>{safari?'Park':'Dock'}</span></button>:
+              <button key="snack" className={'snack '+(view.range?'in-range':'')} data-hold="snack"
+                onPointerDown={pressSnack} onPointerUp={releaseSnack} onPointerCancel={releaseSnack} onLostPointerCapture={releaseSnack}
+                onKeyDown={snackKey} onKeyUp={snackKey} onBlur={()=>setSnackHeld('keyboard',false)} onClick={clickSnack}>
+                {christmas?<CandyCane size={29}/>:<Utensils size={29}/>}<span>{christmas?'Feed':'Snack'}</span>
+              </button>}
+          </div>
+          {!overland&&<div ref={depthPad} className="depth-stick" data-depth-stick="" role="slider" tabIndex={0}
+            aria-label="Depth joystick" aria-orientation="vertical" aria-valuemin={-100} aria-valuemax={100} aria-valuenow={0}
+            aria-description="Push up to rise or down to dive. Hold an arrow key to change depth."
+            onPointerDown={pressDepth} onPointerMove={moveDepthPointer} onPointerUp={releaseDepthPointer}
+            onPointerCancel={releaseDepthPointer} onLostPointerCapture={releaseDepthPointer}
+            onKeyDown={depthKey} onKeyUp={depthKey} onBlur={releaseDepthKeys}>
+            <span className="helm-tick north"/><span className="helm-tick south"/><span className="helm-thumb"><ArrowUpDown size={28}/></span>
+          </div>}
         </div>
       </div>
       <div className="pilot-tip">{view.pilot?'Following beacon':home?(safari?'Park for a bonus':'Dock for a bonus'):view.range?(christmas?'Tap Feed to toss a candy cane':'Tap or hold Snack to feed'):safari&&view.offTrail?'Use the dirt road for a speed boost':controlHint}</div>

@@ -116,18 +116,18 @@ test('small-phone dive controls keep horizontal travel and depth separate in ful
   const helm=await page.getByRole('button',{name:/Helm\./}).boundingBox();
   const boost=await page.getByRole('button',{name:'Boost',exact:true}).boundingBox();
   const snack=await page.getByRole('button',{name:'Snack',exact:true}).boundingBox();
-  const rise=page.getByRole('button',{name:'Rise',exact:true});
-  const dive=page.getByRole('button',{name:'Dive deeper'});
-  const riseBox=await rise.boundingBox(),diveBox=await dive.boundingBox();
+  const depth=page.getByRole('slider',{name:'Depth joystick'});
+  const depthBox=await depth.boundingBox();
   expect(helm.width).toBeGreaterThan(108);
   expect(boost.width).toBeGreaterThan(64);
   expect(snack.width).toBeGreaterThan(84);
   expect(helm.x+helm.width).toBeLessThan(boost.x);
   expect(boost.x+boost.width).toBeLessThan(snack.x);
   expect(snack.x+snack.width).toBeLessThanOrEqual(320);
-  expect(riseBox.height).toBeGreaterThanOrEqual(44);
-  expect(riseBox.y+riseBox.height).toBeLessThan(snack.y);
-  expect(diveBox.x+diveBox.width).toBeLessThanOrEqual(320);
+  expect(depthBox.width).toBeGreaterThan(108);
+  expect(depthBox.y).toBeGreaterThan(snack.y+snack.height);
+  expect(depthBox.x+depthBox.width).toBeLessThanOrEqual(320);
+  expect(depthBox.y+depthBox.height).toBeCloseTo(helm.y+helm.height,0);
 
   const enter=page.getByRole('button',{name:'Enter fullscreen dive'});
   const exit=page.getByRole('button',{name:'Exit fullscreen dive'});
@@ -170,24 +170,36 @@ test('small-phone dive controls keep horizontal travel and depth separate in ful
   expect((await position())[1]).toBeCloseTo(start[1],2);
   await page.waitForTimeout(500);
 
+  const target=await depth.boundingBox();
+  const depthX=target.x+target.width/2,depthY=target.y+target.height/2;
   const beforeRise=await position();
-  await rise.tap();
+  await page.mouse.move(depthX,depthY);
+  await page.mouse.down();
+  await page.mouse.move(depthX+12,depthY);
+  await expect(depth).toHaveAttribute('aria-valuenow','0');
+  await page.mouse.move(depthX,depthY-target.height*.32);
   await expect.poll(async()=>(await position())[1]).toBeGreaterThan(beforeRise[1]+.15);
-  await page.waitForTimeout(450);
+  await expect.poll(async()=>Number(await depth.getAttribute('aria-valuenow'))).toBeGreaterThan(0);
   const afterRise=await position();
   expect(Math.hypot(afterRise[0]-beforeRise[0],afterRise[2]-beforeRise[2])).toBeLessThan(.02);
-  await dive.tap();
+  await page.mouse.move(depthX,depthY+target.height*.32);
   await expect.poll(async()=>(await position())[1]).toBeLessThan(afterRise[1]-.15);
+  await expect.poll(async()=>Number(await depth.getAttribute('aria-valuenow'))).toBeLessThan(0);
+  await page.mouse.up();
+  await expect(depth).toHaveAttribute('aria-valuenow','0');
+  await page.waitForTimeout(450);
+  const settledDepth=(await position())[1];
+  await page.waitForTimeout(200);
+  expect((await position())[1]).toBeCloseTo(settledDepth,2);
   if(browserName==='chromium'){
-    await page.waitForTimeout(450);
     const before=await position();
-    const target=await rise.boundingBox();
     const helmTouch={x,y:y-box.height*.32,id:0};
-    const riseTouch={x:target.x+target.width/2,y:target.y+target.height/2,id:1};
+    const depthTouch={x:depthX,y:depthY,id:1};
     const cdp=await page.context().newCDPSession(page);
     try{
       await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[helmTouch]});
-      await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[helmTouch,riseTouch]});
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[helmTouch,depthTouch]});
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[helmTouch,{...depthTouch,y:depthY-target.height*.36}]});
       await expect.poll(async()=>{
         const current=await position();
         return progress(before,current)>.4&&current[1]>before[1]+.65;
@@ -196,6 +208,7 @@ test('small-phone dive controls keep horizontal travel and depth separate in ful
       await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
       await cdp.detach();
     }
+    await expect(depth).toHaveAttribute('aria-valuenow','0');
   }
   expect(await page.evaluate(()=>getSelection().isCollapsed)).toBe(true);
   await exit.tap();
