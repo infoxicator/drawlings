@@ -109,19 +109,25 @@ test('coin trails and consecutive ring crossings credit the wallet and show poin
   await expect(page.locator('.pickup-origin')).toHaveCount(0);
 });
 
-test('large dive controls fit a small phone and fullscreen stays inside the patrol',async({page})=>{
+test('small-phone dive controls keep horizontal travel and depth separate in fullscreen',async({page,browserName})=>{
   await page.setViewportSize({width:320,height:568});
   await page.goto('/');
   await page.getByRole('button',{name:'Submarine dive'}).tap();
   const helm=await page.getByRole('button',{name:/Helm\./}).boundingBox();
   const boost=await page.getByRole('button',{name:'Boost',exact:true}).boundingBox();
   const snack=await page.getByRole('button',{name:'Snack',exact:true}).boundingBox();
+  const rise=page.getByRole('button',{name:'Rise',exact:true});
+  const dive=page.getByRole('button',{name:'Dive deeper'});
+  const riseBox=await rise.boundingBox(),diveBox=await dive.boundingBox();
   expect(helm.width).toBeGreaterThan(108);
   expect(boost.width).toBeGreaterThan(64);
   expect(snack.width).toBeGreaterThan(84);
   expect(helm.x+helm.width).toBeLessThan(boost.x);
   expect(boost.x+boost.width).toBeLessThan(snack.x);
   expect(snack.x+snack.width).toBeLessThanOrEqual(320);
+  expect(riseBox.height).toBeGreaterThanOrEqual(44);
+  expect(riseBox.y+riseBox.height).toBeLessThan(snack.y);
+  expect(diveBox.x+diveBox.width).toBeLessThanOrEqual(320);
 
   const enter=page.getByRole('button',{name:'Enter fullscreen dive'});
   const exit=page.getByRole('button',{name:'Exit fullscreen dive'});
@@ -134,6 +140,11 @@ test('large dive controls fit a small phone and fullscreen stays inside the patr
   const x=box.x+box.width/2,y=box.y+box.height/2;
   const position=()=>page.evaluate(()=>window.__littleOcean.dive.sub.position.toArray());
   const distance=(a,b)=>Math.hypot(...a.map((value,i)=>value-b[i]));
+  const heading=await page.evaluate(()=>{
+    const {sub}=window.__littleOcean.dive;
+    return sub.position.clone().set(0,0,-1).applyQuaternion(sub.quaternion).setY(0).normalize().toArray();
+  });
+  const progress=(from,to)=>(to[0]-from[0])*heading[0]+(to[2]-from[2])*heading[2];
   const start=await position();
   await page.mouse.move(x,y);await page.mouse.down();
   await page.mouse.move(x+3,y-3);
@@ -141,8 +152,9 @@ test('large dive controls fit a small phone and fullscreen stays inside the patr
   await page.waitForTimeout(250);
   expect(distance(start,await position())).toBeLessThan(.01);
   await page.mouse.move(x,y-box.height*.6,{steps:6});
-  await expect.poll(async()=>distance(start,await position())).toBeGreaterThan(.3);
+  await expect.poll(async()=>progress(start,await position())).toBeGreaterThan(.3);
   const beforeRelease=await position();
+  expect(beforeRelease[1]).toBeCloseTo(start[1],2);
   await page.mouse.up();
   await expect(stick.locator('.helm-thumb')).toHaveCSS('transform','none');
   await page.waitForTimeout(500);
@@ -150,6 +162,41 @@ test('large dive controls fit a small phone and fullscreen stays inside the patr
   expect(distance(beforeRelease,stopped)).toBeLessThan(.4);
   await page.waitForTimeout(200);
   expect(distance(stopped,await position())).toBeLessThan(.01);
+
+  await page.mouse.move(x,y+box.height*.35);
+  await page.mouse.down();
+  await expect.poll(async()=>progress(stopped,await position())).toBeLessThan(-.3);
+  await page.mouse.up();
+  expect((await position())[1]).toBeCloseTo(start[1],2);
+  await page.waitForTimeout(500);
+
+  const beforeRise=await position();
+  await rise.tap();
+  await expect.poll(async()=>(await position())[1]).toBeGreaterThan(beforeRise[1]+.15);
+  await page.waitForTimeout(450);
+  const afterRise=await position();
+  expect(Math.hypot(afterRise[0]-beforeRise[0],afterRise[2]-beforeRise[2])).toBeLessThan(.02);
+  await dive.tap();
+  await expect.poll(async()=>(await position())[1]).toBeLessThan(afterRise[1]-.15);
+  if(browserName==='chromium'){
+    await page.waitForTimeout(450);
+    const before=await position();
+    const target=await rise.boundingBox();
+    const helmTouch={x,y:y-box.height*.32,id:0};
+    const riseTouch={x:target.x+target.width/2,y:target.y+target.height/2,id:1};
+    const cdp=await page.context().newCDPSession(page);
+    try{
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[helmTouch]});
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[helmTouch,riseTouch]});
+      await expect.poll(async()=>{
+        const current=await position();
+        return progress(before,current)>.4&&current[1]>before[1]+.65;
+      }).toBe(true);
+    }finally{
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      await cdp.detach();
+    }
+  }
   expect(await page.evaluate(()=>getSelection().isCollapsed)).toBe(true);
   await exit.tap();
   await expect(enter).toBeVisible();

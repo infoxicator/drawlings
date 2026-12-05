@@ -6,23 +6,32 @@ export function patrolStick(x,y){
  return [x/distance*strength,y/distance*strength];
 }
 
-export function bindPatrolTouch(hud){
+export function bindPatrolTouch(hud,setHeld){
  const presses=new Map();
  function start(event){
   const button=event.target.closest('button');
-  if(!button||button.closest('.patrol-dock')||!event.cancelable)return;
+  if(!button||button.closest('.patrol-dock'))return;
 
   // iPadOS can show its selection magnifier even on non-selectable controls.
-  event.preventDefault();
+  if(event.cancelable)event.preventDefault();
+  const hold=button.dataset.hold;
+  if(button.disabled||hold===''||(!hold&&!event.cancelable))return;
   for(const touch of event.changedTouches){
-   if(!button.disabled&&!button.hasAttribute('data-hold'))presses.set(touch.identifier,button);
+   presses.set(touch.identifier,button);
+   // A cancelled native gesture can leave the touch without a pointer press.
+   if(hold)setHeld(hold,'touch:'+touch.identifier,true);
   }
  }
  function end(event){
   for(const touch of event.changedTouches){
    const button=presses.get(touch.identifier);
    presses.delete(touch.identifier);
-   if(event.type==='touchcancel'||!button||button.disabled)continue;
+   if(!button)continue;
+   if(button.dataset.hold){
+    setHeld(button.dataset.hold,'touch:'+touch.identifier,false);
+    continue;
+   }
+   if(event.type==='touchcancel'||button.disabled)continue;
    if(!button.contains(hud.ownerDocument.elementFromPoint(touch.clientX,touch.clientY)))continue;
 
    // The cancelled touch won't generate a click. Activate on release so a
@@ -30,14 +39,21 @@ export function bindPatrolTouch(hud){
    button.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,detail:1}));
   }
  }
+ function reset(){
+  for(const [id,button] of presses){
+   if(button.dataset.hold)setHeld(button.dataset.hold,'touch:'+id,false);
+  }
+  presses.clear();
+ }
  hud.addEventListener('touchstart',start,{passive:false,capture:true});
  hud.addEventListener('touchend',end);
  hud.addEventListener('touchcancel',end);
- return ()=>{
+ return {reset,dispose(){
+  reset();
   hud.removeEventListener('touchstart',start,true);
   hud.removeEventListener('touchend',end);
   hud.removeEventListener('touchcancel',end);
- };
+ }};
 }
 
 // Bind keyboard and canvas steering once for the lifetime of a scene.

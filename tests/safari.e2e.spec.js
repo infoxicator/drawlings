@@ -200,6 +200,12 @@ test('a Safari in an empty zoo has ground-bound driving, trail pickups and meado
  });
  const snack=page.getByRole('button',{name:'Snack',exact:true});
  await expect(snack).toHaveClass(/in-range/);
+ await snack.evaluate(button=>{
+  // Exercise touch delivery when the browser omits the corresponding pointer press.
+  button.addEventListener('pointerdown',event=>{
+   if(event.pointerType==='touch')event.stopPropagation();
+  },{once:true});
+ });
  await snack.tap();
  await expect.poll(()=>page.evaluate(()=>window.__littleZoo.scene.getObjectByName('Patrol food').count)).toBeGreaterThanOrEqual(3);
  await expect(page.getByLabel('1 of 6 animals fed')).toBeVisible();
@@ -209,6 +215,8 @@ test('a Safari in an empty zoo has ground-bound driving, trail pickups and meado
  await expect(page.getByRole('button',{name:'Safari drive'})).toBeVisible();
  expect(await page.evaluate(()=>window.__littleZoo.scene.getObjectByName('Safari car')===undefined)).toBe(true);
  expect(await habitat()).toEqual(originalHabitat);
+ await page.getByRole('button',{name:'Feed animals'}).tap();
+ await expect.poll(()=>page.evaluate(()=>window.__littleZoo.feedCount)).toBe(1);
  const surfaced=await gpuCounts();
  await driveSafari(page);
  await page.getByRole('button',{name:'Leave safari'}).tap();

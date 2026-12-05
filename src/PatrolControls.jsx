@@ -1,5 +1,5 @@
 import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {ArrowUp,ChevronLeft,ChevronsUp,Compass,Crosshair,Flag,Fish,Radio,Volume2,VolumeX,Shell,Ship,Utensils,Check,Navigation,Maximize,Minimize,CarFront,Leaf,CandyCane,Star,Snowflake,Magnet,Zap} from 'lucide-react';
+import {ArrowDown,ArrowUp,ChevronLeft,ChevronsUp,Compass,Crosshair,Flag,Fish,Radio,Volume2,VolumeX,Shell,Ship,Utensils,Check,Navigation,Maximize,Minimize,CarFront,Leaf,CandyCane,Star,Snowflake,Magnet,Zap} from 'lucide-react';
 import {stageIsFullscreen,toggleStageFullscreen} from './stageFullscreen.js';
 import {bindPatrolTouch,patrolStick} from './patrolInput.js';
 import {playPatrolCue} from './diveScenery.js';
@@ -10,13 +10,14 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
   const mode=christmas?'sleigh':safari?'safari':'dive',currency=christmas?'stars':safari?'tokens':'shells',guest=christmas?'friends':safari?'animals':'fish';
   const touchHelm=window.matchMedia('(pointer:coarse)').matches||
     (navigator.maxTouchPoints>0&&window.matchMedia('(max-width:760px)').matches);
-  const desktopHint=!touchHelm
+  const overland=safari||christmas;
+  const controlHint=!touchHelm
     ?(christmas?'WASD or arrows to fly · Shift to boost · Space to feed':safari?'WASD or arrows to drive · Shift to boost · Space to snack':'WASD or arrows to swim · Q/E depth · Shift boost · Space snack')
-    :'Push the stick to move · Let go to stop';
+    :overland?'Push the stick to move · Let go to stop':'Stick to swim · Rise and Dive change depth';
   const equipment=christmas?SLEIGH_EQUIPMENT:safari?SAFARI_EQUIPMENT:EQUIPMENT;
   const [view,setView]=useState(null),[loading,setLoading]=useState(false),[error,setError]=useState('');
   const [fullscreen,setFullscreen]=useState(false),[fullscreenError,setFullscreenError]=useState('');
-  const hud=useRef(null),snackPointer=useRef(null),wasFullscreen=useRef(false);
+  const hud=useRef(null),touchInput=useRef(null),heldControls=useRef({snack:new Set(),rise:new Set(),dive:new Set()}),wasFullscreen=useRef(false);
   const beacon=useRef(null),marker=useRef(null),distance=useRef(null),thumb=useRef(null),launch=useRef(null),stickPointer=useRef(null),attempt=useRef(0);
   const [rewards,setRewards]=useState([]),rewardId=useRef(0),wallet=useRef(null),overlay=useRef(null);
   const flightScores=useRef(null),coinScore=useRef(null),gateScore=useRef(null),scoreEffects=useRef(new Map());
@@ -51,13 +52,26 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
     }
   },[]);
   const engine=()=>controlRef.current?.state.patrol;
+  const setControlHeld=useCallback((control,source,held)=>{
+    const presses=heldControls.current[control],wasHeld=presses.size>0;
+    if(held)presses.add(source);
+    else presses.delete(source);
+    const isHeld=presses.size>0;
+    if(isHeld===wasHeld)return;
+    const patrol=controlRef.current?.state.patrol;
+    if(control==='snack')patrol?.setSnackHeld(isHeld);
+    else patrol?.key(control,isHeld);
+  },[controlRef]);
   const resetPointerControls=useCallback(()=>{
     const patrol=controlRef.current?.state.patrol;
     if(stickPointer.current!==null)patrol?.release();
-    if(snackPointer.current!==null)patrol?.setSnackHeld(false);
-    stickPointer.current=null;snackPointer.current=null;
+    stickPointer.current=null;
+    touchInput.current?.reset();
+    for(const [control,presses] of Object.entries(heldControls.current)){
+      for(const source of presses)setControlHeld(control,source,false);
+    }
     if(thumb.current)thumb.current.style.transform='';
-  },[controlRef]);
+  },[controlRef,setControlHeld]);
   const track=useCallback((x,y,meters,edge)=>{
     if(!beacon.current)return;
     const compact=beacon.current.closest('.compact-patrol');
@@ -86,12 +100,11 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
     catch{if(attempt.current===token){setView(null);setError(christmas?'Couldn’t load the sleigh. Try again.':safari?'Couldn’t start the safari. Try again.':'Couldn’t load the submarine. Try again.');}}
     finally{if(attempt.current===token)setLoading(false);}
   }
-  const overland=safari||christmas;
   const leaveLabel=christmas?'Leave sleigh':safari?'Leave safari':'Surface';
   const dockLabel=christmas?'Toy Workshop':safari?'Ranger station':'Supply dock';
   const helmLabel=christmas?'Steer sleigh. Push up to fly, down to reverse, or sideways to turn':
     safari?'Steering. Push up to drive, down to reverse, or sideways to turn':
-      'Helm. Push up to climb, down to dive, or sideways to turn';
+      'Helm. Push up to swim forward, down to reverse, or sideways to turn';
   const active=loading||view!==null;
   useEffect(()=>{if(blocked&&active)leave(false);},[blocked,active,leave]);
   const docked=view?.phase==='dock',home=view?.phase==='return';
@@ -101,7 +114,11 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
   },[]);
   useEffect(()=>{
     if(!view)return;
-    const unbindTouch=bindPatrolTouch(hud.current);
+    const touch=bindPatrolTouch(hud.current,(control,source,held)=>{
+      setControlHeld(control,source,held);
+      if(held&&christmas)controlRef.current?.state.renderer.domElement.focus({preventScroll:true});
+    });
+    touchInput.current=touch;
     function escape(e){
       if(e.key!=='Escape')return;
       if(stageIsFullscreen(stageRef.current))void toggleStageFullscreen(stageRef.current).catch(()=>{});
@@ -118,13 +135,13 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
     window.addEventListener('keydown',escape);
     document.addEventListener('fullscreenchange',syncFullscreen);
     return()=>{
-      unbindTouch();
+      touch.dispose();touchInput.current=null;
       document.removeEventListener('visibilitychange',releaseHiddenControls);
       window.removeEventListener('blur',resetPointerControls);
       window.removeEventListener('keydown',escape);
       document.removeEventListener('fullscreenchange',syncFullscreen);
     };
-  },[!!view,leave,stageRef,resetPointerControls]);
+  },[!!view,leave,stageRef,resetPointerControls,setControlHeld,christmas,controlRef]);
   async function toggleFullscreen(){
     const stage=stageRef.current,token=attempt.current;
     setFullscreenError('');
@@ -135,22 +152,31 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
       if(attempt.current===token)setFullscreenError('Fullscreen is unavailable.');
     }
   }
-  function pressSnack(e){
-    if(e.button!==0||snackPointer.current!==null)return;
+  function pressControl(e){
+    if(e.button!==0)return;
     e.preventDefault();
-    snackPointer.current=e.pointerId;e.currentTarget.setPointerCapture(e.pointerId);
-    if(christmas&&e.pointerType==='touch')controlRef.current?.state.renderer.domElement.focus({preventScroll:true});
-    engine()?.setSnackHeld(true);
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setControlHeld(e.currentTarget.dataset.hold,e.pointerId,true);
   }
-  function releaseSnack(e){
-    if(e.pointerId!==snackPointer.current)return;
-    snackPointer.current=null;engine()?.setSnackHeld(false);
+  function releaseControl(e){
+    setControlHeld(e.currentTarget.dataset.hold,e.pointerId,false);
   }
-  function snackKey(e){
-    if(e.key!==' ')return;
+  function controlKey(e){
+    if(e.key!==' '&&e.key!=='Enter')return;
     e.preventDefault();
-    if(!e.repeat)engine()?.setSnackHeld(e.type==='keydown');
+    if(!e.repeat)setControlHeld(e.currentTarget.dataset.hold,'keyboard',e.type==='keydown');
   }
+  function releaseControlKey(e){
+    setControlHeld(e.currentTarget.dataset.hold,'keyboard',false);
+  }
+  function clickControl(e){
+    if(e.detail!==0)return;
+    const control=e.currentTarget.dataset.hold;
+    setControlHeld(control,'click',true);
+    setControlHeld(control,'click',false);
+  }
+  const holdEvents={onPointerDown:pressControl,onPointerUp:releaseControl,onPointerCancel:releaseControl,
+    onLostPointerCapture:releaseControl,onKeyDown:controlKey,onKeyUp:controlKey,onBlur:releaseControlKey,onClick:clickControl};
   function drive(e){
     if(stickPointer.current!==e.pointerId)return;
     e.preventDefault();
@@ -223,20 +249,21 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
           onKeyDown={e=>{if(e.key==='Enter')engine()?.guide();}}>
           <span className="helm-tick north"/><span className="helm-tick east"/><span className="helm-tick south"/><span className="helm-tick west"/><span className="helm-thumb" ref={thumb}><ArrowUp size={28}/></span>
         </button></div>
+        {!overland&&<div className="depth-controls" role="group" aria-label="Submarine depth">
+          <button aria-label="Rise" data-hold="rise" {...holdEvents}><ArrowUp size={16}/> Rise</button>
+          <button aria-label="Dive deeper" data-hold="dive" {...holdEvents}><ArrowDown size={16}/> Dive</button>
+        </div>}
         <div className="action-group">
           <button className={'boost '+(view.boost?'cooling':'')} disabled={!!view.boost} onClick={()=>engine()?.boost()}>
             <ChevronsUp size={26}/>{view.boost?view.boost+'s':'Boost'}
           </button>
           {home?<button key="dock" className="snack" onClick={()=>engine()?.guide()}><Compass size={29}/><span>{safari?'Park':'Dock'}</span></button>:
-            <button key="snack" className={'snack '+(view.range?'in-range':'')} data-hold="" onPointerDown={pressSnack}
-              onPointerUp={releaseSnack} onPointerCancel={releaseSnack} onLostPointerCapture={releaseSnack}
-              onKeyDown={snackKey} onKeyUp={snackKey} onBlur={()=>engine()?.setSnackHeld(false)}
-              onClick={e=>{if(e.detail===0)engine()?.shoot();}}>
+            <button key="snack" className={'snack '+(view.range?'in-range':'')} data-hold="snack" {...holdEvents}>
               {christmas?<CandyCane size={29}/>:<Utensils size={29}/>}<span>{christmas?'Feed':'Snack'}</span>
             </button>}
         </div>
       </div>
-      <div className="pilot-tip">{view.pilot?'Following beacon':home?(safari?'Park for a bonus':'Dock for a bonus'):view.range?(christmas?'Tap Feed to toss a candy cane':'Tap or hold Snack to feed'):safari&&view.offTrail?'Use the dirt road for a speed boost':desktopHint}</div>
+      <div className="pilot-tip">{view.pilot?'Following beacon':home?(safari?'Park for a bonus':'Dock for a bonus'):view.range?(christmas?'Tap Feed to toss a candy cane':'Tap or hold Snack to feed'):safari&&view.offTrail?'Use the dirt road for a speed boost':controlHint}</div>
     </>}
     {docked&&<section className="patrol-dock" aria-label={dockLabel}><p>{dockLabel}</p><h2>{christmas?'Feeding route complete!':'Lunch delivered!'}</h2><div className="payout"><Currency size={17}/> {view.earned} {currency} earned</div>
       {christmas&&<div className="sleigh-tally">{view.fed} candy canes given · {view.rings} {view.rings===1?'ring':'rings'} flown</div>}

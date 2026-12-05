@@ -263,6 +263,21 @@ test.describe('phone sleigh controls',()=>{
   }finally{if(cdp){await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await cdp.detach();}else await page.mouse.up();}
   await expect(helm.locator('.helm-thumb')).toHaveCSS('transform','none');
   expect(await page.evaluate(()=>getSelection().isCollapsed)).toBe(true);
+  await page.evaluate(()=>{
+   const {patrol}=window.__littleChristmas,friend=patrol.activeTarget();
+   patrol.vehicle.position.x=friend.group.position.x;
+   patrol.vehicle.position.z=friend.group.position.z+2;
+  });
+  const feed=page.getByRole('button',{name:'Feed',exact:true});
+  await expect(feed).toHaveClass(/in-range/);
+  await feed.evaluate(button=>{
+   // Touch can still arrive when the browser omits the corresponding pointer press.
+   button.addEventListener('pointerdown',event=>{
+    if(event.pointerType==='touch')event.stopPropagation();
+   },{once:true});
+  });
+  await feed.tap();
+  await expect(page.getByRole('progressbar',{name:'Candy canes given'})).toHaveAttribute('value','1');
   await page.getByRole('button',{name:'Boost',exact:true}).tap();
   await expect(page.locator('.boost')).toBeDisabled();
   await expect(helm).toBeInViewport();
