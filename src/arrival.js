@@ -1,7 +1,8 @@
 import {sceneSprites} from './sceneSprites.js';
 import * as THREE from 'three';
 
-export const CHARGE_TIME=3.5,REVEAL_TIME=4.15,EFFECT_TIME=6.3,SPRINT_TIME=8;
+export const CHARGE_TIME=3.5,EFFECT_TIME=6.3,SPRINT_TIME=8;
+export const REVEAL_TIME=EFFECT_TIME;
 
 function paintedTexture(paint){
  const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
@@ -9,7 +10,7 @@ function paintedTexture(paint){
 }
 
 export function createArrival(scene,position,random){
- const group=new THREE.Group();group.position.copy(position);scene.add(group);
+ const group=new THREE.Group();group.name='Hatching cloud';group.position.copy(position);scene.add(group);
  const flash=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.ShaderMaterial({
   uniforms:{progress:{value:0},clock:{value:0}},transparent:true,depthWrite:false,depthTest:false,
   vertexShader:'varying vec2 uvFlash;void main(){uvFlash=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -19,7 +20,7 @@ export function createArrival(scene,position,random){
     float core=exp(-d*d*14.)*progress;float rays=pow(max(0.,cos(angle*10.+clock*1.8)),18.)*smoothstep(.9,.3,d)*smoothstep(.15,.4,d)*.18;
     float a=(ring+halo+core+rays)*(.35+.65*progress)*(.9+.1*sin(clock*5.));gl_FragColor=vec4(.84+.16*progress,.96,1.,a);
    }`
- }));flash.renderOrder=10;group.add(flash);
+ }));flash.name='Hatching flash';flash.renderOrder=10;group.add(flash);
  const bubbleTexture=paintedTexture(ctx=>{
   const glow=ctx.createRadialGradient(64,64,4,64,64,60);
   glow.addColorStop(0,'rgba(255,255,255,.8)');glow.addColorStop(.68,'rgba(220,248,255,.3)');glow.addColorStop(.82,'rgba(255,255,255,1)');glow.addColorStop(1,'rgba(255,255,255,0)');

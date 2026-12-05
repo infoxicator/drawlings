@@ -99,7 +99,7 @@ export default function ZooPage({notify,habitat='zoo',createScene,savedOutline,r
   <div inert={modalOpen||undefined}>
    <WorldToolbar world={habitat} view={tab} onView={setTab} onGuide={onGuide} onCreate={openCreator} createDisabled={!loaded}/>
    {tab==='scene'&&<section ref={stage} className="aquarium-stage zoo-stage" aria-label={christmas?'Snowy village':'Zoo meadow'}>
-    <Zoo createScene={createScene} habitatLabel={title} fish={animals} suspended={blocked} paused={paused} feedSignal={feed} arrivalId={arrival} onArrivalStarted={()=>{}} controlRef={engine} onPreparation={setPreparing} onTap={()=>setPaused(false)}/>
+    <Zoo createScene={createScene} habitatLabel={title} fish={animals} suspended={blocked} paused={paused} feedSignal={feed} arrivalId={arrival} onArrivalStarted={id=>setArrival(current=>current===id?null:current)} controlRef={engine} onPreparation={setPreparing} onTap={()=>setPaused(false)}/>
     <PatrolControls RewardsLayer={rewardsLayer} preparing={christmas&&preparing} safari={!christmas} christmas={christmas} stageRef={stage}
      controlRef={engine} unpause={()=>setPaused(false)} blocked={blocked} audio={safariAudio} sound={safariSound} toggleSound={toggleSafariSound}/>
     <StageControls stage={stage} label={habitat} paused={paused} onPause={()=>setPaused(value=>!value)}

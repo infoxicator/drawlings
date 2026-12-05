@@ -10,7 +10,7 @@ import {clone as cloneRig} from 'three/addons/utils/SkeletonUtils.js';
 import {colourZooPanels} from './zooDrawing.js';
 import {cleanTemplateTexture} from './textureCleanup.js';
 import {createPetting,PET_DURATION} from './petting.js';
-import {createArrival,EFFECT_TIME} from './arrival.js';
+import {createArrival,EFFECT_TIME,REVEAL_TIME} from './arrival.js';
 import {makeWalker,advanceWalker,stepFeet,walkBodyPose,groundHeight,resolveWalkerContacts,WALK,flightPose} from './zooMotion.js';
 import {batchHabitat,resizeMeadowCoats,startSafariHabitat} from './zooMeshes.js';
 import {createLandRig,rigLegacyLegs} from './zooRig.js';
@@ -141,7 +141,8 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
         if(a.texture){material.color.set('white');material.map=a.texture;}else material.color.set(colours[f.type]);
        }
       });
-      const group=a.group=new THREE.Group();group.add(model);if(prior)group.position.copy(prior.group.position);
+      const group=a.group=new THREE.Group();group.add(model);
+      if(prior){group.position.copy(prior.group.position);group.visible=prior.group.visible;}
       const fly=['eagle','butterfly'].includes(f.type);
       if(legacy&&!fly)rigLegacyLegs(model,f.type,legs);
       const rig=fly?null:createLandRig(model,f.type);
@@ -164,7 +165,7 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
        if(habitatPortrait)motion.destination={x:1.3,z:1.5};
       }
       return Object.assign(a,{rig,flightFrame,motion,effort:prior?.effort,wings,wrists,head,tail,trunk,legacy,
-       phase:prior?.phase??i*2.399,fly,happy:prior?.happy??-100,born:prior?.born??time,newborn:prior?.newborn??false});
+       phase:prior?.phase??i*2.399,fly,happy:prior?.happy??-100,born:prior?.born??null});
      }catch(e){disposeAnimal(a);throw e;}
     },
     commit(loaded){
@@ -175,11 +176,18 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
      for(const [id,e] of effects)if(!ids.has(id)){e.effect.dispose();effects.delete(id);}
      for(const [id,p] of pets)if(!ids.has(id)){p.effect.dispose();pets.delete(id);}
      loaded.forEach((a,i)=>{
-      a.f=list[i];if(!a.group.parent)scene.add(a.group);
-      if(a.f.id!==arrivalId||seen.has(arrivalId))return;
-      seen.add(arrivalId);a.newborn=true;a.born=time;
-      const effect=createArrival(scene,new THREE.Vector3(0,1.3,2),Math.random);
-      effects.set(arrivalId,{effect,start:time});onArrivalStarted?.(arrivalId);
+      a.f=list[i];
+      if(!preview&&a.f.id===arrivalId&&!seen.has(arrivalId)){
+       seen.add(arrivalId);a.born=time;a.group.visible=false;
+       const w=a.motion;
+       // Give flyers their first orbit position before placing the cloud.
+       if(a.fly)advanceWalker(w,1/60,{bounds});
+       const height=a.fly?(a.f.type==='eagle'?3.65:2.25):groundHeight(w.x,w.z)+1.3;
+       const effect=createArrival(scene,new THREE.Vector3(w.x,height,w.z),Math.random);
+       effect.update(0,camera,1);
+       effects.set(arrivalId,{effect,start:time});onArrivalStarted?.(arrivalId);
+      }
+      if(!a.group.parent)scene.add(a.group);
      });
      safariWorld?.syncResidents(animals);
      state.ready=true;onReady?.();
@@ -224,7 +232,7 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
    endPatrol();throw error;
   }
  }
- function tap(e){if(safari)return;const box=renderer.domElement.getBoundingClientRect();pointer.set((e.clientX-box.left)/box.width*2-1,-(e.clientY-box.top)/box.height*2+1);ray.setFromCamera(pointer,camera);const hit=ray.intersectObjects(animals.map(a=>a.group),true).find(h=>!h.object.userData.contactShadow);if(hit){const a=animals.find(a=>a.f.id===hit.object.userData.animalId);if(a){state.petCount++;celebrate(a);}}else{target=ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),new THREE.Vector3());if(target){target.x=THREE.MathUtils.clamp(target.x,-bounds,bounds);target.z=THREE.MathUtils.clamp(target.z,-2,3);feeding=time+8;}}paused=false;state.paused=false;onTap?.();}
+ function tap(e){if(safari)return;const box=renderer.domElement.getBoundingClientRect();pointer.set((e.clientX-box.left)/box.width*2-1,-(e.clientY-box.top)/box.height*2+1);ray.setFromCamera(pointer,camera);const hit=ray.intersectObjects(animals.filter(a=>a.group.visible).map(a=>a.group),true).find(h=>!h.object.userData.contactShadow);if(hit){const a=animals.find(a=>a.f.id===hit.object.userData.animalId);if(a){state.petCount++;celebrate(a);}}else{target=ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),new THREE.Vector3());if(target){target.x=THREE.MathUtils.clamp(target.x,-bounds,bounds);target.z=THREE.MathUtils.clamp(target.z,-2,3);feeding=time+8;}}paused=false;state.paused=false;onTap?.();}
  if(!preview)renderer.domElement.addEventListener('click',tap);
  function animate(now){
   frame=requestAnimationFrame(animate);
@@ -232,9 +240,13 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
   if(idle&&!dirty&&!orbiting){last=null;return;}
   const dt=idle?0:last===null?1/60:Math.max(0,Math.min((now-last)/1000,.05));
   last=idle?null:now;time+=dt;dirty=false;
-  const neighbors=animals.map(a=>safariWorld?.motionFor(a)??a.motion),walkBounds=safari?SAFARI_ANIMAL_BOUNDS:bounds;
+  const visibleAnimals=animals.filter(a=>{
+   if(a.born!==null&&time-a.born>=REVEAL_TIME)a.group.visible=true;
+   return a.group.visible;
+  });
+  const neighbors=visibleAnimals.map(a=>safariWorld?.motionFor(a)??a.motion),walkBounds=safari?SAFARI_ANIMAL_BOUNDS:bounds;
   const heightAt=safari?courseHeight:!preview||habitatPortrait?groundHeight:studioFloor;
-  for(const [index,a] of animals.entries()){
+  for(const [index,a] of visibleAnimals.entries()){
    const w=neighbors[index];
    const scale=preview?1:Math.min(1,walkBounds/6)*({elephant:1.35,rhino:1.25,buffalo:1.2,lion:1.15,zebra:1.15,pangolin:.95,eagle:1.05,butterfly:.65}[a.f.type]||1);
    w.scale=scale;
@@ -246,8 +258,9 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
    }
   }
   if(!preview&&dt)resolveWalkerContacts(neighbors,walkBounds);
-  for(const [index,a] of animals.entries()){
-   const w=neighbors[index],scale=w.scale,age=time-a.born,arrival=a.newborn?THREE.MathUtils.smoothstep(age,0,1.5):1;
+  for(const [index,a] of visibleAnimals.entries()){
+   const w=neighbors[index],scale=w.scale;
+   const arrival=a.born===null?1:THREE.MathUtils.lerp(.65,1,THREE.MathUtils.smoothstep(time-a.born,REVEAL_TIME,REVEAL_TIME+.45));
    a.group.scale.setScalar(scale*arrival);
    const type=a.f.type,profile=WALK[type],clock=time+a.phase;
    const inMeadow=!preview||habitatPortrait;
@@ -327,7 +340,11 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
   if(dt)safari?.update(dt);
   safariHabitat?.update(time);
   const currentCamera=safari?.camera??camera;
-  for(const [id,e] of effects){e.effect.update(time-e.start,currentCamera,1);if(time-e.start>EFFECT_TIME){e.effect.dispose();effects.delete(id);}}
+  for(const [id,e] of effects){
+   const age=time-e.start;
+   if(age>=EFFECT_TIME){e.effect.dispose();effects.delete(id);}
+   else e.effect.update(age,currentCamera,1);
+  }
   for(const [id,p] of pets){const a=animals.find(a=>a.f.id===id);if(!a||time-p.start>PET_DURATION){p.effect.dispose();pets.delete(id);}else p.effect.update(time-p.start,a);}
   renderer.render(scene,currentCamera);state.time=time;
  }

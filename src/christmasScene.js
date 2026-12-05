@@ -7,7 +7,7 @@ import {PortraitControls} from './portraitControls.js';
 import {createModelCache,reconcileResidents,sizeRenderer,observeSceneSize} from './sceneResources.js';
 import {ALL_TYPES} from './artCatalogue.js';
 import {createPetting,PET_DURATION} from './petting.js';
-import {createArrival,EFFECT_TIME} from './arrival.js';
+import {createArrival,EFFECT_TIME,REVEAL_TIME} from './arrival.js';
 import {bindPatrolInput} from './patrolInput.js';
 import {winterQuality,winterDevice,winterPixelBudget,useWinterVertexLight} from './christmasQuality.js';
 import {winterSnapshot} from './winterSnapshot.js';
@@ -147,7 +147,7 @@ export function createChristmasScene(host,{preview,habitatPortrait=false,onReady
  const shadowMat=new T.MeshBasicMaterial({map:shadowMap,transparent:true,depthWrite:false});
  const state={scene,camera,renderer,animals:[],patrol:null,ready:false,paused:false,feedCount:0,petCount:0};
  if(import.meta.env.DEV&&!preview)window.__littleChristmas=state;
- let dead=false,revision=0,ticket=0,hangar=null,flightEvents=null,frame,last,time=0,suspended=false,dirty=true,gatherUntil=0,portrait=null,arrived=null;
+ let dead=false,revision=0,ticket=0,hangar=null,flightEvents=null,frame,last,time=0,suspended=false,dirty=true,gatherUntil=0,portrait=null;
  const target=new T.Vector3(),effects=new Set(),visitors=[],visitorAssets=[];
  let boarding=null,firstVillageFrame=false,picture=null;
  const motion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -249,8 +249,9 @@ export function createChristmasScene(host,{preview,habitatPortrait=false,onReady
    if(list.some(f=>f.artwork))await loadDrawings('christmas');
    if(!isCurrent())return;
    await reconcileResidents(list,state.animals,{record:a=>a.f,matches:sameArt,isCurrent,dispose:disposeAnimal,
-    async build(f,i){
-     const asset=retain('/models/'+f.type+'.glb'),group=new T.Group(),a={f,asset,group,joints:[],bodies:[],happy:-100};
+    async build(f,i,prior){
+     const asset=retain('/models/'+f.type+'.glb'),group=new T.Group(),a={f,asset,group,joints:[],bodies:[],happy:-100,born:prior?.born??null};
+     group.visible=prior?.group.visible??true;
      try{
       const source=await asset.model;
       if(!isCurrent()){asset.release();return;}
@@ -281,8 +282,21 @@ export function createChristmasScene(host,{preview,habitatPortrait=false,onReady
      }catch(e){disposeAnimal(a);throw e;}
     },
     commit(next){
-     state.animals=next;next.forEach((a,i)=>{a.f=list[i];scene.add(a.group);
-      if(a.f.id===arrivalId&&arrived!==arrivalId){arrived=arrivalId;effects.add({effect:createArrival(scene,a.group.position.clone().add(new T.Vector3(0,1,0)),Math.random),start:time,duration:EFFECT_TIME});onArrivalStarted?.(arrivalId);}
+     state.animals=next;
+     const ids=new Set(list.map(f=>f.id));
+     for(const e of effects)if(e.arrivalId&&!ids.has(e.arrivalId)){e.effect.dispose();effects.delete(e);}
+     next.forEach((a,i)=>{
+      a.f=list[i];
+      if(!preview&&a.f.id===arrivalId&&a.born===null){
+       a.born=time;a.group.visible=false;
+       animateChristmasFriend(a,0,time,false);
+       const origin=a.group.position.clone();
+       origin.y+=a.f.type==='snowyowl'?a.model.position.y:1;
+       const effect=createArrival(scene,origin,Math.random);
+       effect.update(0,camera,1);
+       effects.add({effect,start:time,duration:EFFECT_TIME,arrivalId});onArrivalStarted?.(arrivalId);
+      }
+      if(!a.group.parent)scene.add(a.group);
      });
      if(quality.tier===2){if(!preview)next.forEach(batchRigidPanels);useWinterVertexLight(scene);}
      // When the sleigh has already arrived with the residents, let the
@@ -359,7 +373,7 @@ export function createChristmasScene(host,{preview,habitatPortrait=false,onReady
   slot.loaded=Promise.all([asset.model,import('./sleighPatrol.js')]).then(([model,{createSleighPatrol}])=>{
    if(dead||hangar!==slot)return;
    const flight=createSleighPatrol({scene,compact,vehicle:model.clone(true),aspect:compact?window.innerWidth/window.innerHeight:camera.aspect,
-    reducedMotion:()=>state.reducedMotion,residents:()=>[...state.animals,...visitors],greet,
+    reducedMotion:()=>state.reducedMotion,residents:()=>[...state.animals.filter(a=>a.group.visible),...visitors],greet,
     onRound:(round,avoidPos,nextFriend)=>{if(state.patrol)assignPatrolStops(round*3,avoidPos,nextFriend);},
     onChange:v=>flightEvents?.onChange(v),onTrack:(...v)=>flightEvents?.onTrack(...v),
     onReward:(...v)=>flightEvents?.onReward(...v),cue:(...v)=>flightEvents?.cue(...v)});
@@ -381,7 +395,7 @@ export function createChristmasScene(host,{preview,habitatPortrait=false,onReady
   if(dead||preview||!state.ready||state.patrol)return false;
   const request=++ticket;
   try{
-   const types=new Set(state.animals.map(a=>a.f.type));
+   const types=new Set(state.animals.filter(a=>a.group.visible).map(a=>a.f.type));
    const guests=patrolGuests.filter(guest=>!types.has(guest.type)).slice(0,Math.max(0,3-types.size));
    const models=guests.map(guest=>{
     const asset=retain('/models/'+guest.type+'.glb');visitorAssets.push(asset);return asset.model;
@@ -407,7 +421,7 @@ export function createChristmasScene(host,{preview,habitatPortrait=false,onReady
  function tap(e){
   if(state.patrol)return;const r=canvas.getBoundingClientRect();
   ray.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),camera);
-  const hit=ray.intersectObjects(state.animals.map(a=>a.model),true)[0];
+  const hit=ray.intersectObjects(state.animals.filter(a=>a.group.visible).map(a=>a.model),true)[0];
   if(hit){const a=state.animals.find(a=>a.f.id===hit.object.userData.friend);if(a)greet(a);}
   else{const point=ray.ray.intersectPlane(plane,new T.Vector3());if(point){point.x=T.MathUtils.clamp(point.x,-6,6);point.z=T.MathUtils.clamp(point.z,-3,3);feed(point);}}
   onTap?.();
@@ -501,7 +515,13 @@ export function createChristmasScene(host,{preview,habitatPortrait=false,onReady
    slot?.compact&&slot.flight&&host.dataset.sleighReady!=='true';
   if(idle&&!dirty&&!rotated&&!preparing)return;dirty=false;time+=dt;
   const activeTarget=state.patrol?.activeTarget?.(),sleighPos=state.patrol?.vehicle.position;
-  for(const a of state.animals)animateChristmasFriend(a,dt,time,preview,gatherUntil>time?target:null,a===activeTarget?sleighPos:null);
+  for(const a of state.animals){
+   if(a.born!==null){
+    a.group.visible=time-a.born>=REVEAL_TIME;
+    if(!a.group.visible)continue;
+   }
+   animateChristmasFriend(a,dt,time,preview,gatherUntil>time?target:null,a===activeTarget?sleighPos:null);
+  }
   for(const guest of visitors){
    const near=guest===activeTarget&&sleighPos&&guest.group.position.distanceTo(sleighPos)<15;
    if(near)guest.group.lookAt(sleighPos.x,0,sleighPos.z);
@@ -511,7 +531,7 @@ export function createChristmasScene(host,{preview,habitatPortrait=false,onReady
   const presentProbe=preparing&&firstVillageFrame&&slot.step<3;
   const warming=preparing&&!warmDeparture();
   const activeCamera=state.patrol?.camera??camera;
-  for(const e of effects){const age=time-e.start;if(age>e.duration){e.effect.dispose();effects.delete(e);}else if(e.animal)e.effect.update(age,e.animal);else e.effect.update(age,activeCamera,1);}
+  for(const e of effects){const age=time-e.start;if(age>=e.duration){e.effect.dispose();effects.delete(e);}else if(e.animal)e.effect.update(age,e.animal);else e.effect.update(age,activeCamera,1);}
   if(!presentProbe){
    backdrop?.paint(activeCamera,!state.patrol);renderer.render(scene,activeCamera);
    // Start software rasterization before Chrome's compositor asks ANGLE to

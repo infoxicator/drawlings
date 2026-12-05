@@ -213,7 +213,10 @@ export function createOcean(host,{preview=false,onTap,onReady,onError,onArrivalS
    const happyAge=Number.isFinite(f.pettedAt)?time-f.pettedAt:PET_DURATION,happiness=1-THREE.MathUtils.smoothstep(happyAge,1,PET_DURATION);
    const arrivalAge=f.arrival?time-f.arrival.startedAt:Infinity;
    const effect=arrivals.get(f.fish.id);
-   if(effect){effect.update(arrivalAge,camera,Math.min(1,state.bounds/7));if(arrivalAge>=EFFECT_TIME){effect.dispose();arrivals.delete(f.fish.id);}}
+   if(effect){
+    if(arrivalAge>=EFFECT_TIME){effect.dispose();arrivals.delete(f.fish.id);}
+    else effect.update(arrivalAge,camera,Math.min(1,state.bounds/7));
+   }
    if(f.arrival&&arrivalAge<REVEAL_TIME)continue;
    if(f.arrival&&!f.arrival.revealed){
     f.arrival.revealed=true;f.group.visible=true;
