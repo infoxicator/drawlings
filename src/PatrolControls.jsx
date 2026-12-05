@@ -1,7 +1,7 @@
 import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {ArrowUp,ChevronLeft,ChevronsUp,Compass,Crosshair,Flag,Fish,Radio,Volume2,VolumeX,Shell,Ship,Utensils,Check,Navigation,Maximize,Minimize,CarFront,Leaf,CandyCane,Star,Snowflake,Magnet,Zap} from 'lucide-react';
 import {stageIsFullscreen,toggleStageFullscreen} from './stageFullscreen.js';
-import {patrolStick} from './patrolInput.js';
+import {bindPatrolTouch,patrolStick} from './patrolInput.js';
 import {playPatrolCue} from './diveScenery.js';
 import {EQUIPMENT,SAFARI_EQUIPMENT,SLEIGH_EQUIPMENT} from './diveProgress.js';
 
@@ -16,7 +16,7 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
   const equipment=christmas?SLEIGH_EQUIPMENT:safari?SAFARI_EQUIPMENT:EQUIPMENT;
   const [view,setView]=useState(null),[loading,setLoading]=useState(false),[error,setError]=useState('');
   const [fullscreen,setFullscreen]=useState(false),[fullscreenError,setFullscreenError]=useState('');
-  const snackPointer=useRef(null),wasFullscreen=useRef(false);
+  const hud=useRef(null),snackPointer=useRef(null),wasFullscreen=useRef(false);
   const beacon=useRef(null),marker=useRef(null),distance=useRef(null),thumb=useRef(null),launch=useRef(null),stickPointer=useRef(null),attempt=useRef(0);
   const [rewards,setRewards]=useState([]),rewardId=useRef(0),wallet=useRef(null),overlay=useRef(null);
   const flightScores=useRef(null),coinScore=useRef(null),gateScore=useRef(null),scoreEffects=useRef(new Map());
@@ -101,6 +101,7 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
   },[]);
   useEffect(()=>{
     if(!view)return;
+    const unbindTouch=bindPatrolTouch(hud.current);
     function escape(e){
       if(e.key!=='Escape')return;
       if(stageIsFullscreen(stageRef.current))void toggleStageFullscreen(stageRef.current).catch(()=>{});
@@ -117,6 +118,7 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
     window.addEventListener('keydown',escape);
     document.addEventListener('fullscreenchange',syncFullscreen);
     return()=>{
+      unbindTouch();
       document.removeEventListener('visibilitychange',releaseHiddenControls);
       window.removeEventListener('blur',resetPointerControls);
       window.removeEventListener('keydown',escape);
@@ -137,6 +139,7 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
     if(e.button!==0||snackPointer.current!==null)return;
     e.preventDefault();
     snackPointer.current=e.pointerId;e.currentTarget.setPointerCapture(e.pointerId);
+    if(christmas&&e.pointerType==='touch')controlRef.current?.state.renderer.domElement.focus({preventScroll:true});
     engine()?.setSnackHeld(true);
   }
   function releaseSnack(e){
@@ -175,7 +178,7 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
       controlRef.current?.state.renderer.domElement.focus({preventScroll:true});
     }
   }
-  return <div className={'dive-hud patrol'+(overland?' safari-hud':'')+(compact?' compact-patrol':'')} onClick={resumeKeyboardSteering} onContextMenu={e=>e.preventDefault()} inert={loading||undefined} aria-busy={loading||undefined}>
+  return <div ref={hud} className={'dive-hud patrol'+(overland?' safari-hud':'')+(compact?' compact-patrol':'')} onClick={resumeKeyboardSteering} onContextMenu={e=>e.preventDefault()} inert={loading||undefined} aria-busy={loading||undefined}>
     <header className="patrol-top">
       <button className="surface" aria-label={loading?'Boarding…':leaveLabel} onClick={()=>leave()}>
         <ChevronLeft size={19}/><span>{leaveLabel}</span>
@@ -213,7 +216,7 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
       </button></div>
       <div className="patrol-feedback" role="status">{view.message}</div>
       <div className="pilot-panel"><div className="helm-group">
-        <button className="helm" aria-label={helmLabel}
+        <button className="helm" aria-label={helmLabel} data-hold=""
           aria-description={christmas?'Press Enter to steer with arrow keys or WASD. Shift boosts and Space tosses a candy cane.':undefined}
           onClick={e=>{if(christmas&&e.detail===0)controlRef.current?.state.renderer.domElement.focus({preventScroll:true});}}
           onPointerDown={pressHelm} onPointerMove={drive} onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}
@@ -225,7 +228,7 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
             <ChevronsUp size={26}/>{view.boost?view.boost+'s':'Boost'}
           </button>
           {home?<button key="dock" className="snack" onClick={()=>engine()?.guide()}><Compass size={29}/><span>{safari?'Park':'Dock'}</span></button>:
-            <button key="snack" className={'snack '+(view.range?'in-range':'')} onPointerDown={pressSnack}
+            <button key="snack" className={'snack '+(view.range?'in-range':'')} data-hold="" onPointerDown={pressSnack}
               onPointerUp={releaseSnack} onPointerCancel={releaseSnack} onLostPointerCapture={releaseSnack}
               onKeyDown={snackKey} onKeyUp={snackKey} onBlur={()=>engine()?.setSnackHeld(false)}
               onClick={e=>{if(e.detail===0)engine()?.shoot();}}>

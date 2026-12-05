@@ -34,7 +34,8 @@
 .aquarium-stage:has(.patrol){position:fixed;inset:0;width:100%;height:100%;height:100dvh;border:0;border-radius:0;z-index:99;background:#15758a;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 body:has(.patrol){overflow:hidden}.aquarium-stage:has(.patrol) :is(.stage-top,.stage-bottom,.stage-vignette){display:none}
 .patrol{position:absolute;inset:0;pointer-events:none;color:#f1fbf5;--panel:#102e37eb;--yellow:#ffcc68;--helm-size:clamp(126px,25vmin,156px);--boost-size:clamp(76px,16vmin,92px);--snack-size:clamp(100px,21vmin,120px)}
-.patrol button{pointer-events:auto;touch-action:manipulation;color:inherit;font-weight:700}
+.patrol button{pointer-events:auto;touch-action:none;color:inherit;font-weight:700}
+.patrol .patrol-dock button{touch-action:manipulation}
 .patrol-top{display:flex;align-items:flex-start;justify-content:space-between;padding:max(18px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) 0 max(20px,env(safe-area-inset-left))}
 .patrol .surface,.wallet,.mission,.fish-contact,.pilot-tip,.patrol-feedback:not(:empty){background:var(--panel);border:1px solid #bce6cd42;box-shadow:0 3px 16px #06374030}
 .patrol .surface,.wallet{display:inline-flex;gap:7px;align-items:center;min-height:46px;border-radius:24px;padding:0 15px;font-size:14px}.wallet{color:var(--yellow);font-size:19px;font-variant-numeric:tabular-nums}

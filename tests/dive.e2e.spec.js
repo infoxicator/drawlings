@@ -161,6 +161,43 @@ test('large dive controls fit a small phone and fullscreen stays inside the patr
   await expect.poll(()=>page.evaluate(()=>document.fullscreenElement===null)).toBe(true);
 });
 
+test('iPad patrol buttons cancel native touch gestures and a swipe off Boost cancels the press',async({page,browserName})=>{
+  await page.setViewportSize({width:1180,height:820});
+  await page.goto('/');
+  await page.getByRole('button',{name:'Submarine dive'}).tap();
+  await page.getByRole('button',{name:'Enter fullscreen dive'}).tap();
+  await expect(page.getByRole('button',{name:'Exit fullscreen dive'})).toBeVisible();
+
+  const boost=page.getByRole('button',{name:'Boost',exact:true});
+  await expect(boost).toHaveCSS('touch-action','none');
+  const prevented=await boost.evaluateHandle(button=>{
+    const results=[];
+    button.addEventListener('touchstart',event=>results.push({cancelable:event.cancelable,prevented:event.defaultPrevented}));
+    return results;
+  });
+  if(browserName==='chromium'){
+    const {x,y,width,height}=await boost.boundingBox();
+    const point={x:x+width/2,y:y+height/2,id:0};
+    const cdp=await page.context().newCDPSession(page);
+    try{
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+      await page.waitForTimeout(650);
+      await expect(boost).toBeEnabled();
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...point,y:y-35}]});
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      await expect(boost).toBeEnabled();
+    }finally{await cdp.detach();}
+  }
+
+  await boost.tap();
+  await expect(page.locator('.boost')).toBeDisabled();
+  const touches=await prevented.jsonValue();
+  expect(touches).toHaveLength(browserName==='chromium'?2:1);
+  for(const touch of touches)expect(touch.prevented).toBe(touch.cancelable);
+  if(browserName==='webkit')expect(touches[0].prevented).toBe(true);
+  expect(await page.evaluate(()=>getSelection().isCollapsed)).toBe(true);
+});
+
 test('Snack and Space launch multiple pellets while one delivery earns one meal',async({page})=>{
   await page.setViewportSize({width:390,height:844});
   await page.goto('/');
