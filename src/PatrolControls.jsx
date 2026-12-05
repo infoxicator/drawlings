@@ -1,6 +1,7 @@
 import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {ArrowUp,ChevronLeft,ChevronsUp,Compass,Crosshair,Flag,Fish,Radio,Volume2,VolumeX,Shell,Ship,Utensils,Check,Navigation,Maximize,Minimize,CarFront,Leaf,CandyCane,Star,Snowflake,Magnet,Zap} from 'lucide-react';
 import {stageIsFullscreen,toggleStageFullscreen} from './stageFullscreen.js';
+import {patrolStick} from './patrolInput.js';
 import {playPatrolCue} from './diveScenery.js';
 import {EQUIPMENT,SAFARI_EQUIPMENT,SLEIGH_EQUIPMENT} from './diveProgress.js';
 
@@ -11,7 +12,7 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
     (navigator.maxTouchPoints>0&&window.matchMedia('(max-width:760px)').matches);
   const desktopHint=!touchHelm
     ?(christmas?'WASD or arrows to fly · Shift to boost · Space to feed':safari?'WASD or arrows to drive · Shift to boost · Space to snack':'WASD or arrows to swim · Q/E depth · Shift boost · Space snack')
-    :'Hold the helm or tap the beacon';
+    :'Push the stick to move · Let go to stop';
   const equipment=christmas?SLEIGH_EQUIPMENT:safari?SAFARI_EQUIPMENT:EQUIPMENT;
   const [view,setView]=useState(null),[loading,setLoading]=useState(false),[error,setError]=useState('');
   const [fullscreen,setFullscreen]=useState(false),[fullscreenError,setFullscreenError]=useState('');
@@ -50,6 +51,13 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
     }
   },[]);
   const engine=()=>controlRef.current?.state.patrol;
+  const resetPointerControls=useCallback(()=>{
+    const patrol=controlRef.current?.state.patrol;
+    if(stickPointer.current!==null)patrol?.release();
+    if(snackPointer.current!==null)patrol?.setSnackHeld(false);
+    stickPointer.current=null;snackPointer.current=null;
+    if(thumb.current)thumb.current.style.transform='';
+  },[controlRef]);
   const track=useCallback((x,y,meters,edge)=>{
     if(!beacon.current)return;
     const compact=beacon.current.closest('.compact-patrol');
@@ -60,13 +68,13 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
     if(distance.current.textContent!==label)distance.current.textContent=label;
   },[safari,christmas]);
   const leave=useCallback((restoreFocus=true)=>{
+    resetPointerControls();
     attempt.current++;setRewards([]);controlRef.current?.endPatrol();setView(null);setLoading(false);
-    snackPointer.current=null;stickPointer.current=null;
     if(!wasFullscreen.current&&stageIsFullscreen(stageRef.current)){
       void toggleStageFullscreen(stageRef.current).catch(()=>{});
     }
     if(restoreFocus)requestAnimationFrame(()=>launch.current?.focus());
-  },[controlRef,stageRef]);
+  },[controlRef,stageRef,resetPointerControls]);
   async function start(){
     const token=++attempt.current;setLoading(true);setError('');setFullscreenError('');
     wasFullscreen.current=stageIsFullscreen(stageRef.current);
@@ -81,8 +89,13 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
   const overland=safari||christmas;
   const leaveLabel=christmas?'Leave sleigh':safari?'Leave safari':'Surface';
   const dockLabel=christmas?'Toy Workshop':safari?'Ranger station':'Supply dock';
+  const helmLabel=christmas?'Steer sleigh. Push up to fly, down to reverse, or sideways to turn':
+    safari?'Steering. Push up to drive, down to reverse, or sideways to turn':
+      'Helm. Push up to climb, down to dive, or sideways to turn';
   const active=loading||view!==null;
   useEffect(()=>{if(blocked&&active)leave(false);},[blocked,active,leave]);
+  const docked=view?.phase==='dock',home=view?.phase==='return';
+  useEffect(()=>{if(docked)resetPointerControls();},[docked,resetPointerControls]);
   useEffect(()=>()=>{
     attempt.current++;
   },[]);
@@ -93,23 +106,23 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
       if(stageIsFullscreen(stageRef.current))void toggleStageFullscreen(stageRef.current).catch(()=>{});
       else leave();
     }
-    function syncFullscreen(){setFullscreen(stageIsFullscreen(stageRef.current));}
-    function releaseHiddenControls(){
-      if(!document.hidden)return;
-      stickPointer.current=null;snackPointer.current=null;
-      if(thumb.current)thumb.current.style.transform='';
-      const patrol=controlRef.current?.state.patrol;patrol?.release();patrol?.setSnackHeld(false);
+    function syncFullscreen(){
+      resetPointerControls();
+      setFullscreen(stageIsFullscreen(stageRef.current));
     }
+    function releaseHiddenControls(){if(document.hidden)resetPointerControls();}
     syncFullscreen();
     document.addEventListener('visibilitychange',releaseHiddenControls);
+    window.addEventListener('blur',resetPointerControls);
     window.addEventListener('keydown',escape);
     document.addEventListener('fullscreenchange',syncFullscreen);
     return()=>{
       document.removeEventListener('visibilitychange',releaseHiddenControls);
+      window.removeEventListener('blur',resetPointerControls);
       window.removeEventListener('keydown',escape);
       document.removeEventListener('fullscreenchange',syncFullscreen);
     };
-  },[!!view,leave,stageRef]);
+  },[!!view,leave,stageRef,resetPointerControls]);
   async function toggleFullscreen(){
     const stage=stageRef.current,token=attempt.current;
     setFullscreenError('');
@@ -137,20 +150,32 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
   }
   function drive(e){
     if(stickPointer.current!==e.pointerId)return;
+    e.preventDefault();
     const rect=e.currentTarget.getBoundingClientRect(),x=(e.clientX-rect.left)/rect.width*2-1,y=1-(e.clientY-rect.top)/rect.height*2;
-    const len=Math.max(1,Math.hypot(x,y)),travel=Math.min(rect.width,rect.height)*.25;
-    thumb.current.style.transform=`translate(${x/len*travel}px,${-y/len*travel}px)`;
-    engine()?.steer(x/len,y/len);
+    const [turn,forward]=patrolStick(x,y),travel=Math.min(rect.width,rect.height)*.25;
+    thumb.current.style.transform=`translate(${turn*travel}px,${-forward*travel}px)`;
+    engine()?.steer(turn,forward);
   }
-  function release(e){if(e.pointerId!==stickPointer.current)return;stickPointer.current=null;engine()?.release();if(thumb.current)thumb.current.style.transform='';}
+  function pressHelm(e){
+    if(e.button!==0||stickPointer.current!==null)return;
+    stickPointer.current=e.pointerId;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    controlRef.current?.state.renderer.domElement.focus({preventScroll:true});
+    drive(e);
+  }
+  function release(e){
+    if(e.pointerId!==stickPointer.current)return;
+    stickPointer.current=null;
+    engine()?.release();
+    if(thumb.current)thumb.current.style.transform='';
+  }
   if(!view)return <><button ref={launch} className={'dive-launch'+(overland?' safari-launch':'')} disabled={loading||preparing} aria-busy={loading||preparing||undefined} aria-label={preparing?'Sleigh patrol':undefined} onClick={start}><Vehicle size={19}/>{preparing?'Preparing sleigh…':loading?'Boarding…':christmas?'Sleigh patrol':safari?'Safari drive':'Submarine dive'}</button>{error&&<span className={'dive-error'+(overland?' safari-error':'')} role="alert">{error}</span>}</>;
-  const docked=view.phase==='dock',home=view.phase==='return';
   function resumeKeyboardSteering(event){
     if(christmas&&event.detail>0&&event.target.closest('.helm,.boost,.snack,.mission-guide,.fish-contact')){
       controlRef.current?.state.renderer.domElement.focus({preventScroll:true});
     }
   }
-  return <div className={'dive-hud patrol'+(overland?' safari-hud':'')+(compact?' compact-patrol':'')} onClick={resumeKeyboardSteering} inert={loading||undefined} aria-busy={loading||undefined}>
+  return <div className={'dive-hud patrol'+(overland?' safari-hud':'')+(compact?' compact-patrol':'')} onClick={resumeKeyboardSteering} onContextMenu={e=>e.preventDefault()} inert={loading||undefined} aria-busy={loading||undefined}>
     <header className="patrol-top">
       <button className="surface" aria-label={loading?'Boarding…':leaveLabel} onClick={()=>leave()}>
         <ChevronLeft size={19}/><span>{leaveLabel}</span>
@@ -188,8 +213,12 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
       </button></div>
       <div className="patrol-feedback" role="status">{view.message}</div>
       <div className="pilot-panel"><div className="helm-group">
-        <button className="helm" aria-description={christmas?'Press Enter to steer with arrow keys or WASD. Shift boosts and Space tosses a candy cane.':undefined} onClick={e=>{if(christmas&&e.detail===0)controlRef.current?.state.renderer.domElement.focus({preventScroll:true});}} aria-label={christmas?'Steer sleigh. Hold to glide, slide to turn':safari?'Steering. Hold to drive, slide to turn or reverse':'Helm. Hold to cruise, slide to turn or dive'} onPointerDown={e=>{e.preventDefault();stickPointer.current=e.pointerId;e.currentTarget.setPointerCapture(e.pointerId);drive(e);}} onPointerMove={drive} onLostPointerCapture={release} onKeyDown={e=>{if(e.key==='Enter'){engine()?.guide();}}}>
-          <span className="helm-tick north"/><span className="helm-tick east"/><span className="helm-tick south"/><span className="helm-tick west"/><span className="helm-thumb" ref={thumb}><Navigation size={28}/></span>
+        <button className="helm" aria-label={helmLabel}
+          aria-description={christmas?'Press Enter to steer with arrow keys or WASD. Shift boosts and Space tosses a candy cane.':undefined}
+          onClick={e=>{if(christmas&&e.detail===0)controlRef.current?.state.renderer.domElement.focus({preventScroll:true});}}
+          onPointerDown={pressHelm} onPointerMove={drive} onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}
+          onKeyDown={e=>{if(e.key==='Enter')engine()?.guide();}}>
+          <span className="helm-tick north"/><span className="helm-tick east"/><span className="helm-tick south"/><span className="helm-tick west"/><span className="helm-thumb" ref={thumb}><ArrowUp size={28}/></span>
         </button></div>
         <div className="action-group">
           <button className={'boost '+(view.boost?'cooling':'')} disabled={!!view.boost} onClick={()=>engine()?.boost()}>

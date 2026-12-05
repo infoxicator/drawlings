@@ -132,12 +132,21 @@ test('photo errors, draggable alignment corners and rotation recover correctly',
  await page.goto('/');await waitOcean(page);const fixture=await photo(page,'tropical');
  await page.getByRole('button',{name:'Bring a fish to life',exact:true}).click();
  await page.getByLabel('Upload coloured fish template').setInputFiles({name:'not-a-photo.jpg',mimeType:'image/jpeg',buffer:Buffer.from('invalid image')});await expect(page.getByRole('alert')).toContainText('We couldn’t read that photo');
- await page.getByLabel('Upload coloured fish template').setInputFiles(fixture.filename);await expect(page.getByRole('alert')).toHaveCount(0);
+ await page.getByLabel('Take a photo of your fish').setInputFiles(fixture.filename);
+ await page.locator('.modal-backdrop').click({position:{x:6,y:6}});
+ await expect(page.getByRole('heading',{name:'Align your photo'})).toBeVisible();
+ await expect(page.getByRole('alert')).toHaveCount(0);
  const topLeft=page.getByRole('button',{name:'Top left alignment corner'});const before=await topLeft.getAttribute('style');await topLeft.focus();await page.keyboard.press('ArrowRight');expect(await topLeft.getAttribute('style')).not.toBe(before);
  const b=await page.locator('.scan-image').boundingBox(),corner=await topLeft.boundingBox();await page.mouse.move(corner.x+corner.width/2,corner.y+corner.height/2);await page.mouse.down();await page.mouse.move(b.x+b.width*.98,b.y+b.height*.98,{steps:8});await page.mouse.up();await expect(page.getByRole('button',{name:'Preview my fish'})).toBeDisabled();
  await page.getByRole('button',{name:'Sheet bounds',exact:true}).click();await expect(page.getByRole('button',{name:'Preview my fish'})).toBeEnabled();
  for(let i=0;i<4;i++){const old=await page.locator('.scan-image img').getAttribute('src');await page.getByRole('button',{name:'Rotate',exact:true}).click();await expect.poll(()=>page.locator('.scan-image img').getAttribute('src')).not.toBe(old);}
  await page.getByRole('button',{name:'Preview my fish'}).click();await expect(page.getByRole('button',{name:'Let my fish swim'})).toBeEnabled();
+ await page.locator('.modal-backdrop').click({position:{x:6,y:6}});
+ await expect(page.getByRole('heading',{name:'Preview your fish'})).toBeVisible();
+ await page.getByRole('button',{name:'Adjust alignment'}).click();
+ await expect(page.getByAltText(/Your uploaded drawing/)).toBeVisible();
+ await page.getByRole('button',{name:'Close fish creator'}).click();
+ await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 test('printed PNG codes identify every model; either code works and sideways photos turn upright',async({page})=>{

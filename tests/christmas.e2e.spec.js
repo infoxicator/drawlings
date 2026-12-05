@@ -112,6 +112,7 @@ test('a coloured, rotated Christmas photo aligns, persists and reopens in the or
   window.endScanReadCheck=()=>{proto.getImageData=read;observer.disconnect();return {photoReads,openedCornerEditor};};
  });
  await page.getByLabel('Upload coloured Christmas template').setInputFiles({name:'Frost.jpg',mimeType:'image/jpeg',buffer:Buffer.from(data.split(',')[1],'base64')});
+ await page.locator('.modal-backdrop').click({position:{x:6,y:6}});
  await expect(page.getByText('Automatically aligned from all four corner markers.')).toBeVisible();
  await expect(page.locator('.review-preview [data-ready=true]')).toBeVisible();
  expect(await page.evaluate(()=>window.endScanReadCheck())).toEqual({photoReads:0,openedCornerEditor:false});
@@ -244,6 +245,8 @@ test.describe('phone sleigh controls',()=>{
   await openVillage(page);
   await page.getByRole('button',{name:'Sleigh patrol'}).tap();
   const helm=page.getByRole('button',{name:/Steer sleigh/});
+  await page.getByRole('button',{name:'Enter fullscreen sleigh'}).tap();
+  await expect(page.getByRole('button',{name:'Exit fullscreen sleigh'})).toBeVisible();
   await helm.waitFor();await helm.scrollIntoViewIfNeeded();
   const box=await helm.boundingBox();
   const read=()=>page.evaluate(()=>{
@@ -258,10 +261,10 @@ test.describe('phone sleigh controls',()=>{
    await expect.poll(async()=>(await read()).heading).toBeLessThan(start.heading-.16);
    await expect.poll(async()=>{const p=await read();return Math.hypot(p.x-start.x,p.z-start.z);}).toBeGreaterThan(.35);
   }finally{if(cdp){await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await cdp.detach();}else await page.mouse.up();}
+  await expect(helm.locator('.helm-thumb')).toHaveCSS('transform','none');
+  expect(await page.evaluate(()=>getSelection().isCollapsed)).toBe(true);
   await page.getByRole('button',{name:'Boost',exact:true}).tap();
   await expect(page.locator('.boost')).toBeDisabled();
-  await page.getByRole('button',{name:'Enter fullscreen sleigh'}).tap();
-  await expect(page.getByRole('button',{name:'Exit fullscreen sleigh'})).toBeVisible();
   await expect(helm).toBeInViewport();
   await page.screenshot({path:info.outputPath('touch-helm.png')});
   await page.getByRole('button',{name:'Exit fullscreen sleigh'}).tap();

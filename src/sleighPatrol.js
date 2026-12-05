@@ -122,7 +122,7 @@ export function createSleighPatrol({scene,vehicle,aspect,compact=false,reducedMo
  const spriteGoal=new T.Vector3(),travel=new T.Vector3();
  const berth=new T.Vector3(11.1,-.035,-3.85),porchView=new T.Vector3(8.3,2.2,1.5),porchFocus=new T.Vector3(9,1.4,-6.8);
  const vehiclePosition=vehicle.position,previous=new T.Vector3();
- let phase,quota,stopsPerRound,fed,earned,pilot,recipient,range,message,tripFriends=[],yaw,speed,held=false,helmActive=false,cooldown=0,burst=0,clock=0,flight=0;
+ let phase,quota,stopsPerRound,fed,earned,pilot,recipient,range,message,tripFriends=[],yaw,speed,held=false,helmActive=false,cooldown=0,burst=0,boostDriveUntil=0,clock=0,flight=0;
  let stopName='',lastSnapshot='',lastDelivery=-1,elapsedMessage=0,rings=0,gateStreak=0,coinStreak=0,coinStreakUntil=-1,feedStreak=0,comboUntil=-1,rangeUntil=-1,locked=false;
  const miss=new T.Vector3();
  function publish(){
@@ -177,7 +177,7 @@ export function createSleighPatrol({scene,vehicle,aspect,compact=false,reducedMo
  function begin(){
   lastSnapshot='';phase='feed';fed=0;earned=0;rings=0;stopsPerRound=Math.min(5,3+Math.floor(log.trips/2));
   quota=feedingRounds*stopsPerRound;onRound?.(0);tripFriends=feedingRoute(residents(),log.trips,quota);pilot=false;range=false;
-  comboUntil=-1;rangeUntil=-1;lastDelivery=-1;flight=0;cooldown=0;burst=0;held=false;helmActive=false;speed=0;keys.clear();stick.set(0,0);candyCane.visible=false;
+  comboUntil=-1;rangeUntil=-1;lastDelivery=-1;flight=0;cooldown=0;burst=0;boostDriveUntil=clock;held=false;helmActive=false;speed=0;keys.clear();stick.set(0,0);candyCane.visible=false;
   gateStreak=0;coinStreak=0;coinStreakUntil=-1;feedStreak=0;
   vehiclePosition.copy(course(-.011));yaw=-Math.PI/2;vehicle.rotation.set(0,yaw,0);
   resetCoursePickups();
@@ -209,7 +209,7 @@ export function createSleighPatrol({scene,vehicle,aspect,compact=false,reducedMo
  }
  function boost(){
   if(cooldown>0||phase==='dock')return;
-  burst=(log.motor?3.2:2.0)+(log.turbo?.6:0);cooldown=burst+(log.turbo?1.8:2.8);cue?.('boost');say('Sleigh bells ringing!');publish();
+  burst=(log.motor?3.2:2.0)+(log.turbo?.6:0);boostDriveUntil=helmActive?clock:clock+burst;cooldown=burst+(log.turbo?1.8:2.8);cue?.('boost');say('Sleigh bells ringing!');publish();
  }
  function shoot(){
   if(phase!=='feed'||candyCane.visible||clock-lastDelivery<.42)return;
@@ -235,7 +235,9 @@ export function createSleighPatrol({scene,vehicle,aspect,compact=false,reducedMo
  function guide(){if(phase==='dock')return;pilot=!pilot;if(pilot)cue?.('beacon');keys.clear();helmActive=false;stick.set(0,0);publish();}
  function fly(dt,throttle,turn){
   yaw-=turn*dt*1.95;
-  speed=T.MathUtils.damp(speed,clamp(burst?Math.max(throttle,.8):throttle,-.65,1)*(burst?(log.turbo?15.5:14):log.motor?9.4:7.5),3.5,dt);
+  const desired=clamp(throttle,-.65,1)*(burst?(log.turbo?15.5:14):log.motor?9.4:7.5);
+  speed=T.MathUtils.damp(speed,desired,desired===0?12:3.5,dt);
+  if(desired===0&&Math.abs(speed)<.035)speed=0;
   previous.copy(vehiclePosition);
   vehiclePosition.x=clamp(vehiclePosition.x-Math.sin(yaw)*speed*dt,-26,26);
   vehiclePosition.z=clamp(vehiclePosition.z-Math.cos(yaw)*speed*dt,-19,18);
@@ -286,13 +288,14 @@ export function createSleighPatrol({scene,vehicle,aspect,compact=false,reducedMo
   }
   locate();
   const dx=destination.x-vehiclePosition.x,dz=destination.z-vehiclePosition.z;
-  let throttle=(helmActive?(stick.y<-.45?-.45:1):0)+Number(keys.has('w')||keys.has('ArrowUp'))-Number(keys.has('s')||keys.has('ArrowDown'));
-  let turn=stick.x+Number(keys.has('d')||keys.has('ArrowRight'))-Number(keys.has('a')||keys.has('ArrowLeft'));
+  let throttle=helmActive?stick.y*(stick.y<0?.4:.58):Number(keys.has('w')||keys.has('ArrowUp'))-Number(keys.has('s')||keys.has('ArrowDown'));
+  let turn=helmActive?stick.x*.75:Number(keys.has('d')||keys.has('ArrowRight'))-Number(keys.has('a')||keys.has('ArrowLeft'));
   if(pilot){
    const delta=Math.atan2(Math.sin(Math.atan2(-dx,-dz)-yaw),Math.cos(Math.atan2(-dx,-dz)-yaw));
    const stop=phase==='return'?1.2:2.6;
    turn=-clamp(delta*2.2,-1,1);throttle=clamp((Math.hypot(dx,dz)-stop)*.36,0,1)*Math.max(.12,Math.cos(delta));
   }
+  if(clock<boostDriveUntil)throttle=Math.max(throttle,.8);
   fly(dt,throttle,turn);
   posePickups();
   const magnetRange=log.magnet?5.6:0;
@@ -336,7 +339,7 @@ export function createSleighPatrol({scene,vehicle,aspect,compact=false,reducedMo
  }
  begin();
  return {root,camera,vehicle,depart:begin,previewDeparture,track,update,guide,shoot,boost,activeTarget:()=>phase==='feed'?recipient:null,
-  steer(x,y){pilot=false;helmActive=true;stick.set(x,y);},release(){helmActive=false;stick.set(0,0);},
+  steer(x,y){if(phase==='dock')return;pilot=false;helmActive=true;boostDriveUntil=clock;stick.set(x,y);},release(){helmActive=false;stick.set(0,0);},
   key(code,down){if(!down){keys.delete(code);return;}if(code==='Shift')boost();else if(code===' '){keys.add(code);shoot();}else{pilot=false;keys.add(code);}},
   setSnackHeld(value){held=value;if(value)shoot();},again(){if(phase==='dock')begin();},
   buy(id){const item=SLEIGH_EQUIPMENT.find(item=>item.id===id);if(phase!=='dock'||!item||log[id]||log.shells<item.cost)return;

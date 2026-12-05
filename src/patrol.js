@@ -260,9 +260,9 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
     food.count=count;
     if(count)food.instanceMatrix.needsUpdate=true;
   }
-  function boost(){if(t<boostReady||phase==='dock')return;burstUntil=t+(log.motor?3.0:1.8)+(log.turbo?.6:0);boostDriveUntil=burstUntil;boostReady=burstUntil+(log.turbo?1.8:3.2);say('Turbo boost!');cue('boost');publish();}
+  function boost(){if(t<boostReady||phase==='dock')return;burstUntil=t+(log.motor?3.0:1.8)+(log.turbo?.6:0);boostDriveUntil=helm?t:burstUntil;boostReady=burstUntil+(log.turbo?1.8:3.2);say('Turbo boost!');cue('boost');publish();}
   function guide(){if(phase==='dock')return;pilot=!pilot;if(pilot){route=[];cue('beacon');}keys.clear();helm=false;publish();}
-  function steer(x,y){if(phase==='dock')return;pilot=false;helm=true;stick.set(clamp(x,-1,1),clamp(y,-1,1));}
+  function steer(x,y){if(phase==='dock')return;pilot=false;helm=true;boostDriveUntil=t;stick.set(clamp(x,-1,1),clamp(y,-1,1));}
   function release(){helm=false;stick.set(0,0);}
   function key(code,down){
     if(!down){keys.delete(code);return;}
@@ -318,21 +318,20 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
         const horizontal=helm?stick.x:Number(keys.has('d')||keys.has('ArrowRight'))-Number(keys.has('a')||keys.has('ArrowLeft'));
         turn=horizontal;
         if(safari){
-          throttle=helm?(stick.y<-.45?-.38:1):keys.has('w')||keys.has('ArrowUp')?1:keys.has('s')||keys.has('ArrowDown')?-.38:0;
-          const input=Math.sign(horizontal)*(Math.max(0,Math.abs(horizontal)-.08)/.92)**1.5;
-          carSteering=THREE.MathUtils.damp(carSteering,input,13,dt);
+          throttle=helm?stick.y*(stick.y<0?.38:.55):keys.has('w')||keys.has('ArrowUp')?1:keys.has('s')||keys.has('ArrowDown')?-.38:0;
+          carSteering=THREE.MathUtils.damp(carSteering,horizontal,13,dt);
           const turnRate=THREE.MathUtils.lerp(2.22,1.18,THREE.MathUtils.smoothstep(Math.abs(speed),1.4,11));
-          yaw-=carSteering*dt*turnRate*(throttle<0?-1:1);
-          if(throttle>0&&Math.abs(input)<.38&&safari.followLane(aim,vehicle.position,road,yaw,Math.abs(speed))){
+          if(horizontal)yaw-=carSteering*dt*turnRate*(helm?.8:1)*(throttle<0?-1:1);
+          if(throttle>0&&Math.abs(horizontal)<.38&&safari.followLane(aim,vehicle.position,road,yaw,Math.abs(speed))){
             const angle=deltaAngle(yaw,Math.atan2(-aim.x,-aim.z));
-            if(Math.abs(angle)<1.05)yaw+=clamp(angle,-.56,.56)*ease(dt,3.1)*(1-Math.abs(input)/.38);
+            if(Math.abs(angle)<1.05)yaw+=clamp(angle,-.56,.56)*ease(dt,3.1)*(1-Math.abs(horizontal)/.38);
           }
           throttle*=1-.44*Math.abs(carSteering);
           turn=carSteering;
         }else{
-          yaw-=horizontal*dt*1.9;
+          yaw-=horizontal*dt*(helm?1.45:1.9);
           const manualVertical=helm?stick.y:Number(keys.has('e'))-Number(keys.has('q'));
-          throttle=helm?1:keys.has('w')||keys.has('ArrowUp')?1:keys.has('s')||keys.has('ArrowDown')?-.6:0;
+          throttle=helm?Math.abs(stick.y)*.62:keys.has('w')||keys.has('ArrowUp')?1:keys.has('s')||keys.has('ArrowDown')?-.6:0;
           let targetPitch=manualVertical*.85;
           // Gentle depth assist while cruising on keyboard so kids reach fish and rings cleanly.
           if(!helm&&throttle>0&&manualVertical===0&&distance>2){
@@ -341,13 +340,17 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
           pitch+=(targetPitch-pitch)*ease(dt,3.2);
         }
       }
-      if(safari&&!pilot&&t<boostDriveUntil&&throttle>=0)throttle=Math.max(.75,throttle);
-      if(!safari&&t<burstUntil)throttle=Math.max(.95,throttle);
+      if(!helm&&t<boostDriveUntil){
+        if(!safari)throttle=Math.max(.95,throttle);
+        else if(!pilot&&throttle>=0)throttle=Math.max(.75,throttle);
+      }
     }
     const cruise=safari?(log.motor?SAFARI_UPGRADED_SPEED:SAFARI_CRUISE_SPEED):(log.motor?6.2:4.6);
     const boosting=t<burstUntil&&(!safari||!pilot||distance>15);
     const desired=throttle*roadSpeed*cruise*(boosting?(safari?1.46:1.85):1);
-    speed+=(desired-speed)*ease(dt,safari&&Math.abs(desired)<Math.abs(speed)?6.4:3.5);
+    const braking=desired===0;
+    speed+=(desired-speed)*ease(dt,braking?12:safari&&Math.abs(desired)<Math.abs(speed)?6.4:3.5);
+    if(braking&&Math.abs(speed)<.035)speed=0;
     nose.set(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch));
     previous.copy(vehicle.position);velocity.copy(nose).multiplyScalar(speed);vehicle.position.addScaledVector(velocity,dt);
     if(safari){

@@ -1,13 +1,22 @@
+// Allow a little thumb drift around the centre and ease into full input.
+export function patrolStick(x,y){
+ const distance=Math.hypot(x,y),deadZone=.14;
+ if(distance<=deadZone)return [0,0];
+ const strength=((Math.min(distance,1)-deadZone)/(1-deadZone))**1.5;
+ return [x/distance*strength,y/distance*strength];
+}
+
 // Bind keyboard and canvas steering once for the lifetime of a scene.
 export function bindPatrolInput(canvas,getPatrol){
  const keys=new Set(['w','a','s','d','q','e','ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' ','Shift']);
  let pointer=null;
  function steer(event){
   const box=canvas.getBoundingClientRect();
-  getPatrol()?.steer((event.clientX-box.left)/box.width*2-1,1-(event.clientY-box.top)/box.height*2);
+  getPatrol()?.steer(...patrolStick((event.clientX-box.left)/box.width*2-1,1-(event.clientY-box.top)/box.height*2));
  }
  function down(event){
-  if(!getPatrol()||pointer!==null||event.button!==0)return;
+  if(!getPatrol()||pointer!==null||event.button!==0||!event.isPrimary)return;
+  event.preventDefault();
   pointer=event.pointerId;
   canvas.focus({preventScroll:true});canvas.setPointerCapture(pointer);steer(event);
  }
@@ -32,14 +41,22 @@ export function bindPatrolInput(canvas,getPatrol){
   patrol.release();
   for(const name of keys)patrol.key(name,false);
  }
- const listeners={pointerdown:down,pointermove:move,lostpointercapture:end,keydown:key,keyup:key,blur:reset};
+ function preventMenu(event){if(getPatrol())event.preventDefault();}
+ const listeners={pointerdown:down,pointermove:move,pointerup:end,pointercancel:end,lostpointercapture:end,keydown:key,keyup:key,blur:reset,contextmenu:preventMenu};
  for(const [event,handler] of Object.entries(listeners))canvas.addEventListener(event,handler);
+ function resetWhenHidden(){if(document.hidden)reset();}
+ window.addEventListener('blur',reset);
+ document.addEventListener('visibilitychange',resetWhenHidden);
+ document.addEventListener('fullscreenchange',reset);
  function deactivate(){reset();canvas.style.touchAction='';canvas.removeAttribute('tabindex');}
  return {
   activate(){canvas.style.touchAction='none';canvas.tabIndex=0;canvas.focus({preventScroll:true});},
   deactivate,reset,
   dispose(){
    deactivate();
+   window.removeEventListener('blur',reset);
+   document.removeEventListener('visibilitychange',resetWhenHidden);
+   document.removeEventListener('fullscreenchange',reset);
    for(const [event,handler] of Object.entries(listeners))canvas.removeEventListener(event,handler);
   }
  };
