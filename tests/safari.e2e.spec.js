@@ -214,3 +214,59 @@ test('a Safari in an empty zoo has ground-bound driving, trail pickups and meado
  await page.getByRole('button',{name:'Leave safari'}).tap();
  expect(await gpuCounts()).toEqual(surfaced);
 });
+
+test('a small joystick pull backs up the Safari car and it can reverse away from scenery',async({page})=>{
+ await page.setViewportSize({width:1024,height:768});
+ await page.goto('/');
+ await openZoo(page);
+ await driveSafari(page);
+ const start=await page.evaluate(()=>{
+  const {vehicle,camera}=window.__littleZoo.patrol;
+  const heading=vehicle.position.clone().set(0,0,-1).applyQuaternion(vehicle.quaternion);
+  return {position:vehicle.position.toArray(),heading:heading.toArray(),height:camera.position.y-vehicle.position.y};
+ });
+ const stick=await page.getByRole('button',{name:/Steering\./}).boundingBox();
+ await page.mouse.move(stick.x+stick.width*.5,stick.y+stick.height*.75);
+ await page.mouse.down();
+ const reverse=await page.evaluate(({position,heading,height})=>{
+  const patrol=window.__littleZoo.patrol,{vehicle,camera}=patrol;
+  for(let i=0;i<16;i++)patrol.update(.05);
+  const travel=vehicle.position.clone().sub(vehicle.position.clone().fromArray(position));
+  return {
+   backwards:-travel.dot(vehicle.position.clone().fromArray(heading)),
+   cameraLift:camera.position.y-vehicle.position.y-height
+  };
+ },start);
+ await page.mouse.up();
+ expect(reverse.backwards).toBeGreaterThan(1.3);
+ expect(reverse.backwards).toBeLessThan(4);
+ expect(reverse.cameraLift).toBeGreaterThan(.35);
+
+ const contact=await page.evaluate(()=>{
+  const {patrol,scene}=window.__littleZoo,{vehicle}=patrol;
+  const matrix=vehicle.matrix.clone(),direction=vehicle.position.clone().set(0,0,-1).applyQuaternion(vehicle.quaternion);
+  const positions=(mesh,stride)=>Array.from({length:mesh.count/stride},(_,i)=>{
+   mesh.getMatrixAt(i*stride,matrix);
+   return vehicle.position.clone().setFromMatrixPosition(matrix).setY(0);
+  });
+  const trunks=positions(scene.getObjectByName('Safari tree trunks'),4);
+  const obstacles=[...trunks,...positions(scene.getObjectByName('Safari stones'),1)];
+  const tree=trunks.find(point=>point.x>-52&&point.x<-12&&point.z>-30&&point.z<15&&
+   obstacles.every(other=>other===point||other.distanceTo(point)>8));
+  const distance=()=>tree.clone().sub(vehicle.position).dot(direction);
+  const drive=(key,steps)=>{
+   patrol.key(key,true);
+   for(let i=0;i<steps;i++)patrol.update(.05);
+   patrol.key(key,false);
+  };
+  for(let i=0;i<12;i++)patrol.update(.05);
+  vehicle.position.copy(tree).addScaledVector(direction,-5);
+  drive('w',30);
+  const atTrunk=distance();
+  drive('s',14);
+  return {atTrunk,backedAway:distance()-atTrunk};
+ });
+ expect(contact.atTrunk).toBeGreaterThan(2);
+ expect(contact.atTrunk).toBeLessThan(2.7);
+ expect(contact.backedAway).toBeGreaterThan(1.8);
+});

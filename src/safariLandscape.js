@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {courseHeight} from './safariCourse.js';
+import {COURSE_BACK,COURSE_EDGE,COURSE_FRONT,COURSE_SCALE_X,COURSE_SCALE_Z,courseHeight} from './safariCourse.js';
 
 function grassGeometry(){
  const vertices=[],colors=[];
@@ -31,7 +31,7 @@ function crownGeometry(){
 }
 
 export function safariLandscape(road,zones){
- const group=new THREE.Group();
+ const group=new THREE.Group(),obstacles=[];
  group.name='Safari woodland and meadow';
  let seed=8109;
  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
@@ -54,6 +54,7 @@ export function safariLandscape(road,zones){
  function tree(x,z,size,birch){
   const y=courseHeight(x,z),height=3.4*size;
   const trunk=birch?'#a99a7e':'#66543b',canopy=birch?'#839553':'#617747';
+  obstacles.push({x,z,radius:.23*size});
   place(bark,x,y+height*.43,z,.23*size,height*.86,.22*size,trunk);
   for(let i=0;i<3;i++){
    const angle=random()*Math.PI*2,sideX=Math.cos(angle),sideZ=Math.sin(angle);
@@ -72,6 +73,7 @@ export function safariLandscape(road,zones){
   if(i%2===0||progress>.51)tree(x,z,.74+random()*.64,progress>.54&&progress<.72);
   else{
    const size=.3+random()*.51;
+   obstacles.push({x,z,radius:size*1.4});
    place(stones,x,point.y+size*.23,z,size*1.4,size*.67,size,'#a39d83',random()*6.28);
   }
  }
@@ -84,11 +86,17 @@ export function safariLandscape(road,zones){
   const size=.34+random()*.63;
   place(grass,x,point.y-.012,z,size,size*.73,size,i%4===0?'#a2a45b':'#7b8d4d',random()*6.28);
  }
+ // Keep the whole hill outside the driving bounds and the chase camera's reach.
+ const clearance=10;
  for(let i=0;i<24;i++){
   const angle=(i+.35)*Math.PI*2/24;
-  const x=Math.cos(angle)*(72+random()*18),z=Math.sin(angle)*(52+random()*14);
-  const y=courseHeight(x,z),radius=10+random()*15;
-  place(hills,x,y-.8,z,radius,2.4+random()*5,radius*.76,'#9eaf82');
+  const dx=Math.cos(angle),dz=Math.sin(angle);
+  const x=dx*(72+random()*18),z=dz*(52+random()*14),radius=10+random()*15;
+  const side=COURSE_EDGE*COURSE_SCALE_X+radius+clearance;
+  const end=(dz<0?-COURSE_BACK:COURSE_FRONT)*COURSE_SCALE_Z+radius*.76+clearance;
+  const push=Math.max(0,Math.min((side-Math.abs(x))/Math.abs(dx),(end-Math.abs(z))/Math.abs(dz)));
+  const hillX=x+dx*push,hillZ=z+dz*push;
+  place(hills,hillX,courseHeight(hillX,hillZ)-.8,hillZ,radius,2.4+random()*5,radius*.76,'#9eaf82');
  }
- return group;
+ return {group,obstacles};
 }

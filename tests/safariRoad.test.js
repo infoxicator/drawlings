@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Vector3} from 'three';
+import {Box3,Matrix4,Vector3} from 'three';
 import {createSafariRoad,getSafariViewingAreas} from '../src/safariRoad.js';
-import {COURSE_SCALE_X,COURSE_SCALE_Z,ROAD_HALF_WIDTH,courseHeight} from '../src/safariCourse.js';
+import {safariLandscape} from '../src/safariLandscape.js';
+import {COURSE_BACK,COURSE_EDGE,COURSE_FRONT,COURSE_SCALE_X,COURSE_SCALE_Z,ROAD_HALF_WIDTH,courseHeight} from '../src/safariCourse.js';
 
 test('the Safari road follows the terrain and gives cars a speed advantage over grass',()=>{
  const road=createSafariRoad(),point=new Vector3();
@@ -43,4 +44,22 @@ test('the viewing areas are spaced around the loop and reachable from the road',
   const next=progress[i+1]??progress[0]+1;
   assert.ok(next-at>.065&&next-at<.28,'viewing areas are distributed around the loop');
  });
+});
+
+test('distant hills clear the driving area and the chase camera',()=>{
+ const {group}=safariLandscape(createSafariRoad(),getSafariViewingAreas());
+ const hills=group.getObjectByName('Safari distant hills');
+ const cameraReach=9,edge=COURSE_EDGE*COURSE_SCALE_X+cameraReach;
+ const driveArea=new Box3(
+  new Vector3(-edge,-Infinity,COURSE_BACK*COURSE_SCALE_Z-cameraReach),
+  new Vector3(edge,Infinity,COURSE_FRONT*COURSE_SCALE_Z+cameraReach)
+ );
+ hills.geometry.computeBoundingBox();
+ const matrix=new Matrix4(),footprint=new Box3();
+ assert.equal(hills.count,24);
+ for(let i=0;i<hills.count;i++){
+  hills.getMatrixAt(i,matrix);
+  footprint.copy(hills.geometry.boundingBox).applyMatrix4(matrix);
+  assert.ok(!footprint.intersectsBox(driveArea),`hill ${i} overlaps the camera's driving area`);
+ }
 });

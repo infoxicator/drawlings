@@ -151,13 +151,14 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
     // Over the starboard shoulder. Keep the horizon level as the vehicle banks.
     nose.set(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch));
     const pace=safari?THREE.MathUtils.smoothstep(Math.abs(speed),4,15):0;
-    const distance=safari?(camera.aspect<1?5.6:4.95)+1.42*pace:(camera.aspect<1?5.6:4.8);
+    const backing=safari?THREE.MathUtils.smoothstep(-speed,.15,2.75):0;
+    const distance=safari?(camera.aspect<1?5.6:4.95)+1.42*pace+1.8*backing:(camera.aspect<1?5.6:4.8);
     mount.copy(vehicle.position).addScaledVector(nose,-distance);
-    mount.y=safari?vehicle.position.y+2.9+.65*pace:Math.max(-3.55,mount.y+1.30);
+    mount.y=safari?vehicle.position.y+2.9+.65*pace+.7*backing:Math.max(-3.55,mount.y+1.30);
     const shoulder=safari ? .40 : 1.18;
     mount.x+=shoulder*Math.cos(yaw);mount.z-=shoulder*Math.sin(yaw);
     camera.position.lerp(mount,blend);
-    aim.copy(vehicle.position).addScaledVector(nose,3.8);aim.y+=safari?1.10:.80;
+    aim.copy(vehicle.position).addScaledVector(nose,3.8-4.3*backing);aim.y+=safari?1.10:.80;
     camera.lookAt(aim);camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
   }
@@ -318,15 +319,17 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
         const horizontal=helm?stick.x:Number(keys.has('d')||keys.has('ArrowRight'))-Number(keys.has('a')||keys.has('ArrowLeft'));
         turn=horizontal;
         if(safari){
-          throttle=helm?stick.y*(stick.y<0?.38:.55):keys.has('w')||keys.has('ArrowUp')?1:keys.has('s')||keys.has('ArrowDown')?-.38:0;
+          if(helm)throttle=stick.y<0?-.5*Math.sqrt(-stick.y):stick.y*.55;
+          else throttle=keys.has('w')||keys.has('ArrowUp')?1:keys.has('s')||keys.has('ArrowDown')?-.5:0;
           carSteering=THREE.MathUtils.damp(carSteering,horizontal,13,dt);
           const turnRate=THREE.MathUtils.lerp(2.22,1.18,THREE.MathUtils.smoothstep(Math.abs(speed),1.4,11));
-          if(horizontal)yaw-=carSteering*dt*turnRate*(helm?.8:1)*(throttle<0?-1:1);
+          const reversing=Math.abs(speed)>.2?speed<0:throttle<0;
+          if(horizontal)yaw-=carSteering*dt*turnRate*(helm?.8:1)*(reversing?-1:1);
           if(throttle>0&&Math.abs(horizontal)<.38&&safari.followLane(aim,vehicle.position,road,yaw,Math.abs(speed))){
             const angle=deltaAngle(yaw,Math.atan2(-aim.x,-aim.z));
             if(Math.abs(angle)<1.05)yaw+=clamp(angle,-.56,.56)*ease(dt,3.1)*(1-Math.abs(horizontal)/.38);
           }
-          throttle*=1-.44*Math.abs(carSteering);
+          throttle*=1-(throttle<0?.18:.44)*Math.abs(carSteering);
           turn=carSteering;
         }else{
           yaw-=horizontal*dt*(helm?1.45:1.9);
@@ -346,15 +349,16 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
       }
     }
     const cruise=safari?(log.motor?SAFARI_UPGRADED_SPEED:SAFARI_CRUISE_SPEED):(log.motor?6.2:4.6);
-    const boosting=t<burstUntil&&(!safari||!pilot||distance>15);
+    const boosting=t<burstUntil&&(!safari||(throttle>0&&(!pilot||distance>15)));
     const desired=throttle*roadSpeed*cruise*(boosting?(safari?1.46:1.85):1);
     const braking=desired===0;
-    speed+=(desired-speed)*ease(dt,braking?12:safari&&Math.abs(desired)<Math.abs(speed)?6.4:3.5);
+    const changingDirection=safari&&desired*speed<0;
+    speed+=(desired-speed)*ease(dt,braking||changingDirection?12:safari&&Math.abs(desired)<Math.abs(speed)?6.4:3.5);
     if(braking&&Math.abs(speed)<.035)speed=0;
     nose.set(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch));
     previous.copy(vehicle.position);velocity.copy(nose).multiplyScalar(speed);vehicle.position.addScaledVector(velocity,dt);
     if(safari){
-      safari.constrain(vehicle.position,previous,residents());
+      safari.constrain(vehicle.position,nose,residents());
       vehicle.rotation.y=yaw;safari.car.update(dt,Math.sign(speed)*distanceBetween(vehicle.position,previous)/Math.max(dt,.001),turn);
     }else{
       const stretch=Math.max(18,scene.userData.patrolBounds*2.4);

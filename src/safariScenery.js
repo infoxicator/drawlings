@@ -8,6 +8,7 @@ import {safariLandscape} from './safariLandscape.js';
 import {SAFARI_EQUIPMENT,SAFARI_LOG} from './diveProgress.js';
 
 const {clamp,damp}=THREE.MathUtils;
+const CAR_HALF_SPAN=1.05,CAR_RADIUS=.98;
 export const SAFARI_ANIMAL_BOUNDS=8.0;
 
 function material(color,options={}){
@@ -71,11 +72,11 @@ function place(position){
 
 function animalClearance(animal){return 1.18+animal.group.scale.x*.45;}
 
-function slideAroundObstacle(position,center,radius){
+function slideAroundObstacle(position,center,radius,sideX=1,sideZ=0){
  const dx=position.x-center.x,dz=position.z-center.z;
  const distance=Math.hypot(dx,dz);
  if(distance>=radius)return;
- if(distance<.001){position.x=center.x+radius;return;}
+ if(distance<.001){position.x=center.x+radius*sideX;position.z=center.z+radius*sideZ;return;}
  const scale=radius/distance;
  position.x=center.x+dx*scale;
  position.z=center.z+dz*scale;
@@ -124,7 +125,8 @@ export function createSafariWorld(shadowTexture,model){
  road.roadside(lookout.position,.49,-4.35);
  lookout.lookAt(road.lake.x,lookout.position.y,road.lake.z);
  const zones=getSafariViewingAreas().map(area=>({...area,occupancy:0}));
- road.group.add(lookout,safariLandscape(road,zones));
+ const landscape=safariLandscape(road,zones),contact=new THREE.Vector3();
+ road.group.add(lookout,landscape.group);
  const signs=safariCourseSigns(zones.map(area=>{
   const position=road.roadside(new THREE.Vector3(),area.progress-.012,area.side*3.65);
   const ahead=road.sample(new THREE.Vector3(),area.progress);
@@ -201,11 +203,21 @@ export function createSafariWorld(shadowTexture,model){
    if(!animal?.fly)out.y+=animal?animal.group.scale.y*.72:.25;
    return out;
   },
-  constrain(position,previous,animals){
+  constrain(position,heading,animals){
+   place(position);
    slideAroundObstacle(position,base.group.position,1.55);
    slideAroundObstacle(position,lookout.position,1.05);
    for(const animal of animals){
     if(!animal.fly)slideAroundObstacle(position,animal.group.position,animalClearance(animal));
+   }
+   // Resolve against the car's footprint from front to rear, so the body
+   // stays clear in reverse and can still slide past an obstacle on either side.
+   for(const obstacle of landscape.obstacles){
+    const along=clamp((obstacle.x-position.x)*heading.x+(obstacle.z-position.z)*heading.z,-CAR_HALF_SPAN,CAR_HALF_SPAN);
+    const x=position.x+heading.x*along,z=position.z+heading.z*along;
+    contact.set(x,0,z);
+    slideAroundObstacle(contact,obstacle,obstacle.radius+CAR_RADIUS,heading.z,-heading.x);
+    position.x+=contact.x-x;position.z+=contact.z-z;
    }
    place(position);
   },
@@ -216,14 +228,16 @@ export function createSafariWorld(shadowTexture,model){
    out.multiplyScalar(1/distance);
    const sideX=-out.z,sideZ=out.x;
    let nearest=Math.min(3.0,distance+1.45),steer=0;
-   for(const animal of animals){
-    if(animal.fly)continue;
-    const center=animal.group.position,dx=center.x-position.x,dz=center.z-position.z;
+   function avoid(center,margin){
+    const dx=center.x-position.x,dz=center.z-position.z;
     const ahead=dx*out.x+dz*out.z,side=dx*sideX+dz*sideZ;
-    const margin=animalClearance(animal)+.24;
-    if(ahead<=0||ahead>=nearest||Math.abs(side)>=margin)continue;
+    if(ahead<=0||ahead>=nearest||Math.abs(side)>=margin)return;
     nearest=ahead;
     steer=(side>=0?-1:1)*(.4+.85*(1-Math.abs(side)/margin));
+   }
+   for(const obstacle of landscape.obstacles)avoid(obstacle,obstacle.radius+CAR_RADIUS+.35);
+   for(const animal of animals){
+    if(!animal.fly)avoid(animal.group.position,animalClearance(animal)+.24);
    }
    out.x+=sideX*steer;out.z+=sideZ*steer;
    return out.normalize();
