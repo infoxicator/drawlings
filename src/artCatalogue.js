@@ -46,7 +46,8 @@ for(let k=0;k<7;k++){
  const points=[];const x=(k-3)*.16;
  for(let j=0;j<30;j++){const t=j/29;points.push([x+Math.sin(t*7+k)*.055,.12-t*(.94+(k%3)*.045)]);}
  TYPES.jellyfish.tentacles.push(points);
- TYPES.jellyfish.fins.push([...points.map(([x,y])=>[x-.025,y]),...points.toReversed().map(([x,y])=>[x+.025,y])]);
+ const reversed=points.toReversed?.()??points.slice().reverse();
+ TYPES.jellyfish.fins.push([...points.map(([x,y])=>[x-.025,y]),...reversed.map(([x,y])=>[x+.025,y])]);
 }
 export function bodyOutline(type){const t=TYPES[type];if(t.outline)return t.outline;const out=[];
  for(let i=0;i<=64;i++){const theta=Math.PI-i*Math.PI/64;out.push([t.width*Math.cos(theta),.12+t.height*Math.sin(theta)]);}

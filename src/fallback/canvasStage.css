@@ -1,0 +1,4 @@
+/* Avoid compositor blur on top of a continuously painted canvas. */
+.aquarium-stage:has(canvas[data-renderer="canvas2d"]) :is(.glass-icon, .ocean-controls) {
+ backdrop-filter:none;
+}

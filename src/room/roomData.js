@@ -182,8 +182,15 @@ async function trimLayer(object) {
 
 export async function analyzePhoto(photo, key, onProgress, signal) {
  let complete = 0;
+ signal.throwIfAborted();
  const timeout = AbortSignal.timeout(225_000);
- const upstream = AbortSignal.any([signal, timeout]);
+ const controller = AbortSignal.any ? null : new AbortController();
+ const upstream = controller?.signal ?? AbortSignal.any([signal, timeout]);
+ const cancel = event => controller.abort(event.target.reason);
+ if (controller) {
+  signal.addEventListener('abort', cancel, {once:true});
+  timeout.addEventListener('abort', cancel, {once:true});
+ }
  async function pass(name) {
   try {
    if (key) return await generateRoomPass(name, photo.framed, key, upstream);
@@ -201,7 +208,12 @@ export async function analyzePhoto(photo, key, onProgress, signal) {
    if (!signal.aborted) onProgress(++complete);
   }
  }
- const [depth, normals, layers] = await Promise.allSettled(['depth','normals','objects'].map(pass));
+ const [depth, normals, layers] = await Promise.allSettled(['depth','normals','objects'].map(pass)).finally(() => {
+  if (controller) {
+   signal.removeEventListener('abort', cancel);
+   timeout.removeEventListener('abort', cancel);
+  }
+ });
  signal.throwIfAborted();
  if (timeout.aborted && (depth.status === 'rejected' || normals.status === 'rejected')) {
   throw new Error('Mapping took too long. Try again or play with a simple floor.');
@@ -299,5 +311,8 @@ export function coversPoint(object, u, v) {
 }
 
 export function hitObject(objects, u, v) {
- return objects.findLast(object => coversPoint(object, u, v));
+ if (objects.findLast) return objects.findLast(object => coversPoint(object, u, v));
+ for (let i = objects.length - 1; i >= 0; i--) {
+  if (coversPoint(objects[i], u, v)) return objects[i];
+ }
 }

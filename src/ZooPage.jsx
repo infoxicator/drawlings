@@ -98,7 +98,7 @@ export default function ZooPage({notify,habitat='zoo',createScene,savedOutline,r
   <div inert={modalOpen||undefined}>
    <WorldToolbar world={habitat} view={tab} onView={setTab} onGuide={onGuide} onCreate={openCreator} createDisabled={!loaded}/>
    {tab==='scene'&&<section ref={stage} className="aquarium-stage zoo-stage" aria-label={christmas?'Snowy village':'Zoo meadow'}>
-    <Zoo createScene={createScene} habitatLabel={title} fish={animals} suspended={blocked} paused={paused} feedSignal={feed} arrivalId={arrival} onArrivalStarted={id=>setArrival(current=>current===id?null:current)} controlRef={engine} onPreparation={setPreparing} onTap={()=>setPaused(false)}/>
+    <Zoo createScene={createScene} world={habitat} habitatLabel={title} fish={animals} suspended={blocked} paused={paused} feedSignal={feed} arrivalId={arrival} onArrivalStarted={id=>setArrival(current=>current===id?null:current)} controlRef={engine} onPreparation={setPreparing} onTap={()=>setPaused(false)}/>
     <PatrolControls RewardsLayer={rewardsLayer} preparing={christmas&&preparing} safari={!christmas} christmas={christmas} stageRef={stage}
      controlRef={engine} unpause={()=>setPaused(false)} blocked={blocked} audio={safariAudio} sound={safariSound} toggleSound={toggleSafariSound}/>
     <StageControls stage={stage} label={habitat} paused={paused} onPause={()=>setPaused(value=>!value)}
@@ -118,7 +118,7 @@ export default function ZooPage({notify,habitat='zoo',createScene,savedOutline,r
   {detail&&<div className="modal-backdrop" onClick={event=>{if(event.target===event.currentTarget)setDetail(null);}}>
    <section className="detail-modal" role="dialog" aria-modal="true" aria-labelledby="animal-detail-title">
     <button className="close-button" aria-label={christmas?'Close friend details':'Close animal details'} onClick={()=>setDetail(null)}><X size={20}/></button>
-    <div className="detail-preview"><Zoo createScene={createScene} habitatLabel={title} fish={[detail]} preview habitatPortrait/></div>
+    <div className="detail-preview"><Zoo createScene={createScene} world={habitat} habitatLabel={title} fish={[detail]} preview habitatPortrait/></div>
     <h2 id="animal-detail-title">Hello, {detail.name}!</h2><p>{TYPES[detail.type].label}</p>
     <div className="detail-actions">
      {detail.artwork&&<a className="outline-button" href={detail.artwork} download={`${detail.name}-drawing.png`}><Download size={16}/> Save drawing</a>}

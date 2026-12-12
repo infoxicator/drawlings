@@ -6,6 +6,7 @@ import {ALL_TYPES, createSamples} from '../artCatalogue.js';
 import {createAnimalSamples} from '../animalSamples.js';
 import {loadDrawings} from '../loadDrawings.js';
 import {loadFish} from '../storage.js';
+import {webGL2Unavailable} from '../stageFallback.js';
 import {analyzePhoto, hitObject, loadHitMasks, loadRoom, localPhoto, preparePhoto, PRESETS, roomKey, saveRoomKey} from './roomData.js';
 import {deletePhoto, loadPhotos, savePhoto} from './roomStorage.js';
 import {createRoomScene} from './scene.js';
@@ -275,9 +276,9 @@ function RoomStage({entry, records, notify, onFailed}) {
   const controller = new AbortController();
   let scene;
   setReady(false);setFailure(false);setObjects([]);setSnack(false);setStatus('');setHighlight(null);setVisitorCount(0);
-  loadRoom(entry, controller.signal).then(room => {
+  loadRoom(entry, controller.signal).then(async room => {
    if (controller.signal.aborted) return;
-   scene = createRoomScene(host.current, room, {
+   const options = {
     onError:(_, f) => {
      if (f) onFailed(f.id);
      notify(`${f?.name || 'A drawing'} couldn’t join. Try choosing it again.`);
@@ -285,7 +286,15 @@ function RoomStage({entry, records, notify, onFailed}) {
     onNotice:message => {if (message) announce(message);},
     onReaction:(kind, name) => {chime(kind);announce(kind === 'eat' ? `${name} found a snack!` : `Hello, ${name}!`);},
     onVisitors:setVisitorCount,
-   });
+   };
+   try {
+    scene = createRoomScene(host.current, room, options);
+   } catch (error) {
+    if (!webGL2Unavailable(error)) throw error;
+    const {createCanvasStage} = await import('../fallback/canvasStage.js');
+    if (controller.signal.aborted) return;
+    scene = createCanvasStage(host.current, {...options, world:'room', room});
+   }
    engine.current = scene;
    scene.setPaused(pausedRef.current);
    void scene.setVisitors(currentRecords.current);
