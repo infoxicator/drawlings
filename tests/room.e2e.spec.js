@@ -563,3 +563,45 @@ test('clicking Map my room without an env key prompts once, saves in localStorag
  expect(await page.evaluate(() => localStorage.getItem('drawlings-room-gemini-key'))).toBeNull();
  await expect(page.getByRole('button', {name:'Gemini key', exact:true})).toBeVisible();
 });
+
+test('visitors bump and stay separated from each other and stop at solid room boundaries', async ({page}) => {
+ await page.goto('/?world=room');
+ await page.waitForFunction(() => window.__drawlingsRoom?.visitors.length === 3);
+ // Drive two walkers directly toward each other and a flyer directly into the back wall/sofa, then verify physical stopping & separation.
+ const check = await page.evaluate(async () => {
+  const {visitorsOverlap, visitorBody, isPointBlockedByRoom} = await import('/src/room/boundaries.js');
+  const {visitors, room, nav} = window.__drawlingsRoom;
+  const walkers = visitors.filter(v => !v.air);
+  const flyer = visitors.find(v => v.air);
+  const [a, b] = walkers;
+  // Place walkers facing each other on open floor and command them to swap spots.
+  const floorA = nav.floor.find(n => n.x < -.35 && n.x > -.85 && n.z < -2.6 && n.z > -3.6);
+  const floorB = nav.floor.find(n => n.x > .25 && n.x < .75 && Math.abs(n.z - floorA.z) < .25);
+  a.group.position.set(floorA.x, floorA.y, floorA.z);a.node = floorA;a.leg = null;
+  b.group.position.set(floorB.x, floorB.y, floorB.z);b.node = floorB;b.leg = null;
+  const {routeBetween} = await import('/src/room/navigation.js');
+  a.route = routeBetween(floorA, floorB);
+  b.route = routeBetween(floorB, floorA);
+  // Point flyer directly through the back wall.
+  flyer.group.position.set(0, -.25, -2.2);
+  flyer.target = flyer.group.position.clone().set(0, -.25, -(room.backDepth + 2));
+  await new Promise(resolve => setTimeout(resolve, 1800));
+  const overlap = visitorsOverlap(a.group.position, visitorBody(a), b.group.position, visitorBody(b), .01);
+  const flyerDepth = -flyer.group.position.z;
+  const flyerBlocked = isPointBlockedByRoom(room, flyer.group.position, visitorBody(flyer));
+  return {
+   overlap:!!overlap,
+   walkersSeparated:Math.hypot(a.group.position.x - b.group.position.x, a.group.position.z - b.group.position.z),
+   minWalkers:a.bodyRadius + b.bodyRadius,
+   flyerDepth,
+   backDepth:room.backDepth,
+   flyerBlocked,
+   bumpCount:window.__drawlingsRoom.bumpCount,
+  };
+ });
+ expect(check.overlap).toBe(false);
+ expect(check.walkersSeparated).toBeGreaterThanOrEqual(check.minWalkers);
+ expect(check.flyerDepth).toBeLessThan(check.backDepth);
+ expect(check.flyerBlocked).toBe(false);
+ expect(check.bumpCount).toBeGreaterThan(0);
+});

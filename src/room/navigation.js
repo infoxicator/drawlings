@@ -72,7 +72,7 @@ export function nearestNode(nodes, point, verticalWeight = 1.8) {
  return nearest;
 }
 
-export function routeBetween(start, goal) {
+export function routeBetween(start, goal, isAllowed = null) {
  if (!start || !goal || start === goal) return [];
  const open = new Set([start]);
  const cameFrom = new Map(), costs = new Map([[start, 0]]);
@@ -90,6 +90,7 @@ export function routeBetween(start, goal) {
   open.delete(current);
   for (const step of current.links) {
    const {node, hop} = step;
+   if (isAllowed && !isAllowed(node, current, hop)) continue;
    const cost = costs.get(current) + distance(current, node) + Math.abs(current.y - node.y) + (hop ? .65 : 0);
    if (!costs.has(node) || cost < costs.get(node)) {
     costs.set(node, cost);

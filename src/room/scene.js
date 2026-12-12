@@ -4,6 +4,7 @@ import {observeSceneSize, createModelCache, reconcileResidents, sizeRenderer} fr
 import {createPetting, PET_DURATION} from '../petting.js';
 import {coversPoint} from './roomData.js';
 import {simpleMaps, surfaceAt} from './geometry.js';
+import {clampAirPoint, isPointBlockedByRoom, resolveVisitorCollisions, visitorBody, visitorsOverlap} from './boundaries.js';
 import {extractNavigation, nearestNode, shadowSurface} from './navigation.js';
 import {initializeVisitor, loadVisitor, sendVisitor, updateVisitor} from './visitors.js';
 
@@ -113,7 +114,7 @@ export function createRoomScene(host, room, {onError, onNotice, onReaction, onVi
  const pets = new Map();
  let visitors = [], attraction, snack, time = 0, last = null, paused = false, dead = false, lost = false, dirty = true;
  let revision = 0, frame;
- const state = {room, nav, renderer, camera, scene, visitors, time:0, feedCount:0, petCount:0, attraction:null, snack:null};
+ const state = {room, nav, renderer, camera, scene, visitors, time:0, feedCount:0, petCount:0, bumpCount:0, attraction:null, snack:null};
  if (import.meta.env.DEV) window.__drawlingsRoom = state;
 
  const observer = observeSceneSize(host, () => {
@@ -155,9 +156,15 @@ export function createRoomScene(host, room, {onError, onNotice, onReaction, onVi
   if (attraction && time >= attraction.until) {attraction = null;state.attraction = null;}
   for (const visitor of visitors) {
    const interested = attraction?.ids.has(visitor.f.id);
-   updateVisitor(visitor, room, nav, dt, time, interested, random);
-   placeShadow(visitor);
+   const beforeBump = visitor.bump;
+   updateVisitor(visitor, room, nav, visitors, dt, time, interested, random);
+   if (visitor.bump !== beforeBump) state.bumpCount++;
   }
+  if (!paused && dt > 0 && visitors.length > 1) {
+   const resolved = resolveVisitorCollisions(visitors, room, nav, time);
+   if (resolved) state.bumpCount += resolved;
+  }
+  for (const visitor of visitors) placeShadow(visitor);
   if (snack) {
    const age = time - snack.time;
    const fall = Math.min(1, age / .52);
@@ -169,7 +176,7 @@ export function createRoomScene(host, room, {onError, onNotice, onReaction, onVi
     treats[i].position.addScaledVector(snack.normal, .055);
    }
    const eater = age > .52 && visitors.find(visitor => attraction?.ids.has(visitor.f.id) &&
-    visitor.group.position.distanceTo(snack.point) < (visitor.air ? .34 : .36));
+    visitor.group.position.distanceTo(snack.point) < (visitor.air ? Math.max(.44, visitor.bodyRadius + .16) : Math.max(.40, visitor.bodyRadius + .14)));
    if (age > 9 || eater) {
     hideTreats();snack = null;state.snack = null;
     if (eater) {
@@ -191,14 +198,22 @@ export function createRoomScene(host, room, {onError, onNotice, onReaction, onVi
   const ids = new Set(best.map(visitor => visitor.f.id));
   attraction = {ids, kind, label, point, until:time + 9};
   state.attraction = attraction;
-  best.forEach((visitor, i) => {
-   // Leave a little space beside another visitor investigating the same object.
-   const offset = (i - (best.length - 1) / 2) * .20;
-   const target = {...point, x:point.x + offset};
-   const stop = approach && nearestNode(nav.nodes, {...approach, x:approach.x + offset});
-   if (visitor.air && kind !== 'snack') {
-    visitor.target = new T.Vector3(target.x, target.y + .16, target.z + .24);
-   } else sendVisitor(visitor, room, nav, target, stop);
+  const walkers = best.filter(v => !v.air), flyers = best.filter(v => v.air);
+  const sameLevel = approach ? nav.nodes.filter(n => Math.abs(n.y - approach.y) < .16) : null;
+  walkers.forEach((visitor, rank) => {
+   const spread = walkers.length > 1 ? (rank - (walkers.length - 1) / 2) * .36 : 0;
+   const target = {...point, x:point.x + spread};
+   const pool = sameLevel?.length ? sameLevel : nav.nodes;
+   const stop = approach && nearestNode(pool, {...approach, x:approach.x + spread});
+   sendVisitor(visitor, room, nav, target, stop, visitors);
+  });
+  flyers.forEach((visitor, rank) => {
+   const spread = flyers.length > 1 ? (rank - (flyers.length - 1) / 2) * .46 : 0;
+   const target = {...point, x:point.x + spread};
+   if (kind !== 'snack') {
+    const safe = clampAirPoint(room, {x:target.x, y:target.y + .18, z:target.z + .34}, visitorBody(visitor));
+    visitor.target = new T.Vector3(safe.x, safe.y, safe.z);
+   } else sendVisitor(visitor, room, nav, target, null, visitors);
   });
   dirty = true;
  }
@@ -294,21 +309,33 @@ export function createRoomScene(host, room, {onError, onNotice, onReaction, onVi
      commit(next) {
       visitors = next.filter(Boolean);state.visitors = visitors;
       const used = new Set(visitors.map(visitor => visitor.slot).filter(slot => slot !== undefined));
+      const placed = visitors.filter(visitor => visitor.group.parent);
       const floor = nav.floor.length ? nav.floor : nav.nodes;
       for (const visitor of visitors) {
        if (visitor.group.parent) continue;
        let slot = 0;
        while (used.has(slot)) slot++;
        used.add(slot);
+       const body = visitorBody(visitor);
        const u = [.24,.72,.55,.39,.83,.16,.62,.46][slot % 8];
        const v = visitor.air ? .72 : [.72,.64,.81,.68][slot % 4];
-       const start = nearestNode(floor, surfaceAt(room, u, v).point) ?? floor[Math.floor(random() * floor.length)];
+       const preferred = nearestNode(floor, surfaceAt(room, u, v).point) ?? floor[Math.floor(random() * floor.length)];
+       const clearOf = candidate =>
+        (visitor.air || !isPointBlockedByRoom(room, candidate, body, {ignoreFloor:true})) &&
+        placed.every(other => !visitorsOverlap(candidate, body, other.group.position, visitorBody(other), .12));
+       let start = preferred;
+       if (start && !clearOf(start)) {
+        const alt = floor.find(node => clearOf(node));
+        if (alt) start = alt;
+       }
        initializeVisitor(visitor, slot, start, room);
+       placed.push(visitor);
        visitor.shadow = new T.Mesh(shadowGeometry, new T.MeshBasicMaterial({
         map:shadowTexture, transparent:true, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-1,
        }));
        scene.add(visitor.shadow, visitor.group);
       }
+      if (visitors.length > 1) resolveVisitorCollisions(visitors, room, nav, time);
       onVisitors?.(visitors.length);dirty = true;
       for (const {error, f} of failed) onError?.(error, f);
      },
