@@ -1,0 +1,201 @@
+import * as T from 'three';
+import {ALL_TYPES} from '../artCatalogue.js';
+import {loadOceanDrawing, poseOceanDrawing} from '../oceanDrawingModel.js';
+import {disposeZooDrawing, loadZooDrawing, poseZooWings} from '../zooDrawingModel.js';
+import {disposeChristmasDrawing, loadChristmasDrawing} from '../christmasDrawingModel.js';
+import {christmasWalkProfiles, initChristmasMotion, poseChristmasBiped, poseChristmasOwl} from '../christmasMotion.js';
+import {angleDelta, flightPose, stepFeet, walkBodyPose} from '../zooMotion.js';
+import {airPoint, nearestNode, routeBetween, shadowSurface} from './navigation.js';
+
+const FLYERS = new Set(['butterfly', 'eagle', 'snowyowl']);
+const SIZE = {butterfly:.33, eagle:.66, snowyowl:.62, jellyfish:.54, dolphin:.91, penguin:.63, elephant:.87, pangolin:.54};
+
+export async function loadVisitor(f, retain, anisotropy, isCurrent) {
+ const habitat = ALL_TYPES[f.type]?.habitat || 'aquarium';
+ let drawing, release;
+ if (habitat === 'aquarium') {
+  drawing = await loadOceanDrawing(f, retain, anisotropy, isCurrent);
+  release = () => {
+   drawing.texture.dispose();drawing.materials.forEach(material => material.dispose());drawing.modelAsset.release();
+  };
+ } else if (habitat === 'zoo') {
+  drawing = await loadZooDrawing(f, retain, isCurrent);
+  release = () => disposeZooDrawing(drawing);
+ } else {
+  drawing = await loadChristmasDrawing(f, retain, anisotropy, isCurrent);
+  release = () => disposeChristmasDrawing(drawing);
+ }
+ if (!drawing) return;
+ const air = habitat === 'aquarium' || FLYERS.has(f.type);
+ const group = new T.Group(), pose = drawing.group ?? new T.Group(), holder = new T.Group();
+ if (!drawing.group) pose.add(drawing.model);
+ const bounds = new T.Box3().setFromObject(pose);
+ const size = bounds.getSize(new T.Vector3());
+ const center = bounds.getCenter(new T.Vector3());
+ const scale = (SIZE[f.type] ?? .76) / Math.max(size.x, size.y, size.z);
+ holder.scale.setScalar(scale);
+ if (air) pose.position.y = -center.y;
+ else if (habitat === 'christmas' && !christmasWalkProfiles[f.type]) holder.position.y = -bounds.min.y * scale;
+ const visitor = {
+  f, habitat, drawing, group, pose, holder, air, scale, release,
+  speed:air ? (f.type === 'jellyfish' ? .45 : .87) : .57,
+  happy:-100, route:[], wait:0, heading:0, target:null,
+  shadowSize:Math.max(.20, Math.max(size.x, size.z) * scale),
+ };
+ return visitor;
+}
+
+export function initializeVisitor(visitor, slot, start, room) {
+ const {drawing, air, f, habitat} = visitor;
+ const phase = slot * 2.399;
+ Object.assign(visitor, {phase, slot, node:start, heading:slot % 2 ? Math.PI : 0, wait:.8 + (slot % 3) * .4});
+ visitor.group.position.copy(air ? airPoint(room, start, .72 + slot % 3 * .23) : start);
+ visitor.group.rotation.y = visitor.heading;
+ drawing.phase = phase;
+ if (habitat === 'christmas') {
+  drawing.home = new T.Vector3();
+  initChristmasMotion(drawing, true);
+ } else {
+  drawing.fish = f;
+  drawing.strokeTime = 0;
+  drawing.motion = {type:f.type, cycle:(phase / (2 * Math.PI)) % 1, speed:0, turnRate:0};
+ }
+ // Four-leg rigs measure their bind pose in the native GLB coordinates.
+ // Apply room placement and miniature scale only after those measurements.
+ visitor.holder.add(visitor.pose);
+ visitor.group.add(visitor.holder);
+}
+
+export function sendVisitor(visitor, room, nav, point, approach = null) {
+ visitor.wait = 0;
+ if (visitor.air) {
+  const ground = approach ?? nearestNode(nav.nodes, point);
+  const flight = point.y > -room.cameraHeight + .35 && !approach ? point : airPoint(room, ground, .24);
+  visitor.target = new T.Vector3(flight.x, flight.y, flight.z);
+  return;
+ }
+ const start = visitor.leg?.node || visitor.node;
+ const goal = approach ?? nearestNode(nav.nodes, point);
+ visitor.route = routeBetween(start, goal);
+}
+
+function roam(visitor, room, nav, random) {
+ const {floor, nodes, perches} = nav;
+ const candidates = floor.length ? floor : nodes;
+ const destinations = !visitor.air && perches.length && random() < .22 ? perches : candidates;
+ const point = destinations[Math.floor(random() * destinations.length)];
+ if (visitor.air) {
+  const ground = nodes[Math.floor(random() * nodes.length)];
+  const flight = airPoint(room, ground ?? point, .63 + random() * .84);
+  visitor.target = new T.Vector3(flight.x, flight.y, flight.z);
+ } else visitor.route = routeBetween(visitor.node, point);
+}
+
+function walk(visitor, dt, speed) {
+ const position = visitor.group.position;
+ if (!visitor.leg && visitor.route.length) {
+  const step = visitor.route.shift();
+  const span = Math.hypot(position.x - step.node.x, position.z - step.node.z);
+  visitor.leg = {...step, start:position.clone(), progress:0, duration:Math.max(step.hop ? .53 : .09, span / speed)};
+ }
+ const leg = visitor.leg;
+ if (!leg) return 0;
+ leg.progress = Math.min(1, leg.progress + dt / leg.duration);
+ position.lerpVectors(leg.start, leg.node, leg.progress);
+ if (leg.hop) position.y += Math.sin(leg.progress * Math.PI) * .2;
+ const heading = Math.atan2(leg.start.z - leg.node.z, leg.node.x - leg.start.x);
+ visitor.heading += T.MathUtils.clamp(angleDelta(heading, visitor.heading), -dt * 5, dt * 5);
+ if (leg.progress === 1) {
+  visitor.node = leg.node;
+  visitor.leg = null;
+  if (!visitor.route.length) visitor.wait = 1.1 + visitor.slot % 3 * .56;
+ }
+ return speed;
+}
+
+function fly(visitor, dt, time, speed) {
+ if (!visitor.target) return;
+ const root = visitor.group.position, target = visitor.target;
+ const dx = target.x - root.x, dz = target.z - root.z, dy = target.y - root.y;
+ const distance = Math.hypot(dx, dy, dz);
+ if (distance > .05) {
+  const amount = Math.min(1, dt * speed * Math.min(1, distance * 4) / distance);
+  root.lerp(target, amount);
+  if (Math.hypot(dx, dz) > .05) {
+   const turn = angleDelta(Math.atan2(-dz, dx), visitor.heading);
+   visitor.heading += T.MathUtils.clamp(turn, -dt * 2.5, dt * 2.5);
+   visitor.pose.rotation.x = -.08 * Math.sin(turn);
+  }
+ } else {
+  visitor.target = null;
+  visitor.wait = .45 + .45 * (visitor.slot % 3);
+ }
+ // A quiet hover is applied to the pose only. The flight path stays stable.
+ visitor.holder.position.y = Math.sin(time * 1.9 + visitor.phase) * .045;
+}
+
+function poseWalker(visitor, room, nav, dt, time, speed, interested) {
+ const {drawing:a, group, pose, scale, f} = visitor;
+ const w = a.motion;
+ Object.assign(w, {x:group.position.x, z:group.position.z, heading:visitor.heading, speed:speed / scale});
+ a.happy = visitor.happy;
+ if (!a.rig) {
+  w.speed = Math.min(w.speed, .58);
+  poseChristmasBiped(a, dt, time, interested && !speed);
+  group.rotation.y += Math.PI / 2;
+  return;
+ }
+ const surface = group.position.y;
+ const footHeight = (x, z) => {
+  if (visitor.leg?.hop) return surface;
+  const column = shadowSurface(room, nav, {x, y:surface + .10, z});
+  return column && Math.abs(column.height - surface) < .16 ? column.height : surface;
+ };
+ const offsets = stepFeet(w, a.rig.feet, dt, scale, surface, footHeight);
+ a.effort = T.MathUtils.damp(a.effort || 0, w.gaitDrive || 0, 6, dt);
+ const body = walkBodyPose(w.type, w.cycle, a.effort, a.rig.wheelbase);
+ offsets.forEach(offset => {offset.z -= body.sway;});
+ const height = Math.min(a.rig.supportHeight(offsets, body.pitch),
+  -a.rig.restDrop - a.effort * a.rig.walkCompression + body.height);
+ pose.position.y = height;
+ offsets.forEach(offset => {offset.y -= height;});
+ a.rig.update(offsets, body.pitch);
+ if (a.head) {
+  const sniff = interested && !speed ? -.20 : 0;
+  a.head.rotation.z = body.nod - body.pitch + sniff + .034 * Math.sin(time * 3 + visitor.phase);
+  a.head.rotation.y = .08 * Math.sin(time * 1.6 + visitor.phase);
+ }
+ if (a.tail) a.tail.rotation.y = .17 * Math.sin(w.cycle * 2 * Math.PI + time);
+ if (a.trunk) a.trunk.rotation.z = .15 * Math.sin(time * 1.8 + visitor.phase);
+}
+
+function poseAir(visitor, dt, time, interested) {
+ const {drawing:a, f, phase, habitat, pose} = visitor;
+ if (habitat === 'aquarium') {
+  a.strokeTime += dt * (interested ? 1.25 : 1);
+  poseOceanDrawing(a, time, phase);
+  pose.rotation.z = Math.sin(time * 1.2 + phase) * .09;
+  if (f.type === 'jellyfish') pose.scale.set(.97 + .035 * Math.sin(time * 1.6 + phase), 1, .97 + .035 * Math.sin(time * 1.6 + phase));
+ } else {
+  const flight = flightPose(f.type === 'snowyowl' ? 'eagle' : f.type, time, phase);
+  if (habitat === 'christmas') poseChristmasOwl(a, flight, 0);
+  else {pose.rotation.z = flight.pitch;poseZooWings(a, flight, f.type);}
+ }
+}
+
+export function updateVisitor(visitor, room, nav, dt, time, interested, random) {
+ if (!visitor.leg && !visitor.route.length && !visitor.target && !interested) {
+  visitor.wait -= dt;
+  if (visitor.wait <= 0) {roam(visitor, room, nav, random); visitor.wait = .8;}
+ }
+ visitor.group.rotation.y = visitor.heading;
+ if (visitor.air) {
+  fly(visitor, dt, time, visitor.speed * (interested ? 1.38 : 1));
+  poseAir(visitor, dt, time, interested);
+ } else {
+  const speed = walk(visitor, dt, visitor.speed * (interested ? 1.34 : 1));
+  poseWalker(visitor, room, nav, dt, time, speed, interested);
+ }
+ const happy = Math.max(0, 1 - (time - visitor.happy) / 1.5);
+ visitor.group.rotation.z = .085 * happy * Math.sin((time - visitor.happy) * 16);
+}

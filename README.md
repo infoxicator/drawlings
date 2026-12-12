@@ -1,6 +1,6 @@
 # Drawlings
 
-A drawing game where children's artwork comes to life in three 3D worlds: the Aquarium, Zoo and Christmas village. The fish, dolphin, jellyfish and reef were modelled and exported using the **MCP for Blender** server and its `execute_blender_code` tool.
+A drawing game where children's artwork comes to life in the Aquarium, Zoo, Christmas village and My Room. The fish, dolphin, jellyfish and reef were modelled and exported using the **MCP for Blender** server and its `execute_blender_code` tool.
 
 ## Run
 
@@ -10,6 +10,16 @@ npm run dev
 ```
 
 Open http://localhost:5173. Build a static production version with `npm run build`.
+
+## My Room
+
+Choose **My Room** to visit the Cozy Living Room or Kids’ Bedroom. Both starter photos come with baked depth, surface normals and cutouts, so they work without an API key. Invite up to eight saved drawings or demo friends from the three collections. Tap a friend to say hello, tap furniture to gather visitors, or choose **Toss a snack** and tap a spot in the photo. **Save my room picture** downloads the scene as a PNG.
+
+Use **Take photo** or **Upload photo** to add a room. **Play with a simple floor** stays on the device. For furniture interaction and depth occlusion, choose **Map my room** (or **Gemini key** in the header) — if no key is saved yet, it prompts once and saves the key in this device’s `localStorage` so no environment variable is needed and it won’t keep asking. The app sends the room photo directly to Google Gemini for estimated depth, normals and object layers, and saves the finished room in IndexedDB so reopening it reuses those saved maps. Optionally, during local development you can put `GEMINI_API_KEY` in `.env.local`. Both clients authenticate to Google with `x-goog-api-key`.
+
+For uploaded photos, the depth pass asks for bright-near grayscale over an estimated 0.5–12 metre range. The original photo, depth, normals and clickable masks share the same crop. When Gemini leaves an object unlabeled, tapping it still calls visitors to that point on the estimated surface. Previously saved rooms keep their original depth encoding.
+
+See `scripts/room/bake_presets.py` for the starter rooms’ camera calibration and traced surfaces. The original room images and baked assets are in `public/rooms/`.
 
 ## Submarine dive
 

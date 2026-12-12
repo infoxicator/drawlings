@@ -1,11 +1,10 @@
-import {clone as cloneRig} from 'three/addons/utils/SkeletonUtils.js';
+import {disposeChristmasDrawing,loadChristmasDrawing} from './christmasDrawingModel.js';
 import {initChristmasMotion,animateChristmasFriend} from './christmasMotion.js';
 import {loadDrawings} from './loadDrawings.js';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {PortraitControls} from './portraitControls.js';
 import {createModelCache,reconcileResidents,sizeRenderer,observeSceneSize} from './sceneResources.js';
-import {ALL_TYPES} from './artCatalogue.js';
 import {createPetting,PET_DURATION} from './petting.js';
 import {createArrival,EFFECT_TIME,REVEAL_TIME} from './arrival.js';
 import {bindPatrolInput} from './patrolInput.js';
@@ -228,7 +227,7 @@ export function createChristmasScene(host,{preview,habitatPortrait=false,onReady
   a.happy=time;state.petCount++;
   effects.add({effect:createPetting(scene,a,Math.random),animal:a,start:time,duration:PET_DURATION});
  }
- function disposeAnimal(a){a.soleShadows?.dispose();a.model?.traverse(o=>{if(o.isSkinnedMesh)o.skeleton.dispose();});a.group.removeFromParent();a.texture?.dispose();a.material?.dispose();a.batchGeometries?.forEach(g=>g.dispose());a.asset.release();}
+ function disposeAnimal(a){a.soleShadows?.dispose();a.batchGeometries?.forEach(g=>g.dispose());disposeChristmasDrawing(a);}
  async function setFish(list,{arrivalId}={}){
   const version=++revision,isCurrent=()=>!dead&&version===revision;
   // Choose the framing as soon as the friend is known. A model download
@@ -250,28 +249,11 @@ export function createChristmasScene(host,{preview,habitatPortrait=false,onReady
    if(!isCurrent())return;
    await reconcileResidents(list,state.animals,{record:a=>a.f,matches:sameArt,isCurrent,dispose:disposeAnimal,
     async build(f,i,prior){
-     const asset=retain('/models/'+f.type+'.glb'),group=new T.Group(),a={f,asset,group,joints:[],bodies:[],happy:-100,born:prior?.born??null};
-     group.visible=prior?.group.visible??true;
+     const a=await loadChristmasDrawing(f,retain,renderer.capabilities.getMaxAnisotropy(),isCurrent);
+     if(!a)return;
+     const {group}=a;
+     a.born=prior?.born??null;group.visible=prior?.group.visible??true;
      try{
-      const source=await asset.model;
-      if(!isCurrent()){asset.release();return;}
-      const model=a.model=cloneRig(source);group.add(model);
-      if(f.artwork){
-       const img=new Image();img.src=f.artwork;await img.decode();
-       if(!isCurrent()){asset.release();return;}
-       const layout=JSON.parse(model.getObjectByName('Animal_'+f.type).userData.drawingPanels);
-       const {christmasCoat}=await import('./christmasScan.js');
-       const coat=await christmasCoat(img,f.type,layout,ALL_TYPES[f.type]);
-       if(!isCurrent()){asset.release();return;}
-       a.texture=new T.CanvasTexture(coat);a.texture.channel=1;
-       // Preserve single-stroke writing across the broad mirrored flanks.
-       // Flight wings and their steep underside still need trilinear filtering.
-       if(f.type==='polarbear'||f.type==='reindeer')a.texture.minFilter=T.LinearMipmapNearestFilter;
-       a.texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
-       a.texture.flipY=false;a.texture.colorSpace=T.SRGBColorSpace;
-       a.material=new T.MeshStandardMaterial({map:a.texture,roughness:.78});
-      }
-      model.traverse(o=>{if(o.userData.joint)a.joints.push(o);if(o.isMesh){o.userData.friend=f.id;if(a.material)o.material=a.material;if(o.morphTargetDictionary?.['Stride A']!==undefined)a.bodies.push(o);}});
       const shadow=a.shadow=new T.Mesh(shadowGeo,shadowMat);shadow.rotation.x=-Math.PI/2;shadow.scale.set(1.5,.8,1);group.add(shadow);
       a.slot=slots[i];a.phase=a.slot*2.4;
       const [x,z]=positions[a.slot]||[5.4*Math.sin(a.phase),.6+2.5*Math.cos(a.phase)];

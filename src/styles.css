@@ -250,7 +250,7 @@ body:has(.stage-expanded){overflow:hidden}
   background: #ede7ff07;
 }
 
-.main-nav button, .world-nav button {
+.main-nav :is(button, a), .world-nav button {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -265,9 +265,9 @@ body:has(.stage-expanded){overflow:hidden}
   white-space: nowrap;
 }
 
-.main-nav button:hover, .world-nav button:hover, .world-help:hover, .share-aquarium-button:hover { background: #ede7ff14; color: #fff; }
-.main-nav button[aria-current], .world-nav button[aria-current] { background: color-mix(in srgb, var(--world-accent) 15%, transparent); color: var(--world-accent); }
-.main-nav button[aria-current] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--world-accent) 36%, transparent); }
+.main-nav :is(button, a):hover, .world-nav button:hover, .world-help:hover, .share-aquarium-button:hover { background: #ede7ff14; color: #fff; }
+.main-nav :is(button, a)[aria-current], .world-nav button[aria-current] { background: color-mix(in srgb, var(--world-accent) 15%, transparent); color: var(--world-accent); }
+.main-nav :is(button, a)[aria-current] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--world-accent) 36%, transparent); }
 
 .world-toolbar {
   display: flex;
@@ -337,7 +337,7 @@ body:has(.stage-expanded){overflow:hidden}
 @media (max-width: 740px) {
   .site-header { grid-template-columns: auto 1fr; min-height: 65px; gap: 10px; }
   .main-nav { justify-self: end; }
-  .main-nav button, .world-nav button { font-size: 12px; gap: 5px; padding: 0 10px; }
+  .main-nav :is(button, a), .world-nav button { font-size: 12px; gap: 5px; padding: 0 10px; }
   .logo { font-size: 22px; }
   .logo-mark { width: 36px; height: 36px; }
   .world-toolbar { flex-wrap: wrap; gap: 8px; margin: 10px 0 12px; }
@@ -348,8 +348,9 @@ body:has(.stage-expanded){overflow:hidden}
 @media (max-width: 560px) {
   .site-header { grid-template-columns: 1fr; padding: 8px 0; gap: 5px; }
   .main-nav, .world-nav { width: 100%; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
-  .main-nav button, .world-nav button { min-height: 44px; padding: 0 4px; }
-  .main-nav button svg, .world-nav button svg { width: 14px; height: 14px; }
+  .main-nav { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .main-nav :is(button, a), .world-nav button { min-height: 44px; padding: 0 4px; }
+  .main-nav :is(button, a) svg, .world-nav button svg { width: 14px; height: 14px; }
   .world-actions { width: 100%; justify-content: flex-end; gap: 3px; }
   .world-actions .world-create { margin-left: auto; }
   .aquarium-stage:not(:fullscreen, .stage-expanded, :has(.patrol)) { height: clamp(370px, calc(100svh - 232px), 580px); }

@@ -10,6 +10,7 @@ async function loadEdition(habitat,scenePromise){
 }
 
 export const ChristmasEdition=lazy(()=>loadEdition('christmas',import('./christmasScene.js')));
+export const RoomEdition=lazy(()=>import('./room/RoomPage.jsx'));
 export const ZooEdition=lazy(()=>loadEdition('zoo',import('./Zoo.jsx')));
 
 export class EditionBoundary extends React.Component{

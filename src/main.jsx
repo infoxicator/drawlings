@@ -5,7 +5,7 @@ import Aquarium from './Aquarium.jsx';
 import PatrolControls from './PatrolControls.jsx';
 import StageControls from './StageControls.jsx';
 import Creator from './Creator.jsx';
-import {ChristmasEdition, ZooEdition, EditionBoundary} from './editions.jsx';
+import {ChristmasEdition, ZooEdition, RoomEdition, EditionBoundary} from './editions.jsx';
 import FishArt from './Art.jsx';
 import {TYPES, createSamples, demoCanvas} from './artCatalogue.js';
 import {loadFish, saveFish, removeFish} from './storage.js';
@@ -17,9 +17,13 @@ import './styles.css';
 
 const SAMPLE_FISH = createSamples();
 const AQUARIUM_TYPES = Object.entries(TYPES).filter(([, type]) => !type.habitat);
+const roomURL=()=>{
+ const url=new URL(location.href);url.searchParams.set('world','room');return url;
+};
+const worldFromURL=()=>new URLSearchParams(location.search).get('world')==='room'?'room':'aquarium';
 function readHidden(){try{return JSON.parse(localStorage.getItem('little-ocean-hidden')||'[]');}catch{return[];}}
 function App(){
- const [world,setWorld]=useState('aquarium');
+ const [world,setWorld]=useState(worldFromURL);
  const [view,setView]=useState('scene');
  const [customFish,setCustomFish]=useState([]);
  const [hidden,setHidden]=useState(readHidden);
@@ -75,13 +79,37 @@ function App(){
  function capture(){try{const data=ocean.current?.capture();if(!data)throw new Error();const a=document.createElement('a');a.download='drawlings-aquarium.png';a.href=data;a.click();notify('Picture saved.');}catch{notify('The picture couldn’t be saved. Please try again once the ocean loads.');}}
  async function erase(f){if(sharing.isViewer&&!f.id.startsWith('sample-'))return;if(f.id.startsWith('sample-')){const ids=[...hidden,f.id];setHidden(ids);try{localStorage.setItem('little-ocean-hidden',JSON.stringify(ids));}catch{notify('Removed for this visit only.');}}else{try{await removeFish(f.id,sharing.ownerAquarium);}catch{notify('Couldn’t remove the saved fish. Please try again.');return;}setCustomFish(previous=>previous.filter(x=>x.id!==f.id));if(sharing.ownerAquarium)void sharing.refresh();}setDetail(null);setConfirmRemove(false);notify(`${f.name} has left the ocean.`);}
 
+ useEffect(()=>{
+  function restoreWorld(event){
+   const next=worldFromURL(), previous=event.state?.drawlingsWorld;
+   setWorld(next==='room'?next:previous==='zoo'||previous==='christmas'?previous:'aquarium');
+   setView('scene');
+  }
+  window.addEventListener('popstate',restoreWorld);
+  return ()=>window.removeEventListener('popstate',restoreWorld);
+ },[]);
+
  function openWorld(next) {
+  if(next==='room'&&world!==next){
+   history.replaceState({...history.state,drawlingsWorld:world},'');
+   history.pushState({...history.state,drawlingsWorld:next},'',roomURL());
+  }else if(world==='room'&&next!==world){
+   const url=new URL(location.href);
+   url.searchParams.delete('world');
+   history.pushState({...history.state,drawlingsWorld:next},'',url);
+  }
   setWorld(next);
   setView('scene');
  }
 
+ function openRoom(event){
+  if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+  event.preventDefault();
+  openWorld('room');
+ }
+
  const displayed = fish.filter(f => filter === 'all' || (filter === 'mine' ? !f.id.startsWith('sample-') : f.id.startsWith('sample-')));
- const Edition = world === 'zoo' ? ZooEdition : ChristmasEdition;
+ const Edition = {zoo:ZooEdition, christmas:ChristmasEdition, room:RoomEdition}[world];
  const shareLabel = sharing.connection ? sharingStatus(sharing) : 'Share aquarium';
 
  return <>
@@ -89,9 +117,11 @@ function App(){
    <header className="site-header">
     <button className="brand-button" aria-label="Drawlings home" onClick={() => openWorld('aquarium')}><Brand/></button>
     <nav className="main-nav" aria-label="Worlds">
-     {Object.entries(WORLDS).map(([key, {Icon, label}]) => <button key={key} type="button" aria-current={world === key ? 'page' : undefined} onClick={() => openWorld(key)}>
-      <Icon size={17} aria-hidden="true"/>{label}
-     </button>)}
+     {Object.entries(WORLDS).map(([key, {Icon, label}]) => key==='room' ?
+      <a key={key} href={roomURL().href} aria-current={world===key?'page':undefined} onClick={openRoom}><Icon size={17} aria-hidden="true"/>{label}</a> :
+      <button key={key} type="button" aria-current={world===key?'page':undefined} onClick={()=>openWorld(key)}>
+       <Icon size={17} aria-hidden="true"/>{label}
+      </button>)}
     </nav>
    </header>
 

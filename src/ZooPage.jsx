@@ -9,12 +9,11 @@ import ZooCreator from './ZooCreator.jsx';
 import FishArt from './Art.jsx';
 import {ALL_TYPES as TYPES} from './artCatalogue.js';
 import {loadFish,saveFish,removeFish} from './storage.js';
-const names={zebra:'Stripes',lion:'Sunny',pangolin:'Pip',elephant:'Willow',buffalo:'Bruno',rhino:'Pebble',butterfly:'Flutter',eagle:'Sky',
- santa:'Santa',reindeer:'Juniper',snowman:'Frosty',elf:'Pippin',penguin:'Pudding',polarbear:'Marshmallow',gingerbread:'Ginger',snowyowl:'Luna'};
+import {createAnimalSamples} from './animalSamples.js';
 export default function ZooPage({notify,habitat='zoo',createScene,savedOutline,rewardsLayer,tab,setTab,guideOpen,onGuide}){
  const christmas=habitat==='christmas',title=christmas?'the snowy village':'the zoo';
  const types=useMemo(()=>Object.entries(TYPES).filter(([,t])=>t.habitat===habitat),[habitat]);
- const samples=useMemo(()=>types.map(([type,t],i)=>({id:`${habitat}-sample-${type}`,type,name:names[type],habitat,modelVersion:t.modelVersion,palette:i%6})),[types,habitat]);
+ const samples=useMemo(()=>createAnimalSamples(habitat,types),[types,habitat]);
  const hiddenKey=`little-${habitat}-hidden`;
  const [custom,setCustom]=useState([]),[hidden,setHidden]=useState(()=>{try{return JSON.parse(localStorage.getItem(hiddenKey)||'[]');}catch{return[];}}),[creator,setCreator]=useState(null),[detail,setDetail]=useState(null),[paused,setPaused]=useState(false),[feed,setFeed]=useState(0),[arrival,setArrival]=useState(null),[loaded,setLoaded]=useState(false);const stage=useRef(),engine=useRef();
  const [preparing,setPreparing]=useState(false);

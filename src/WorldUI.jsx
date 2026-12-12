@@ -1,5 +1,5 @@
 import React from 'react';
-import {ArrowRight, Compass, Download, FolderOpen, HelpCircle, Palette, PawPrint, PencilLine, Plus, Printer, Snowflake, Sparkles, Upload, Waves, X} from 'lucide-react';
+import {ArrowRight, Compass, Download, FolderOpen, HelpCircle, Home, Palette, PawPrint, PencilLine, Plus, Printer, Snowflake, Sparkles, Upload, Waves, X} from 'lucide-react';
 import FishArt, {printTemplate} from './Art.jsx';
 
 export const WORLDS = {
@@ -27,6 +27,7 @@ export const WORLDS = {
     assetPack: 'little-north-pole-colouring-pack.pdf',
     pngPack: 'little-north-pole-png-pack.zip',
   },
+  room: {label: 'My Room', Icon: Home},
 };
 
 const views = [

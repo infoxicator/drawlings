@@ -11,9 +11,11 @@ export function initChristmasMotion(a, preview) {
  const type = a.f.type, profile = christmasWalkProfiles[type];
  if (profile) {
   a.rig = createLandRig(a.model,type,WALK[profile]);
-  a.soleShadows = new InstancedMesh(a.shadow.geometry,a.shadow.material,4);
-  a.soleShadows.frustumCulled = false;
-  a.group.add(a.soleShadows);
+  if (a.shadow) {
+   a.soleShadows = new InstancedMesh(a.shadow.geometry,a.shadow.material,4);
+   a.soleShadows.frustumCulled = false;
+   a.group.add(a.soleShadows);
+  }
  }
  a.motion = {
   type:profile, cycle:(a.phase / (2*Math.PI)) % 1, heading:preview ? 0 : -a.phase,
@@ -105,16 +107,20 @@ function flyOwl(a, dt, time, preview, treat) {
   a.group.position.set(w.x,0,w.z);
   a.group.rotation.y = heading;
  }
- a.model.position.y = (preview ? 0 : 2.35) + pose.height;
- a.model.rotation.x = -.38*w.turnRate;
+ poseChristmasOwl(a,pose,w.turnRate,preview ? 0 : 2.35);
+ a.shadow.visible = !preview;
+ a.shadow.position.y = .009;
+}
+
+export function poseChristmasOwl(a,pose,turnRate,height=0) {
+ a.model.position.y = height + pose.height;
+ a.model.rotation.x = -.38*turnRate;
  a.model.rotation.z = pose.pitch;
  for (const joint of a.joints) {
   const side = joint.userData.joint==='Wing_Near' ? 1 : -1;
   joint.rotation.x = -side*pose.shoulder;
   joint.rotation.y = side*pose.sweep;
  }
- a.shadow.visible = !preview;
- a.shadow.position.y = .009;
 }
 
 export function animateChristmasFriend(a,dt,time,preview,treat,encounter) {
@@ -122,6 +128,12 @@ export function animateChristmasFriend(a,dt,time,preview,treat,encounter) {
  if (type==='snowyowl') return flyOwl(a,dt,time,preview,treat);
  const excited = advanceGround(a,dt,time,preview,treat,encounter);
  if (a.rig) return walkOnFourFeet(a,dt);
+ poseChristmasBiped(a,dt,time,excited);
+ a.shadow.position.y = .009;
+}
+
+export function poseChristmasBiped(a,dt,time,excited = false) {
+ const type = a.f.type;
  const w = a.motion;
  const stride = type==='penguin' ? .38 : type==='elf' ? .52 : .62;
  w.cycle += w.speed*dt/stride;
@@ -144,5 +156,4 @@ export function animateChristmasFriend(a,dt,time,preview,treat,encounter) {
   body.morphTargetInfluences[0] = Math.max(0,wave)*effort;
   body.morphTargetInfluences[1] = Math.max(0,-wave)*effort;
  }
- a.shadow.position.y = .009;
 }
