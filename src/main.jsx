@@ -13,6 +13,7 @@ import Sharing, {sharingStatus} from './Sharing.jsx';
 import {Brand, ColouringSheets, WORLDS, WorldGuide, WorldToolbar} from './WorldUI.jsx';
 import useSharing from './useSharing.js';
 import useDialog from './useDialog.js';
+import {startGamepad} from './gamepad.js';
 import './styles.css';
 
 const SAMPLE_FISH = createSamples();
@@ -48,6 +49,7 @@ function App(){
  const notify=message=>{setToast(message);clearTimeout(toastTimer.current);toastTimer.current=setTimeout(()=>setToast(''),5500);};
  useEffect(()=>{let alive=true;loadFish().then(f=>{if(alive)setCustomFish(f.sort((a,b)=>b.createdAt-a.createdAt));}).catch(()=>{if(alive)notify('This browser can’t save drawings. Your fish will stay for this visit.');}).finally(()=>{if(alive)setLoaded(true);});return()=>{alive=false;clearTimeout(toastTimer.current);clearTimeout(feedTimer.current);audio.current?.close();};},[]);
 
+ useEffect(startGamepad,[]);
  const modalOpen = !!(creator || selected || guide || shareOpen);
  const rememberDialogTrigger = useDialog(modalOpen, () => {
   setCreator(null);

@@ -25,6 +25,22 @@ See `scripts/room/bake_presets.py` for the starter rooms’ camera calibration a
 
 Choose **Submarine dive** to board Pelagic 07. Hold the helm to swim and slide your thumb to steer or change depth. Tap a fish beacon for assisted navigation. Send a **Snack** when in range. Follow six trails of five shell coins. Fly through bubble rings along the trails and delivery routes for a boost and a rising shell bonus. The floating numbers show how many shells each pickup adds to your wallet. Feed the requested fish, gather treasure shells, and return to the supply buoy for a docking bonus. At the dock you can hatch a little reef helper that retrieves shells, fit faster impellers, or extend the feeder’s range. Shells and upgrades are saved in this browser. On a keyboard, focus the water and use W/S for thrust, A/D to turn, the up/down arrows for depth, Space for snacks, and Shift for boost.
 
+## Playing with a controller
+
+Xbox and other standard controllers work in every ride and menu, including in Microsoft Edge on an Xbox. In Edge, hold **Menu** and choose **Use game controls** to hand the controller to the page. Go back to Edge's own controls when you want its cursor, for example to draw on screen.
+
+| Control | On a ride | In menus |
+| --- | --- | --- |
+| Left stick or D-pad | Steer and move | Move the highlight |
+| RT / LT | Forward / reverse | |
+| Right stick | Submarine depth | Scroll |
+| A | Snack (hold to keep feeding), or dock | Choose |
+| X | Boost | |
+| Y | Follow the beacon | |
+| B | Hold to leave the ride | Close |
+
+Two connected controllers both work, so children can swap without setting anything up. `src/gamepad.js` reads the controllers and `src/gamepadMenu.js` moves the highlight.
+
 ## From paper to swimming fish
 
 1. Open **Colouring sheets** and print a sheet or download its PNG, SVG or the four-page PDF pack.

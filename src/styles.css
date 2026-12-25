@@ -365,3 +365,29 @@ body:has(.stage-expanded){overflow:hidden}
   .world-nav button svg { display: none; }
   .ocean-controls button { font-size: 11px; padding: 0 8px; }
 }
+
+/* A controller has no pointer, so its highlight has to read from the sofa. */
+html[data-gamepad] :is(button, a, input, [tabindex]):focus:not(canvas) {
+  outline: 4px solid #ffc83d;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px #173b47;
+}
+html[data-gamepad] .patrol :is(.surface, .snack, .boost, .fish-contact)::before {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  color: #173b47;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+}
+html[data-gamepad] .patrol .action-group button { position: relative; }
+html[data-gamepad] .patrol .action-group button::before { position: absolute; top: -5px; right: -5px; }
+html[data-gamepad] .patrol .surface::before { content: 'B'; content: 'B' / ''; }
+html[data-gamepad] .patrol .snack::before { content: 'A'; content: 'A' / ''; }
+html[data-gamepad] .patrol .boost::before { content: 'X'; content: 'X' / ''; }
+html[data-gamepad] .patrol .fish-contact::before { content: 'Y'; content: 'Y' / ''; }
