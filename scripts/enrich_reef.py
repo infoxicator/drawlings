@@ -1,6 +1,6 @@
 import bpy, math, random
 from pathlib import Path
-ROOT=Path('/Users/drawlings-project-files/Documents/3d-fish');random.seed(19);reef=bpy.data.objects['LittleOcean_Reef']
+ROOT=Path('__PROJECT_ROOT__');random.seed(19);reef=bpy.data.objects['LittleOcean_Reef']
 def mat(name,color):
  m=bpy.data.materials.new(name);m.diffuse_color=(*color,1);m.use_nodes=True;p=m.node_tree.nodes.get('Principled BSDF');p.inputs['Base Color'].default_value=(*color,1);p.inputs['Roughness'].default_value=.78;return m
 pink=mat('BloomPink',(.95,.16,.47));lilac=mat('BloomLavender',(.65,.34,.86));lime=mat('BloomLime',(.68,.78,.15));cream=mat('BloomPeach',(.96,.54,.3));mint=mat('BloomMint',(.19,.84,.62))

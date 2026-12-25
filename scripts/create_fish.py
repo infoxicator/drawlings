@@ -3,7 +3,7 @@ import bpy, math, json, bmesh
 from mathutils import Vector
 from mathutils.geometry import tessellate_polygon
 from pathlib import Path
-ROOT=Path('/Users/drawlings-project-files/Documents/3d-fish')
+ROOT=Path('__PROJECT_ROOT__')
 TYPES=json.loads((ROOT/'scripts/fish-definitions.json').read_text())
 scene=bpy.context.scene
 

@@ -171,3 +171,7 @@ Aquarium loads with its own catalogue first; opening Zoo or Christmas lazily fet
 - [Sharing, privacy and My Room mapping](docs/sharing-and-privacy.md) — Supabase Free setup, RLS policies, IndexedDB v2 sync queue, live sharing tests and Gemini depth/normal/object mapping.
 - [Templates, marker recognition and asset builds](docs/templates-and-assets.md) — Version-5 ArUco marker layout, ID ranges, legacy sheet compatibility and Blender/printable regeneration commands.
 - [Testing, verification and profiling](docs/verification.md) — Test suites, transfer reports, mesh audits, software/TV/phone profiling and the [real-paper checklist](scripts/christmas/real-paper-check.md).
+
+## Licence
+
+[MIT](LICENSE)

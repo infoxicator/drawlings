@@ -1,6 +1,6 @@
 import bpy
 from pathlib import Path
-scene=bpy.context.scene;root=Path('/Users/drawlings-project-files/Documents/3d-fish')
+scene=bpy.context.scene;root=Path('__PROJECT_ROOT__')
 old_samples=scene.cycles.samples;old_percentage=scene.render.resolution_percentage
 scene.cycles.samples=12;scene.cycles.use_denoising=True;scene.render.resolution_percentage=60;scene.render.image_settings.file_format=next(i.identifier for i in scene.render.image_settings.bl_rna.properties['file_format'].enum_items if i.identifier=='PNG');scene.render.filepath=str(root/'output/verification/blender-aquarium.png')
 bpy.ops.render.render(write_still=True)

@@ -1,7 +1,7 @@
 import bpy, json, math
 from pathlib import Path
 from mathutils import Vector
-ROOT=Path('/Users/drawlings-project-files/Documents/3d-fish');scene=bpy.context.scene
+ROOT=Path('__PROJECT_ROOT__');scene=bpy.context.scene
 # Replace only this app's previous display residents; preserve other scene objects.
 for obj in list(bpy.data.objects):
  if obj.name.startswith('Resident_'):bpy.data.objects.remove(obj,do_unlink=True)

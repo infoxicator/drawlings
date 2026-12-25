@@ -1,7 +1,7 @@
 import bpy, math, random
 from pathlib import Path
 from mathutils import Vector
-ROOT=Path('/Users/drawlings-project-files/Documents/3d-fish');random.seed(42)
+ROOT=Path('__PROJECT_ROOT__');random.seed(42)
 scene=bpy.context.scene
 previous=bpy.data.objects.get('LittleOcean_Reef')
 if previous:
