@@ -1,33 +1,96 @@
 # Drawlings
 
-A drawing game where children's artwork comes to life in the Aquarium, Zoo, Christmas village and My Room. The fish, dolphin, jellyfish and reef were modelled and exported using the **MCP for Blender** server and its `execute_blender_code` tool.
+Turn children's drawings into living 3D characters that swim, roam, fly and visit photos of your home — right in the browser.
 
-## Run
+Play live at **[drawlings.vercel.app](https://drawlings.vercel.app)**.
 
-```sh
-npm install
-npm run dev
-```
+![Drawlings Aquarium with colourful demo fish swimming above a sandy coral reef](docs/screenshots/aquarium-hero.webp)
 
-Open http://localhost:5173. Build a static production version with `npm run build`.
+## See it in action
 
-## My Room
+### From colouring sheet to snowy sleigh ride
 
-Choose **My Room** to visit the Cozy Living Room or Kids’ Bedroom. Both starter photos come with baked depth, surface normals and cutouts, so they work without an API key. Invite up to eight saved drawings or demo friends from the three collections. Tap a friend to say hello, tap furniture to gather visitors, or choose **Toss a snack** and tap a spot in the photo. **Save my room picture** downloads the scene as a PNG.
+Built with the kids over a weekend: colour a sheet, snap one photo, and the drawing comes alive in 3D in the Christmas village and sleigh ride ([watch the original post, 28 s](https://x.com/Infoxicador/status/2129226651439694271)).
 
-Use **Take photo** or **Upload photo** to add a room. **Play with a simple floor** stays on the device. For furniture interaction and depth occlusion, choose **Map my room** (or **Gemini key** in the header) — if no key is saved yet, it prompts once and saves the key in this device’s `localStorage` so no environment variable is needed and it won’t keep asking. The app sends the room photo directly to Google Gemini for estimated depth, normals and object layers, and saves the finished room in IndexedDB so reopening it reuses those saved maps. Optionally, during local development you can put `GEMINI_API_KEY` in `.env.local`. Both clients authenticate to Google with `x-goog-api-key`.
+<a href="https://x.com/Infoxicador/status/2129226651439694271"><img src="docs/screenshots/launch-video.webp" width="300" alt="Animated preview: a coloured snowman sheet is photographed, a drawn penguin comes alive in 3D in the Christmas village, and the sleigh flies through star rings"></a>
 
-For uploaded photos, the depth pass asks for bright-near grayscale over an estimated 0.5–12 metre range. The original photo, depth, normals and clickable masks share the same crop. When Gemini leaves an object unlabeled, tapping it still calls visitors to that point on the estimated surface. Previously saved rooms keep their original depth encoding.
+### Visiting your own room
 
-See `scripts/room/bake_presets.py` for the starter rooms’ camera calibration and traced surfaces. The original room images and baked assets are in `public/rooms/`.
+Upload a photo of a room and watch saved drawings roam around it ([watch the original post, 27 s](https://x.com/Infoxicador/status/2131792206092529984)).
 
-## Submarine dive
+<a href="https://x.com/Infoxicador/status/2131792206092529984"><img src="docs/screenshots/my-room-video.webp" width="600" alt="Animated preview: 3D characters made from drawings roam around a photo of a living room and find a snack"></a>
 
-Choose **Submarine dive** to board Pelagic 07. Hold the helm to swim and slide your thumb to steer or change depth. Tap a fish beacon for assisted navigation. Send a **Snack** when in range. Follow six trails of five shell coins. Fly through bubble rings along the trails and delivery routes for a boost and a rising shell bonus. The floating numbers show how many shells each pickup adds to your wallet. Feed the requested fish, gather treasure shells, and return to the supply buoy for a docking bonus. At the dock you can hatch a little reef helper that retrieves shells, fit faster impellers, or extend the feeder’s range. Shells and upgrades are saved in this browser. On a keyboard, focus the water and use W/S for thrust, A/D to turn, the up/down arrows for depth, Space for snacks, and Shift for boost.
+## Four worlds
 
-## Playing with a controller
+### Aquarium & Submarine dive
 
-Xbox and other standard controllers work in every ride and menu, including in Microsoft Edge on an Xbox. In Edge, hold **Menu** and choose **Use game controls** to hand the controller to the page. Go back to Edge's own controls when you want its cursor, for example to draw on screen.
+Watch custom or built-in tropical fish, pufferfish, dolphins and jellyfish swim over a sandy coral reef, with feeding, pause, full-screen display, optional ocean sound and picture capture. Tap a fish in **Collection** to inspect it, download its texture or remove it.
+
+Choose **Submarine dive** to board **Pelagic 07**. Feed the requested fish, follow trails of shell coins and bubble rings for streaks and speed boosts, and return to the supply buoy for a docking bonus. Spend shells at the dock on turbo impellers, a reef helper that fetches shells, a long-range feeder, a shell magnet or a bubble jet. Shells and upgrades stay saved in this browser.
+
+![Pelagic 07 submarine diving through a bubble ring toward Bubbles and Lea the dolphin](docs/screenshots/submarine-dive.webp)
+
+### Zoo & Safari drive
+
+Open **Zoo** for a sunny meadow shared by zebra, lion, pangolin, elephant, buffalo, rhino, butterfly and eagle. Tap animals to say hello, gather them for snacks, or open **Collection** to orbit and zoom around any model.
+
+Take the jeep out on **Safari drive** to visit viewing stops across the meadow, follow dirt roads for extra speed, pass under wooden arches and collect trail tokens. Return to the ranger station to fit all-terrain tyres, adopt a trail dog, extend snack range or add a token magnet and rally turbo. Zoo drawings stay separate from Aquarium collections and Aquarium cloud sharing.
+
+![Safari jeep driving under a wooden arch past the West Meadow sign toward Willow the elephant and Flutter the butterfly](docs/screenshots/safari-drive.webp)
+
+### Christmas village & Sleigh patrol
+
+Open **Christmas** to visit the snowy workshop village with Santa, reindeer, snowman, elf, penguin, polar bear, gingerbread and snowy owl. Download the eight-sheet A4 PDF or PNG ZIP pack, draw on screen, or photograph a coloured sheet.
+
+Launch **Sleigh patrol** to deliver candy canes across four rounds — starting with 12 feeding stops and growing to 16 and 20 as you complete trips, visiting each friend before repeating. Collect stars and ornaments and fly through star rings on the way back to the Toy Workshop to unlock polished runners, a star sprite, a longer-range candy cane sack, a starlight magnet and aurora bells.
+
+![Red sleigh gliding beside Santa under glowing star rings in the snowy Christmas village](docs/screenshots/sleigh-patrol.webp)
+
+### My Room
+
+Open **My Room** to invite up to eight saved drawings or demo friends from Aquarium, Zoo and Christmas into a room photo. Both starter rooms (**Cozy Living Room** and **Kids' Bedroom**) include baked depth maps, surface normals and furniture cutouts, so they work without an API key.
+
+Tap a friend to say hello, tap furniture to call visitors over, choose **Toss a snack**, or download the scene as a PNG. Use **Take photo** or **Upload photo** to add your own room: **Play with a simple floor** stays entirely on the device, while **Map my room** uses Google Gemini for depth occlusion and clickable furniture layers.
+
+![Cozy Living Room in My Room with Lea the dolphin, Bubbles, Pudding the penguin and Sunny the lion visiting alongside the visitor picker](docs/screenshots/my-room.webp)
+
+## From paper to 3D character
+
+1. **Print a sheet**: open **Colouring sheets** to print directly or download SVG, PNG, PDF packs (Aquarium and Christmas) or the Christmas PNG ZIP.
+2. **Colour on paper**: add patterns, crayon strokes and handwriting. Keep all four patterned corner markers clear and the paper flat.
+3. **Photograph and upload**: choose **Bring a fish / animal / friend to life** and upload a JPG, PNG or WebP photo. Four ArUco corner markers identify the species, turn sideways photos upright and remove perspective automatically. Confident scans open the 3D preview straight away; partial or tricky photos open **Adjust alignment** first.
+4. **Release into the world**: preview the drawing wrapped onto the real 3D model, give it a name and send it in.
+
+Colours and handwriting are kept as real image pixels — never regenerated or converted into text. An inverse projective transform flattens the photograph onto the model's 1000 × 640 paper UV coordinates so the drawing stays intact as the character swims, walks or flies.
+
+No printer nearby? Use the built-in **Draw on screen** canvas with colour swatches, a custom colour picker, pencil size slider, eraser and undo (plus arrow-key drawing in Zoo and Christmas).
+
+![On-screen drawing studio colouring a Zoo butterfly with colour swatches, pencil size slider, eraser and undo](docs/screenshots/draw-on-screen.webp)
+
+For marker ID ranges, legacy QR and square-template support, and Blender rebuild steps, see [docs/templates-and-assets.md](docs/templates-and-assets.md).
+
+## How to play
+
+### Touch and mouse
+
+- Tap characters to say hello, use the stage controls to feed, pause, toggle sound, enter fullscreen or save a PNG picture, and open **Collection** to inspect models (drag to orbit, scroll or pinch to zoom).
+- During a ride, hold and slide the on-screen helm to steer (and the right-hand depth stick in Submarine dive), tap the target beacon for assisted navigation, and press **Snack** / **Feed** or **Boost**.
+
+### Keyboard
+
+Focus the 3D scene during a ride:
+
+- `W` `A` `S` `D` or arrow keys — steer and move
+- `Q` / `E` — dive or rise in Submarine dive (or focus the depth slider and use `Up` / `Down` arrows)
+- `Space` — toss a snack or candy cane
+- `Shift` — boost
+- `Esc` — exit fullscreen or leave the ride
+
+### Controller (including Edge on Xbox)
+
+Xbox and other standard controllers work in every ride and menu (`src/gamepad.js`, `src/gamepadMenu.js`), including in Microsoft Edge on an Xbox. In Edge, hold **Menu** and choose **Use game controls** to hand the controller to the page; switch back to Edge's own controls when you want its cursor, for example to draw on screen. Two connected controllers work at once so children can swap without setting anything up.
+
+> Note: controller support was verified with a simulated controller in Playwright (`tests/gamepad.e2e.spec.js`), not tested on a physical Xbox.
 
 | Control | On a ride | In menus |
 | --- | --- | --- |
@@ -39,222 +102,72 @@ Xbox and other standard controllers work in every ride and menu, including in Mi
 | Y | Follow the beacon | |
 | B | Hold to leave the ride | Close |
 
-Two connected controllers both work, so children can swap without setting anything up. `src/gamepad.js` reads the controllers and `src/gamepadMenu.js` moves the highlight.
+![Snowy Christmas village showing the yellow controller highlight around the active Christmas tab](docs/screenshots/controller-menu.webp)
 
-## From paper to swimming fish
+![Submarine dive with a controller showing the A, B, X and Y button badges on Snack, Surface, Boost and the Bubbles beacon](docs/screenshots/controller-ride.webp)
 
-1. Open **Colouring sheets** and print a sheet or download its PNG, SVG or the four-page PDF pack.
-2. Colour the predefined outline. Add patterns and handwriting. Keep all four patterned corner markers clear and the paper flat.
-3. Choose **Bring a fish to life**, upload a JPG, PNG or WebP photograph. The four corner markers identify the species, turn sideways photos upright and correct perspective automatically. A confident scan opens the 3D preview directly. Use **Adjust alignment** to fine-tune it; incomplete or uncertain scans ask for a check before previewing.
-4. Preview the drawing on the actual Blender model, give it a name and select **Let my fish swim**.
+## Saving, sharing and privacy
 
-Colours and handwriting are preserved as image pixels, rather than regenerated or converted into text. An inverse projective transform removes the photograph's perspective. Each model's body and fins use the matching planar UV coordinates. The same drawing appears on both sides of the fish. The back view mirrors the side drawing, as the model turns naturally.
+- **Device-only by default**: drawings are saved locally in IndexedDB in this browser and survive reloads. No drawing or photo is sent to a server unless you opt into Aquarium sharing or Gemini room mapping.
+- **Browser and photo limits**: requires WebGL. Drawing photos must be JPG, PNG or WebP, at least 100 pixels on each side and under 20 MB (export HEIC as JPG); processing is capped at 2400 pixels on the longest side. Room photos must be under 30 MB and at least 120 pixels on each side.
+- **Optional Aquarium sharing (Supabase)**: no drawing is sent to Supabase until you choose **Share aquarium → Share my fish**. Original photographs are never uploaded — only the processed 1000 × 640 WebP texture (up to 512 KB) and fish metadata are stored. The viewing link's secret stays in the URL fragment, away from normal server request logs. Anyone given that link can connect a viewing device, so treat it as an invitation. Viewers connect with anonymous sessions and cannot edit shared fish. Zoo and Christmas creations are never uploaded. Choosing **Use my local aquarium** stops syncing on this browser without deleting cloud copies or revoking connected viewers.
+- **Optional My Room mapping (Google Gemini)**: both starter rooms and **Play with a simple floor** stay completely on the device. Choosing **Map my room** (or **Gemini key** in the header) prompts once and saves your key in this device's `localStorage` (or uses `GEMINI_API_KEY` from `.env.local` in local development). Photos are sent directly to Google Gemini with `x-goog-api-key` for depth, surface normals and object layers, and the resulting maps are saved in IndexedDB so reopening the room reuses them.
 
-There is also an on-screen drawing canvas with colours, pencil sizes, eraser and undo. The aquarium includes swimming and turning, animated tails, floating jellyfish, bubbles, feeding, pause, full-screen display, optional ocean sound and picture capture. Select a fish to inspect it, download its texture or remove it.
+See [docs/sharing-and-privacy.md](docs/sharing-and-privacy.md) for the full Supabase setup steps, row-level security design and room-mapping details.
 
-## Saving and privacy
+## Quick start
 
-Custom fish are saved in IndexedDB in this browser on this device and survive reloads. Device-only saving is the default: no drawing is sent to Supabase until you choose **Share aquarium → Share my fish**. With sharing enabled, existing and new creations are copied to Supabase, and a viewing link opens the same saved fish on a TV or another browser. The source device remains the editor; viewing devices cannot change the shared fish. Original photographs are never uploaded to Supabase. Photographs over 20 MB or below 100 pixels are rejected; HEIC must be exported as JPG. Image processing is limited to 2400 pixels on the longest side to keep memory bounded.
+```sh
+npm install
+npm run dev
+```
 
-The application requires a browser with WebGL. Automatic alignment requires all four markers to be readable and geometrically consistent. If markers cannot be read, the app asks for a clearer photo or an explicit model selection. Conflicting and unsupported template codes cannot be previewed. Shadows, folded paper and strong glare can remain visible in the texture. The alignment preview lets you correct the crop before release.
+Open `http://localhost:5173`.
 
-## Optional Supabase sharing
+### Scripts
 
-Create a **Free** Supabase project, enable **Authentication → Sign In / Providers → Allow anonymous sign-ins**, and run `supabase/migrations/202610070001_shared_aquariums.sql` once in its SQL Editor. The migration creates the aquarium and fish tables, a hashed viewing key, device viewing memberships, and a **private** `ocean-artwork` bucket. It uses explicit row-level access policies: only the source browser's authenticated session can write; other authenticated device sessions can read after presenting the secret viewing link. No service-role key, Edge Function, or separate backend server is needed.
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Start Vite dev server (`vite --host 0.0.0.0`, default port `5173`) |
+| `npm run build` | Build static production output to `dist/` |
+| `npm test` | Run unit, geometry, UV, marker, gamepad and PGlite migration tests |
+| `npm run test:e2e` | Run Playwright end-to-end tests across Chrome, WebKit and Firefox |
+| `npm run test:sleigh-perf` | Build and verify Sleigh patrol departure performance budget |
 
-Copy `.env.example` to `.env.local` and set:
+Install WebKit and Firefox for Playwright once with `npx playwright install webkit firefox`. Set `PLAYWRIGHT_BASE_URL` if your server is not on `http://localhost:5173`.
+
+### Optional environment variables
+
+Copy [`.env.example`](.env.example) to `.env.local` if you want Aquarium cloud sharing or a local dev Gemini key:
 
 ```dotenv
 VITE_SUPABASE_URL=https://YOUR-PROJECT.supabase.co
 VITE_SUPABASE_PUBLISHABLE_KEY=YOUR-PUBLIC-PUBLISHABLE-KEY
+# Optional local development key for My Room photo mapping (server-side only):
+GEMINI_API_KEY=
 ```
 
-A legacy public `VITE_SUPABASE_ANON_KEY` is also supported. Never use a secret or service-role key in frontend configuration. Restart Vite after changing these values. For Vercel or another static host, set the same build environment variables and rebuild/redeploy the frontend. Without these variables, local IndexedDB features continue to work and sharing is unavailable.
+`VITE_SUPABASE_ANON_KEY` is also accepted for legacy Supabase projects. Never place a secret or service-role key in `VITE_` variables. Restart Vite after editing `.env.local`.
 
-Choose **Share aquarium → Share my fish** on the iPad, then copy the viewing link or scan its QR code on another device. The link's secret stays in the URL fragment, away from normal server request logs. Anyone given that link can connect a viewing device, so treat it as an invitation. Drawings themselves cannot be downloaded without an authorized device session. These are anonymous app sessions; people do not need email accounts or a login screen.
+## Developer reference
 
-Local saving always comes first. IndexedDB version 2 preserves the existing `fish` store and adds a durable upload/delete queue and separate shared-aquarium caches. Changes survive reloads during a Supabase outage and retry when connectivity returns, every 30 seconds while visible, or with **Sync now**. Unchanged artwork is loaded from the device cache instead of downloaded again. A viewer's own local creations are kept separate and return when choosing **Use my local aquarium**. The frontend still needs to load from its host; the cache does not make the entire website an installable offline app.
+Aquarium loads with its own catalogue first; opening Zoo or Christmas lazily fetches that edition's definitions and 3D scene, and starting Sleigh patrol fetches the vehicle and game code. The Aquarium fish, dolphin, jellyfish and reef were modelled and exported using the **MCP for Blender** server and its `execute_blender_code` tool.
 
-Only the processed drawing is copied online, compressed to WebP at 1000 × 640 with a 512 KB limit per artwork. The original local PNG is retained. Fish details go in Postgres; artwork goes in Storage. This keeps downloads and database use small. Supabase Free projects can pause after inactivity; cached fish remain available while the cloud connection is unavailable.
+### Project layout
 
-**Use my local aquarium** stops syncing on this browser; it does not delete cloud copies or revoke devices already connected. Choosing **Share my fish** again publishes this device's current collection. Keep the editor browser's data: clearing its session removes editing access, although local fish and the cloud copy can still be viewed if their respective data/link are retained. Removing a fish while sharing is active queues deletion of both its database record and artwork.
+| Path | Contents |
+| --- | --- |
+| `src/` | React UI, Three.js worlds, rides (`patrol.js`, `sleighPatrol.js`), scanner (`scan.js`, `markerScan.js`, `identifyTemplate.js`), controller support (`gamepad.js`, `gamepadMenu.js`), sharing (`cloud.js`, `storage.js`, `useSharing.js`) and `src/room/` |
+| `public/models/` | Exported GLB models (including compatibility skins), vehicles and editable `.blend` sources |
+| `public/templates/` | Printable SVG/PNG sheets, PDF packs and the Christmas PNG ZIP |
+| `public/rooms/` | Starter My Room photos with baked depth, normal and object assets |
+| `supabase/migrations/` | SQL schema, RLS policies and private `ocean-artwork` bucket setup |
+| `scripts/` | Blender MCP exporters, Zoo/Christmas/Room asset builders and verification/profiling scripts |
+| `tests/` | Node unit tests (`*.test.js`) and Playwright browser suites (`*.e2e.spec.js`) |
+| `docs/` | Screenshots and deeper reference guides |
 
-`npm test` runs the migration against an embedded PostgreSQL engine and checks owner/viewer/stranger access, private storage, write restrictions, and viewing-link validation. Browser tests cover upgrading the old IndexedDB schema and retaining newer queue work when an older upload completes. To test real sharing against a configured project with two separate browser sessions:
+### Further documentation
 
-```sh
-OCEAN_LIVE_TESTS=1 npx playwright test tests/sharing.e2e.spec.js
-```
-
-The live test creates disposable drawings, checks viewer access, local-cache isolation, and offline addition/deletion recovery, then removes its drawings. It leaves small anonymous device sessions and aquarium metadata in the test project.
-
-## Assets
-
-- `public/models/`: four current GLB models (plus compatibility models for saved drawings), reef GLB and editable `little-ocean.blend` source.
-- `public/templates/`: four vector SVG sheets, four 200-DPI PNG sheets and the printable PDF pack.
-- `output/pdf/`: original vector PDF pack.
-- `src/fish.js`: shared species definitions, paper coordinate conversion and template outlines.
-- `src/scan.js`: marker detection, crop validation and perspective correction.
-
-The aquarium takes its visual direction from the supplied photograph: dark blue water, bright personalised sea creatures and a colourful sandy reef. It is an original implementation of the draw-and-swim experience.
-
-## Blender MCP
-
-A local Blender installation with the MCP for Blender add-on running on port 9876 is required only to regenerate assets, not to run the application. Configure the MCP server with `uvx mcp-for-blender`. Model scripts are executed through the actual MCP protocol:
-
-```sh
-node scripts/sync_templates.mjs
-uv run --with mcp-for-blender python scripts/blender_mcp.py scene
-uv run --with mcp-for-blender python scripts/blender_mcp.py execute scripts/create_fish.py
-uv run --with mcp-for-blender python scripts/blender_mcp.py execute scripts/create_reef.py
-uv run --with mcp-for-blender python scripts/blender_mcp.py execute scripts/enrich_reef.py
-node scripts/prepare_blender_textures.mjs
-uv run --with mcp-for-blender python scripts/blender_mcp.py execute scripts/colour_blender_scene.py
-```
-
-The source scripts currently point to this workspace path; update `ROOT` when moving the project. They add their own named objects and export only those objects. The `.blend` source includes eight coloured residents with packed drawing textures, a camera, lighting and swimming keyframes. Blender's initial scene objects and the uncoloured model library are retained but hidden. Preparing the demo textures requires the development server to be running.
-
-Run `node scripts/sync_templates.mjs` to regenerate SVGs and the fish definition JSON from `src/fish.js` before rebuilding models after changing an outline. The current sheets are version 4 and match the revised sculpted models. Generate PNGs and the PDF with:
-
-```sh
-uv run --with reportlab --with svglib --with pypdf python scripts/create_printables.py
-```
-
-## Verification
-
-```sh
-npm test
-npm run test:e2e
-npm run build
-```
-
-`npm test` verifies projective correction, invalid corner handling, all four printable bounds, GLB selection and actual exported model UVs.
-
-The Playwright suite uses the running development server, installed Chrome, touch-enabled WebKit and Firefox. Install the Playwright engines with `npx playwright install webkit firefox`. Set `PLAYWRIGHT_BASE_URL` for a server outside the default localhost port 5173. The full run includes private Aquarium sharing when the server uses the test Supabase configuration above and `OCEAN_LIVE_TESTS=1` is set.
-
-The browser tests photograph coloured sheets with handwriting, upload them through the creator, save and reload the friend, and check the ink on the rendered 3D body. They also exercise keyboard and touch play, reduced motion, focus, first-tap audio, WebGL restoration and saved picture pixels. The Christmas proof pack includes the browser measurements, model views and timing traces. [Verification index](output/verification/christmas/INDEX.md)
-
-## Reference style and motion update
-
-The dolphin uses a continuous forehead and beak, tapered body, swept fins and laterally spread flukes. The tropical fish and angelfish are combined into one Tropical fish, with the shared silhouette flipped vertically. New drawings and print sheets use its updated UVs; existing saved drawings retain their original geometry to avoid distorting their artwork. Eyes and drawn facial details live in the artwork texture. The reef fish also have sculpted upper and lower lips around a shallow mouth recess, with a soft cheek-to-mouth transition. Their fins use smooth, closed membrane meshes with hinges at their actual attachment points. Demo artwork uses pencil grain and paper gaps; the white dolphin carries a rainbow contour, a heart and handwritten Lea.
-
-Fish cruise along continuous 3D paths with arc-length integration and limited turn rates. A travelling body bend drives lateral fish strokes and vertical dolphin strokes; pectoral fins move subtly. Jellyfish pulse and trail their tentacles. Existing fish retain their swimming phase and position when another drawing joins.
-
-`node scripts/review_models.mjs` captures actual WebGL close-ups. `node scripts/verify_motion.mjs` records a 36-second swimming review, checks motion and turn rates, verifies the dolphin's vertical tail action and confirms pause freezes the complete pose. The resulting recording, frames and measurements are in `output/verification/`.
-
-## Template recognition
-
-Version-5 sheets use four ArUco MIP 36h12 markers, read locally by `js-aruco2`. IDs 40–55 permanently encode species, page corner and layout version. The 1208×848 sheet keeps each marker and its white margin outside the drawing rectangle at (104,104), which is still exactly 1000×640 pixels. Existing model UVs therefore remain unchanged. Trimming the outer page whitespace enlarges the printed drawing by approximately 18% in each dimension on A4 without changing marker-to-drawing geometry; earlier version-5 printouts still align.
-
-The scanner fits a projective transform using all 16 detected marker corners, then derives the exact drawing rectangle from the known print layout. All four markers must agree: fitting error, held-out-marker prediction error and marker size gate automatic alignment. Partial, blurry or inconsistent scans require manual review; separate copies of the same marker or mixed-species markers block preview. Overlapping inner/outer contour readings of one printed marker are merged before validating the sheet. Three markers can suggest a crop but never auto-approve it. The original pixel colours and handwriting are preserved. Perspective correction assumes flat paper; it cannot remove folds, glare or arbitrary page curvature.
-
-Previously printed version-4 QR sheets still identify their model and offer the existing manual alignment flow. QR data is never opened as a URL. Saved fish remain compatible. Reprint the version-5 pack to use automatic alignment.
-
-`tests/markers.test.js` checks geometric fitting, rejection cases and real printed-photo marker observations across rotation, resizing and JPEG compression. `tests/fixtures/markerPhotos.js` supplies browser fixtures with handwriting, perspective, four rotations, a blue cast and missing markers; `tests/markers.e2e.spec.js` exercises these plus upload, 3D texture transfer, movement and reload persistence. Legacy QR regressions remain in `tests/e2e.spec.js`.
-
-### Zoo
-
-Open **Zoo** in the navigation for a separate meadow with zebra, lion, pangolin,
-elephant, buffalo, rhino, butterfly and eagle. Its colouring sheets and drawing/photo
-creator use the same 1000 × 640 paper projection and local storage as the aquarium.
-Zoo drawings are kept separate from aquarium collections and aquarium cloud sharing.
-The habitat supports pause, gathering/feeding, tapping animals, screenshots and full screen.
-
-The zoo builds its characters from the same traced paths used by the printable
-sheets. The side profile, facial landmarks, markings and foot outlines come from
-the reference. The sculpt adds depth along the third axis. Each vertex keeps its
-paper coordinates as the skeleton walks or flies. The eagle unfolds its printed
-wings into flight space, and the butterfly uses the sheet as its overhead view.
-Children's drawings replace the sample coat, including the printed eyes and mouth.
-
-Open an animal in **Collection** to inspect it. Drag to orbit and scroll or
-pinch to zoom. The six land animals use planted feet and a shared skin across
-their joints. The eagle alternates wingbeats and glides while banking in turns.
-
-Rebuild from the repository root.
-
-```sh
-uv run --with numpy --with pillow python scripts/zoo/build_habitat.py
-uv run --with scipy --with shapely --with pillow python scripts/zoo/build_geometry.py
-/Applications/Blender.app/Contents/MacOS/Blender -b -t 4 --python-exit-code 1 --python scripts/create_zoo.py -- --render
-node scripts/sync_zoo_templates.mjs
-```
-
-`reference_shapes.py` is the source for the sheets. `sculpt_animals.py` adds
-cross-sections, relief and the editable armatures. The original paper projection
-is the first UV set. The drawing UV set extends nearby ink onto hidden surfaces
-that become exposed in motion. The gallery is in `public/models/little-zoo.blend`
-and the studio portraits are in `output/zoo-review/`.
-
-The six walking animals each use one continuous skin for the torso and four
-legs. Each foreleg has a separate elbow and wrist, and each hind leg has a
-knee and hock. The current buffalo (IDs 152–155)
-and lion (156–159) use model version 3. Their previous marker sheets load
-the matching version 2 skin, as does the original square lion drawing. Zoo boards
-120–151 select version 2, boards 200–231 select version 1, and aquarium boards
-use 40–55. The scanner rejects mixed model generations.
-
-For a drawing made on one of the supplied square reference images, choose the
-matching species during photo alignment and enable **This is one of the original
-square animal templates**. Align the whole square page; the app fits it to the new
-model without stretching the drawing. Current marker sheets align automatically.
-
-`npm test` verifies the exported paint coordinates, template bounds, both marker
-generations, and the skinned wings carrying the butterfly's spots.
-
-### Christmas
-
-Open **Christmas** to visit the snowy workshop village. Download the eight-sheet A4 PDF or all eight PNGs in a ZIP, draw in the creator, or photograph a coloured sheet with its four corner markers visible. **Collection** keeps the drawings on this device and opens each model for orbit inspection.
-
-**Sleigh patrol** uses WASD, arrow keys or the touch helm. Shift boosts, and Space or the Feed button tosses a candy cane to the friend marked by the beacon. Each patrol has four rounds, starting with 12 feeding stops and growing to 16 and then 20 as you complete trips. The route visits each friend before repeating. Collect stars and fly through rings on the way back to the workshop, where feeding friends earns stars for faster runners, a star sprite and a longer-range candy cane sack.
-
-To rebuild the sheets, panel atlases and Blender gallery from the approved curves, run these commands from the project root. The print step uses headless Chrome.
-
-```sh
-python3 scripts/christmas/export_definitions.py
-node scripts/christmas/generate_sheets.mjs
-node scripts/christmas/print_pack.mjs
-uv run --with numpy --with scipy --with shapely --with pillow python scripts/christmas/prepare_models.py
-/Applications/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 --python scripts/christmas/build_models.py
-```
-
-The first UV channel records the original paper projection. The second samples the part’s isolated coat. The character GLBs, sleigh and editable gallery are in `public/models`. Printable boards use IDs 160–191. The photo-transfer browser test writes a comparison of all eight sample coats and scanned drawings to its Playwright results directory.
-
-To repeat the Christmas drawing checks, start the local app on port 5173 and run:
-
-```sh
-npx playwright test tests/christmasTransfer.e2e.spec.js --output=tmp/christmas-transfer
-python3 scripts/christmas/transfer_report.py tmp/christmas-transfer
-```
-
-The report uses Pillow and writes the eight paper, front, orbit and reverse comparisons to `output/verification/christmas/`. Each synthetic photo (PNG or camera-style JPEG) goes through the four-marker scanner, local save, reload and collection inspector. The checks compare the photographed crayon with the original paper using the Zoo thresholds. They also measure the handwritten name, three feature marks, their isolation from neighbouring parts, and the view from the opposite side. The physical print and phone steps cover printer scaling, wax glare, shadows and camera processing. [Real-paper checklist](scripts/christmas/real-paper-check.md)
-
-To audit closed meshes, positive volumes, UV channels and approved sheet digests, run Blender against the exported files. With the local app running, the profile script measures the village, sleigh launch and flight at desktop and phone viewport sizes.
-
-```sh
-/Applications/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 --python scripts/christmas/audit_models.py
-node scripts/christmas/profile.mjs output/verification/christmas/performance.json
-```
-
-Aquarium starts with its own catalogue. Opening Zoo or Christmas fetches that edition’s paper definitions and scene, and starting sleigh patrol fetches the vehicle and game code. The full synchronous catalogue in `src/fish.js` is available to sheet generators.
-
-To capture both flanks of the walking cycle and both surfaces of the owl’s wings, run `node scripts/christmas/motion_proof.mjs` against the development server. To check production requests and frame times, run `npm run build`, start `npx vite preview`, and run the commands below. The 4K sample includes the fullscreen village with Chrome’s CPU slowed fourfold.
-
-```sh
-PLAYWRIGHT_BASE_URL=http://localhost:4173 node scripts/christmas/bundle_proof.mjs
-PLAYWRIGHT_BASE_URL=http://localhost:4173 node scripts/christmas/profile.mjs output/verification/christmas/performance.json
-```
-
-The software-renderer profile opens the village, flies the sleigh and rotates a collection portrait at 1080p with fourfold CPU throttling. The lifetime test follows all three editions in the same browser page and records heap, GPU allocations, listeners and audio connections. Run the profile against a production preview and the lifetime test against the development server.
-
-```sh
-PROFILE_SECONDS=10 PLAYWRIGHT_BASE_URL=http://localhost:4173 node scripts/christmas/weak_profile.mjs output/verification/christmas/software-profile.json
-CHRISTMAS_SOAK_CYCLES=72 npm run test:e2e -- tests/christmasLifetime.e2e.spec.js
-```
-
-The harsh-phone suite covers pale wax, reflected light, bowed paper, a shadow gradient, warm light, blur and JPEG compression individually and in combination. It reads the friend back from IndexedDB before comparing the three marked parts and opening its orbit view. The release evidence is indexed in [the local proof pack](output/verification/christmas/INDEX.md).
-
-```sh
-npm run test:e2e -- tests/christmasPhone.e2e.spec.js
-PROFILE_CPU=6 PROFILE_SECONDS=10 PLAYWRIGHT_BASE_URL=http://localhost:4173 node scripts/christmas/weak_profile.mjs output/verification/christmas/tv-profile.json
-PROFILE_CPU=6 PROFILE_SECONDS=10 PROFILE_MOBILE=1 PLAYWRIGHT_BASE_URL=http://localhost:4173 node scripts/christmas/weak_profile.mjs output/verification/christmas/phone-profile.json
-```
+- [Sharing, privacy and My Room mapping](docs/sharing-and-privacy.md) — Supabase Free setup, RLS policies, IndexedDB v2 sync queue, live sharing tests and Gemini depth/normal/object mapping.
+- [Templates, marker recognition and asset builds](docs/templates-and-assets.md) — Version-5 ArUco marker layout, ID ranges, legacy sheet compatibility and Blender/printable regeneration commands.
+- [Testing, verification and profiling](docs/verification.md) — Test suites, transfer reports, mesh audits, software/TV/phone profiling and the [real-paper checklist](scripts/christmas/real-paper-check.md).
