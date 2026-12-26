@@ -1,6 +1,6 @@
 # Sharing, privacy and My Room mapping
 
-By default, Drawlings stores all creations locally in your browser's IndexedDB database. No drawing or photo leaves the device unless you explicitly turn on Aquarium sharing or map a room photo with Google Gemini.
+By default, Drawlings stores all creations locally in your browser's IndexedDB database. No drawing or photo leaves the device unless you explicitly turn on sharing or map a room photo with Google Gemini.
 
 ## Local storage and photo limits
 
@@ -8,19 +8,19 @@ By default, Drawlings stores all creations locally in your browser's IndexedDB d
 - **WebGL requirement**: The 3D scenes require a browser with WebGL.
 - **Drawing uploads**: Photographs must be JPG, PNG or WebP, at least 100 pixels on each side and under 20 MB. Export HEIC photos as JPG first. Image processing caps the longest side at 2400 pixels to keep memory bounded.
 - **Room uploads**: Room photos must be JPEG, PNG or WebP, at least 120 pixels on each side and under 30 MB, and are scaled to at most 1200 pixels on the longest side before mapping.
-- **Scope of sharing**: Zoo and Christmas drawings stay on this device and are separate from Aquarium collections and Aquarium cloud sharing.
+- **Scope of sharing**: One viewing link covers Aquarium, Zoo and Christmas drawings. My Room photos are never shared, and My Room always uses the drawings saved on the device you are using.
 
-## Optional Supabase sharing (Aquarium)
+## Optional Supabase sharing
 
-Aquarium sharing lets you view the same saved fish on a TV or another browser while keeping the source device as the only editor.
+Sharing lets you view the same saved drawings on a TV or another browser while keeping the source device as the only editor.
 
 ### Project setup
 
 1. Create a **Free** Supabase project.
 2. Enable **Authentication → Sign In / Providers → Allow anonymous sign-ins**.
-3. Run [`supabase/migrations/202610070001_shared_aquariums.sql`](../supabase/migrations/202610070001_shared_aquariums.sql) once in the Supabase SQL Editor.
+3. Run each file in [`supabase/migrations`](../supabase/migrations) once, in filename order, in the Supabase SQL Editor. Projects set up before Zoo and Christmas sharing only need `202612260001_share_zoo_and_christmas.sql`; apply it before deploying the matching frontend.
 
-The migration creates the aquarium and fish tables, a hashed viewing key, device viewing memberships and a **private** `ocean-artwork` storage bucket. Explicit row-level access policies allow only the source browser's authenticated session to write, while other authenticated device sessions can read after presenting the secret viewing link. No service-role key, Edge Function or separate backend server is needed.
+The migrations create the aquarium and fish tables, a hashed viewing key, device viewing memberships and a **private** `ocean-artwork` storage bucket. Explicit row-level access policies allow only the source browser's authenticated session to write, while other authenticated device sessions can read after presenting the secret viewing link. No service-role key, Edge Function or separate backend server is needed.
 
 ### Environment variables
 
@@ -39,7 +39,7 @@ VITE_SUPABASE_PUBLISHABLE_KEY=YOUR-PUBLIC-PUBLISHABLE-KEY
 
 ### How sharing works
 
-1. On the editor device (for example an iPad), open **Share aquarium → Share my fish**.
+1. On the editor device (for example an iPad), open **Share drawings → Share my drawings**.
 2. Copy the viewing link or scan its QR code on another device.
 3. The link's secret stays in the URL fragment (`#`), away from normal server request logs. Anyone given that link can connect a viewing device, so treat it as an invitation.
 4. Both editors and viewers use anonymous app sessions — no email account or login screen is needed. Drawings cannot be downloaded without an authorised device session.
@@ -47,11 +47,11 @@ VITE_SUPABASE_PUBLISHABLE_KEY=YOUR-PUBLIC-PUBLISHABLE-KEY
 ### Sync, caching and cloud payloads
 
 - **Local first**: IndexedDB version 2 preserves the `fish` store and adds a durable upload/delete queue (`share-queue`) plus separate shared-aquarium caches (`shared-aquariums`).
-- **Existing drawings**: Choosing **Share my fish** uploads every Aquarium drawing already saved on the device. Reopening your own viewing link, or pointing the app at a different Supabase project, uploads them again without needing to redraw anything. A drawing that cannot be read stays queued and does not hold back the others.
+- **Existing drawings**: Choosing **Share my drawings** uploads every Aquarium, Zoo and Christmas drawing already saved on the device. Devices that started sharing when only Aquarium drawings were included keep Zoo and Christmas private until **Share Zoo and Christmas too** is chosen. Reopening your own viewing link, or pointing the app at a different Supabase project, uploads them again without needing to redraw anything. A drawing that cannot be read stays queued and does not hold back the others.
 - **Outage recovery**: Changes survive reloads during a Supabase outage and retry automatically when connectivity returns, every 30 seconds while visible, or via **Sync now**.
-- **Caching**: Unchanged artwork loads from the device cache instead of downloading again. A viewer's own local creations remain separate and return when choosing **Use my local aquarium**. The frontend still needs to load from its host; the cache does not turn the site into an installable offline app.
-- **What is uploaded**: Original photographs are never uploaded to Supabase. Only the processed drawing is copied online, compressed to WebP at 1000 × 640 with a 512 KB limit per artwork. The original local PNG stays in IndexedDB. Fish metadata is stored in Postgres and artwork in Storage.
-- **Pausing and disconnection**: Supabase Free projects can pause after inactivity; cached fish remain available while the cloud connection is unavailable. If the project's address stops resolving, restore it from the Supabase dashboard, or create a new project, run the migration, update both environment variables and redeploy. Choosing **Use my local aquarium** stops syncing on this browser without deleting cloud copies or revoking devices already connected. Choosing **Share my fish** again publishes the device's current collection.
+- **Caching**: Unchanged artwork loads from the device cache instead of downloading again. A viewer's own local creations remain separate and return when choosing **Use my own drawings**. The frontend still needs to load from its host; the cache does not turn the site into an installable offline app.
+- **What is uploaded**: Original photographs are never uploaded to Supabase. Only the processed drawing is copied online, compressed to WebP (JPEG in Safari, which cannot write WebP) at 1000 × 640 with a 512 KB limit per artwork. The original local PNG stays in IndexedDB. Fish metadata is stored in Postgres and artwork in Storage.
+- **Pausing and disconnection**: Supabase Free projects can pause after inactivity; cached fish remain available while the cloud connection is unavailable. If the project's address stops resolving, restore it from the Supabase dashboard, or create a new project, run the migrations, update both environment variables and redeploy. Choosing **Use my own drawings** stops syncing on this browser without deleting cloud copies or revoking devices already connected. Choosing **Share my drawings** again publishes the device's current collection.
 - **Editor access and deletions**: Keep the editor browser's site data — clearing its session removes editing access, though local fish and the cloud copy remain viewable if their data or link are kept. Removing a fish while sharing is active queues deletion of both its database record and stored artwork.
 
 ### Live sharing test

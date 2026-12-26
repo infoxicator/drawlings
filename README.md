@@ -34,7 +34,7 @@ Choose **Submarine dive** to board **Pelagic 07**. Feed the requested fish, foll
 
 Open **Zoo** for a sunny meadow shared by zebra, lion, pangolin, elephant, buffalo, rhino, butterfly and eagle. Tap animals to say hello, gather them for snacks, or open **Collection** to orbit and zoom around any model.
 
-Take the jeep out on **Safari drive** to visit viewing stops across the meadow, follow dirt roads for extra speed, pass under wooden arches and collect trail tokens. Return to the ranger station to fit all-terrain tyres, adopt a trail dog, extend snack range or add a token magnet and rally turbo. Zoo drawings stay separate from Aquarium collections and Aquarium cloud sharing.
+Take the jeep out on **Safari drive** to visit viewing stops across the meadow, follow dirt roads for extra speed, pass under wooden arches and collect trail tokens. Return to the ranger station to fit all-terrain tyres, adopt a trail dog, extend snack range or add a token magnet and rally turbo.
 
 ![Safari jeep driving under a wooden arch past the West Meadow sign toward Willow the elephant and Flutter the butterfly](docs/screenshots/safari-drive.webp)
 
@@ -108,9 +108,9 @@ Xbox and other standard controllers work in every ride and menu (`src/gamepad.js
 
 ## Saving, sharing and privacy
 
-- **Device-only by default**: drawings are saved locally in IndexedDB in this browser and survive reloads. No drawing or photo is sent to a server unless you opt into Aquarium sharing or Gemini room mapping.
+- **Device-only by default**: drawings are saved locally in IndexedDB in this browser and survive reloads. No drawing or photo is sent to a server unless you opt into sharing or Gemini room mapping.
 - **Browser and photo limits**: requires WebGL. Drawing photos must be JPG, PNG or WebP, at least 100 pixels on each side and under 20 MB (export HEIC as JPG); processing is capped at 2400 pixels on the longest side. Room photos must be under 30 MB and at least 120 pixels on each side.
-- **Optional Aquarium sharing (Supabase)**: no drawing is sent to Supabase until you choose **Share aquarium → Share my fish**. Original photographs are never uploaded — only the processed 1000 × 640 WebP texture (up to 512 KB) and fish metadata are stored. The viewing link's secret stays in the URL fragment, away from normal server request logs. Anyone given that link can connect a viewing device, so treat it as an invitation. Viewers connect with anonymous sessions and cannot edit shared fish. Zoo and Christmas creations are never uploaded. Choosing **Use my local aquarium** stops syncing on this browser without deleting cloud copies or revoking connected viewers.
+- **Optional sharing (Supabase)**: no drawing is sent to Supabase until you choose **Share drawings → Share my drawings**, which shares your Aquarium, Zoo and Christmas drawings together. Original photographs are never uploaded — only the processed 1000 × 640 texture (up to 512 KB) and the drawing's name, artist and type are stored. The viewing link's secret stays in the URL fragment, away from normal server request logs. Anyone given that link can connect a viewing device, so treat it as an invitation. Viewers connect with anonymous sessions and cannot edit shared drawings. If you started sharing when only Aquarium drawings were included, Zoo and Christmas stay on your device until you choose **Share Zoo and Christmas too**. Choosing **Use my own drawings** stops syncing on this browser without deleting cloud copies or revoking connected viewers.
 - **Optional My Room mapping (Google Gemini)**: both starter rooms and **Play with a simple floor** stay completely on the device. Choosing **Map my room** (or **Gemini key** in the header) prompts once and saves your key in this device's `localStorage` (or uses `GEMINI_API_KEY` from `.env.local` in local development). Photos are sent directly to Google Gemini with `x-goog-api-key` for depth, surface normals and object layers, and the resulting maps are saved in IndexedDB so reopening the room reuses them.
 
 See [docs/sharing-and-privacy.md](docs/sharing-and-privacy.md) for the full Supabase setup steps, row-level security design and room-mapping details.
@@ -138,7 +138,7 @@ Install WebKit and Firefox for Playwright once with `npx playwright install webk
 
 ### Optional environment variables
 
-Copy [`.env.example`](.env.example) to `.env.local` if you want Aquarium cloud sharing or a local dev Gemini key:
+Copy [`.env.example`](.env.example) to `.env.local` if you want cloud sharing or a local dev Gemini key:
 
 ```dotenv
 VITE_SUPABASE_URL=https://YOUR-PROJECT.supabase.co

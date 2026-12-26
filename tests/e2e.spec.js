@@ -99,14 +99,11 @@ test('world navigation and guides stay in context at phone width',async({page})=
   const views=page.getByRole('navigation',{name:`${world} views`});
   await expect(views.getByRole('button')).toHaveText(['Explore','Colouring sheets','Collection']);
   await expect(views.getByRole('button',{name:'Explore'})).toHaveAttribute('aria-current','page');
-  const share=page.getByRole('button',{name:'Share aquarium',exact:true});
-  await expect(share).toHaveCount(world==='Aquarium'?1:0);
-  if(world==='Aquarium'){
-   await share.click();
-   await expect(page.getByRole('dialog',{name:'Share your aquarium'})).toBeVisible();
-   await page.keyboard.press('Escape');
-   await expect(share).toBeFocused();
-  }
+  const share=page.getByRole('button',{name:'Share drawings',exact:true});
+  await share.click();
+  await expect(page.getByRole('dialog',{name:'Share your drawings'})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(share).toBeFocused();
   const guide=page.getByRole('button',{name:`${world} guide`});
   await guide.click();
   const dialog=page.getByRole('dialog',{name:`${world} guide`});

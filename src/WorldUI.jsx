@@ -69,12 +69,12 @@ export function WorldGuide({world, shared, viewer, onClose, onSheets}) {
         <h3>Colour a sheet</h3><p>Print a sheet and keep the four corner markers clear, or draw on screen.</p>
       </div></div>
       <div className="guide-step"><span className="step-icon mint"><Upload size={22}/></span><div>
-        <h3>Bring it to life</h3><p>{viewer ? 'To add a fish, open sharing and choose Use my local aquarium.' : `Upload a well-lit photo of the whole sheet. ${arrival}`}</p>
+        <h3>Bring it to life</h3><p>{viewer ? 'To add a drawing, open sharing and choose Use my own drawings.' : `Upload a well-lit photo of the whole sheet. ${arrival}`}</p>
       </div></div>
       <div className="guide-step"><span className="step-icon lavender"><Compass size={22}/></span><div>
         <h3>Explore</h3><p>{patrol}</p>
       </div></div>
-      <p className="guide-privacy">{viewer ? 'You’re viewing a shared aquarium.' : shared ? 'Aquarium creations also sync online while sharing is on.' : 'Drawings are saved in this browser.'}</p>
+      <p className="guide-privacy">{viewer ? 'You’re viewing shared drawings.' : shared ? 'Your drawings also sync online while sharing is on.' : 'Drawings are saved in this browser.'}</p>
       <button className="primary dark" onClick={onSheets}>Find a colouring sheet <ArrowRight size={17}/></button>
     </section>
   </div>;

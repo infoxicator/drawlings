@@ -43,7 +43,7 @@ function App(){
  const [toast,setToast]=useState('');
  const stage=useRef(null),toastTimer=useRef(null),feedTimer=useRef(null),audio=useRef(null),ocean=useRef(null);
  const oceanCustomFish=useMemo(()=>customFish.filter(f=>TYPES[f.type]&&!TYPES[f.type].habitat),[customFish]);
- const sharing=useSharing(oceanCustomFish,loaded);
+ const sharing=useSharing(loaded);
  const activeCustomFish=sharing.isViewer?sharing.sharedFish:oceanCustomFish;
  const fish=useMemo(()=>[...activeCustomFish,...SAMPLE_FISH].filter(f=>TYPES[f.type]&&!TYPES[f.type].habitat&&!hidden.includes(f.id)),[activeCustomFish,hidden]);const selected=fish.find(f=>f.id===detail);
  const notify=message=>{setToast(message);clearTimeout(toastTimer.current);toastTimer.current=setTimeout(()=>setToast(''),5500);};
@@ -112,7 +112,8 @@ function App(){
 
  const displayed = fish.filter(f => filter === 'all' || (filter === 'mine' ? !f.id.startsWith('sample-') : f.id.startsWith('sample-')));
  const Edition = {zoo:ZooEdition, christmas:ChristmasEdition, room:RoomEdition}[world];
- const shareLabel = sharing.connection ? sharingStatus(sharing) : 'Share aquarium';
+ const shareLabel = sharing.connection ? sharingStatus(sharing) : 'Share drawings';
+ const shareButton = <button className="share-aquarium-button" aria-label={shareLabel} title={shareLabel} onClick={event => {rememberDialogTrigger(event);setShareOpen(true);}}><Share2 size={17}/><span>{shareLabel}</span></button>;
 
  return <>
   <div className="app-shell" data-world={world} inert={modalOpen || undefined}>
@@ -131,7 +132,7 @@ function App(){
     <h1 className="sr-only">{WORLDS[world].label}</h1>
     {world === 'aquarium' ? <>
      <WorldToolbar world={world} view={view} onView={setView} onGuide={openGuide} onCreate={sharing.isViewer ? undefined : openCreator} createDisabled={!loaded}>
-      <button className="share-aquarium-button" aria-label={shareLabel} title={shareLabel} onClick={event => {rememberDialogTrigger(event);setShareOpen(true);}}><Share2 size={17}/><span>{shareLabel}</span></button>
+      {shareButton}
      </WorldToolbar>
      {view === 'scene' && <section ref={stage} className="aquarium-stage" aria-label="Aquarium reef">
       <Aquarium fish={fish} suspended={modalOpen} arrivalId={arrivalId} onArrivalStarted={() => setArrivalId(null)} paused={paused} feedSignal={feedSignal} onTap={() => setPaused(false)} controlRef={ocean}/>
@@ -153,7 +154,7 @@ function App(){
        </button>)}</div>}
      </section>}
     </> : <EditionBoundary key={world} world={world}>
-     <Edition notify={notify} tab={view} setTab={setView} guideOpen={guide} onGuide={openGuide}/>
+     <Edition notify={notify} tab={view} setTab={setView} guideOpen={guide||shareOpen} onGuide={openGuide} sharing={sharing} shareButton={shareButton}/>
     </EditionBoundary>}
    </main>
   </div>
@@ -170,13 +171,13 @@ function App(){
      {(!sharing.isViewer || selected.id.startsWith('sample-')) && <button className="text-button danger" onClick={() => setConfirmRemove(true)}><Trash2 size={16}/> Remove fish</button>}
     </div>
     {confirmRemove && <div className="delete-confirm">
-     <p>Remove {selected.name} from the aquarium?{!selected.id.startsWith('sample-') && (sharing.ownerAquarium ? ' It will also be removed from the shared aquarium.' : ' Its saved drawing will be deleted.')}</p>
+     <p>Remove {selected.name} from the aquarium?{!selected.id.startsWith('sample-') && (sharing.ownerAquarium ? ' It will also be removed from your shared drawings.' : ' Its saved drawing will be deleted.')}</p>
      <button className="outline-button" onClick={() => setConfirmRemove(false)}>Keep fish</button>
      <button className="danger-button" onClick={() => erase(selected)}>Remove fish</button>
     </div>}
    </section>
   </div>}
-  {guide && <WorldGuide world={world} shared={world === 'aquarium' && !!sharing.ownerAquarium} viewer={world === 'aquarium' && sharing.isViewer}
+  {guide && <WorldGuide world={world} shared={world !== 'room' && !!(world === 'aquarium' ? sharing.ownerAquarium : sharing.ownerWorlds)} viewer={world !== 'room' && sharing.isViewer}
    onClose={() => setGuide(false)} onSheets={() => {setGuide(false);setView('templates');}}/>}
   {shareOpen && <Sharing sharing={sharing} onClose={() => setShareOpen(false)} notify={notify} loaded={loaded}/>}
   {toast && <div className="toast" role="status"><Check size={17}/>{toast}<button aria-label="Dismiss notification" onClick={() => setToast('')}><X size={16}/></button></div>}

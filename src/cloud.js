@@ -30,19 +30,28 @@ export async function createSharedAquarium(connection){
 }
 async function owner(connection){
  const api=await supabase(),session=unwrap(await api.auth.getSession()).session;
- if(!session)throw new Error('This browser has lost its sharing session. Your local fish are safe.');
+ if(!session)throw new Error('This browser has lost its sharing session. Your local drawings are safe.');
  const aquarium=unwrap(await api.from('ocean_aquariums').select('owner_id').eq('id',connection.id).single());
- if(aquarium.owner_id!==session.user.id)throw new Error('This browser no longer has editing access. Your local fish are safe.');
+ if(aquarium.owner_id!==session.user.id)throw new Error('This browser no longer has editing access. Your local drawings are safe.');
  return session.user.id;
 }
 // Compress only the cloud copy. The original PNG remains in IndexedDB.
 export async function cloudArtwork(artwork){
  const image=await new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(drawingError('A saved drawing could not be read.'));img.src=artwork;});
  const canvas=document.createElement('canvas');canvas.width=1000;canvas.height=640;
- canvas.getContext('2d').drawImage(image,0,0,1000,640);
+ const context=canvas.getContext('2d');context.drawImage(image,0,0,1000,640);
+ const encode=(type,quality)=>new Promise(resolve=>canvas.toBlob(resolve,type,quality));
+ const fits=blob=>blob&&blob.size<=512*1024;
  for(const quality of [.9,.8,.65,.5]){
-  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',quality));
-  if(blob&&blob.size<=512*1024)return blob;
+  const blob=await encode('image/webp',quality);
+  if(fits(blob))return blob;
+  if(blob?.type!=='image/webp')break;
+ }
+ // Safari cannot write WebP and returns a PNG, which is too large for photographed sheets.
+ context.globalCompositeOperation='destination-over';context.fillStyle='white';context.fillRect(0,0,1000,640);
+ for(const quality of [.9,.8,.65,.5]){
+  const blob=await encode('image/jpeg',quality);
+  if(fits(blob))return blob;
  }
  throw drawingError('This drawing is too large to share. It is still saved on this device.');
 }
@@ -61,6 +70,7 @@ export async function applyOperation(connection,op){
  unwrap(await api.from('ocean_fish').upsert({
   aquarium_id:connection.id,id:f.id,name:f.name.slice(0,24),artist:(f.artist||'').slice(0,24),type:f.type,
   template_version:f.templateVersion||null,legacy_model:f.legacyModel||null,
+  model_version:f.modelVersion??null,template_lines:f.templateLines??null,
   created_at:f.createdAt||Date.now(),artwork_path:path,revision:op.version,
  },{onConflict:'aquarium_id,id'}));
 }
@@ -71,5 +81,5 @@ export async function sharedCatalogue(connection){
 function blobDataURL(blob){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('Could not save a shared drawing.'));reader.readAsDataURL(blob);});}
 export async function downloadSharedFish(row){
  const api=await supabase(),blob=unwrap(await api.storage.from(ARTWORK_BUCKET).download(row.artwork_path));
- return {id:row.id,name:row.name,artist:row.artist,type:row.type,templateVersion:row.template_version,legacyModel:row.legacy_model||undefined,createdAt:row.created_at,revision:row.revision,artwork:await blobDataURL(blob)};
+ return {id:row.id,name:row.name,artist:row.artist,type:row.type,templateVersion:row.template_version,legacyModel:row.legacy_model||undefined,modelVersion:row.model_version??undefined,templateLines:row.template_lines??undefined,createdAt:row.created_at,revision:row.revision,artwork:await blobDataURL(blob)};
 }

@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {cloudConfigured,cloudProject,createSharedAquarium,applyOperation,isDrawingError,sharedCatalogue,downloadSharedFish} from './cloud.js';
-import {loadQueue,queueFish,queueRemovals,acknowledgeOperation,loadSharedFish,saveSharedFish} from './storage.js';
+import {TYPES} from './artCatalogue.js';
+import {loadFish,loadQueue,queueFish,queueRemovals,acknowledgeOperation,loadSharedFish,saveSharedFish} from './storage.js';
 import {makeShareLink,newShareToken,parseShareLink} from './shareLinks.js';
 
 const ACTIVE='little-ocean-sharing',OWNER='little-ocean-share-owner';
@@ -16,15 +17,18 @@ function initialConnection(){
  const link=parseShareLink(location.href);
  return link?connectionFor(link):read(ACTIVE);
 }
+// Connections made before Zoo and Christmas could be shared keep to Aquarium
+// drawings until their owner chooses to include the other worlds.
+async function drawingsToShare(connection){return (await loadFish()).filter(f=>connection.allWorlds||TYPES[f.type]);}
 function remember(connection){if(connection)localStorage.setItem(ACTIVE,JSON.stringify(connection));else localStorage.removeItem(ACTIVE);}
 
-export default function useSharing(localFish,localLoaded){
+export default function useSharing(localLoaded){
  const [connection,setConnection]=useState(initialConnection),[sharedFish,setSharedFish]=useState([]),[status,setStatus]=useState('idle'),[error,setError]=useState(''),[pending,setPending]=useState(0);
- const current=useRef(connection),fishRef=useRef(localFish),cache=useRef([]),running=useRef(false),again=useRef(false),mounted=useRef(true),loaded=useRef(localLoaded);
- current.current=connection;fishRef.current=localFish;loaded.current=localLoaded;
+ const current=useRef(connection),cache=useRef([]),running=useRef(false),again=useRef(false),mounted=useRef(true),loaded=useRef(localLoaded);
+ current.current=connection;loaded.current=localLoaded;
  useEffect(()=>()=>{mounted.current=false;},[]);
  useEffect(()=>{
-  if(connection)try{remember(connection);}catch{setError('This browser could not remember the shared aquarium. Keep the viewing link to open it again.');}
+  if(connection)try{remember(connection);}catch{setError('This browser could not remember the shared drawings. Keep the viewing link to open it again.');}
  },[connection]);
  function connect(next){remember(next);current.current=next;setConnection(next);setError('');setStatus('idle');setPending(0);}
  function updateOwner(next){localStorage.setItem(OWNER,JSON.stringify(next));if(current.current?.id===next.id&&current.current.mode==='owner'){remember(next);current.current=next;setConnection(next);}}
@@ -42,14 +46,14 @@ export default function useSharing(localFish,localLoaded){
     if(!active.provisioned){await createSharedAquarium(active);active.provisioned=true;active.project=cloudProject;if(stillActive())updateOwner({...active});}
     if(!stillActive())return;
     if(active.upload){
-     await queueFish(active.id,fishRef.current);
+     await queueFish(active.id,await drawingsToShare(active));
      active.upload=false;updateOwner({...active});
     }
     if(active.reconcile){
      const remote=await sharedCatalogue(active);
      // Resuming is an explicit request to publish this device's current collection.
      if(!stillActive())return;
-     const ids=new Set(fishRef.current.map(f=>f.id));
+     const ids=new Set((await drawingsToShare(active)).map(f=>f.id));
      await queueRemovals(active.id,remote.fish.filter(f=>!ids.has(f.id)).map(f=>f.id));
      active.reconcile=false;updateOwner({...active});
     }
@@ -76,7 +80,7 @@ export default function useSharing(localFish,localLoaded){
     const changed=next.length!==cache.current.length||next.some((f,i)=>f.id!==cache.current[i]?.id||f.revision!==cache.current[i]?.revision);
     if(changed){cache.current=next;setSharedFish(next);}
     try{if(changed)await saveSharedFish(active.id,next);setStatus('synced');}
-    catch{setStatus('synced');setError('This browser could not keep an offline copy of the shared fish.');}
+    catch{setStatus('synced');setError('This browser could not keep an offline copy of the shared drawings.');}
    }
   }catch(e){if(stillActive()){setStatus('waiting');setError(e.message||'Sharing is unavailable. We will try again.');}}
   finally{
@@ -104,17 +108,19 @@ export default function useSharing(localFish,localLoaded){
   window.addEventListener('hashchange',open);return()=>window.removeEventListener('hashchange',open);
  },[]);
  async function start(){
-  if(!localLoaded)throw new Error('Please wait for your saved fish to load.');
+  if(!localLoaded)throw new Error('Please wait for your saved drawings to load.');
   if(!cloudConfigured)throw new Error('Sharing is not available yet. Your drawings are still saved on this device.');
-  const next={...(read(OWNER)||{id:crypto.randomUUID(),token:newShareToken(),mode:'owner'}),provisioned:false,reconcile:true};
+  const next={...(read(OWNER)||{id:crypto.randomUUID(),token:newShareToken(),mode:'owner'}),provisioned:false,reconcile:true,allWorlds:true};
   // Persist the identity before network requests, so failed setup can resume safely.
   localStorage.setItem(OWNER,JSON.stringify(next));
-  await queueFish(next.id,fishRef.current);connect(next);void refresh();
+  await queueFish(next.id,await drawingsToShare(next));connect(next);void refresh();
  }
- function join(value){const next=parseShareLink(value);if(!next)throw new Error('Please enter a complete aquarium viewing link.');connect(connectionFor(next));void refresh();}
+ function join(value){const next=parseShareLink(value);if(!next)throw new Error('Please enter a complete viewing link.');connect(connectionFor(next));void refresh();}
  function leave(){connect(null);cache.current=[];setSharedFish([]);if(parseShareLink(location.href)){const url=new URL(location.href);url.hash='';history.replaceState(null,'',url);}}
  return {configured:cloudConfigured,connection,sharedFish,status,error,pending,start,join,leave,refresh,
   ownerAquarium:connection?.mode==='owner'?connection.id:undefined,
+  // Set only once the owner has chosen to share Zoo and Christmas drawings.
+  ownerWorlds:connection?.mode==='owner'&&connection.allWorlds?connection.id:undefined,
   isViewer:connection?.mode==='viewer',
   link:connection&&makeShareLink(connection,location.href),
  };

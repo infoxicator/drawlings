@@ -10,7 +10,7 @@ import FishArt from './Art.jsx';
 import {ALL_TYPES as TYPES} from './artCatalogue.js';
 import {loadFish,saveFish,removeFish} from './storage.js';
 import {createAnimalSamples} from './animalSamples.js';
-export default function ZooPage({notify,habitat='zoo',createScene,savedOutline,rewardsLayer,tab,setTab,guideOpen,onGuide}){
+export default function ZooPage({notify,habitat='zoo',createScene,savedOutline,rewardsLayer,tab,setTab,guideOpen,onGuide,sharing,shareButton}){
  const christmas=habitat==='christmas',title=christmas?'the snowy village':'the zoo';
  const types=useMemo(()=>Object.entries(TYPES).filter(([,t])=>t.habitat===habitat),[habitat]);
  const samples=useMemo(()=>createAnimalSamples(habitat,types),[types,habitat]);
@@ -73,7 +73,7 @@ export default function ZooPage({notify,habitat='zoo',createScene,savedOutline,r
    }
   };
  },[christmas,safariSound,tab]);
- const animals=useMemo(()=>[...custom,...samples].filter(a=>!hidden.includes(a.id)),[custom,hidden,samples]);
+ const animals=useMemo(()=>[...(sharing.isViewer?sharing.sharedFish.filter(a=>TYPES[a.type]?.habitat===habitat):custom),...samples].filter(a=>!hidden.includes(a.id)),[custom,hidden,samples,sharing.isViewer,sharing.sharedFish,habitat]);
  useEffect(()=>{let alive=true;loadFish().then(list=>{if(alive)setCustom(list.filter(f=>TYPES[f.type]?.habitat===habitat));}).catch(()=>notify('Saved friends could not be loaded.')).finally(()=>{if(alive)setLoaded(true);});return()=>{alive=false;};},[]);
  const modalOpen=!!(creator||detail);
  const rememberDialogTrigger=useDialog(modalOpen,()=>{setCreator(null);setDetail(null);});
@@ -81,8 +81,8 @@ export default function ZooPage({notify,habitat='zoo',createScene,savedOutline,r
   rememberDialogTrigger(event);
   setCreator({initialType});
  }
- async function release(a){await saveFish(a);setCustom(v=>[a,...v]);setArrival(a.id);setCreator(null);setTab('scene');setPaused(false);notify(`${a.name} is exploring ${title}!`);}
- async function remove(a){try{if(a.id.startsWith(habitat+'-sample-')){const next=[...hidden,a.id];localStorage.setItem(hiddenKey,JSON.stringify(next));setHidden(next);}else{await removeFish(a.id);setCustom(v=>v.filter(x=>x.id!==a.id));}setDetail(null);}catch{notify('Couldn’t remove this animal. Please try again.');}}
+ async function release(a){if(sharing.isViewer)return;await saveFish(a,sharing.ownerWorlds);if(sharing.ownerWorlds)void sharing.refresh();setCustom(v=>[a,...v]);setArrival(a.id);setCreator(null);setTab('scene');setPaused(false);notify(`${a.name} is exploring ${title}!`);}
+ async function remove(a){try{if(a.id.startsWith(habitat+'-sample-')){const next=[...hidden,a.id];localStorage.setItem(hiddenKey,JSON.stringify(next));setHidden(next);}else{if(sharing.isViewer)return;await removeFish(a.id,sharing.ownerWorlds);if(sharing.ownerWorlds)void sharing.refresh();setCustom(v=>v.filter(x=>x.id!==a.id));}setDetail(null);}catch{notify('Couldn’t remove this animal. Please try again.');}}
  async function capture(){
   const scene=engine.current;if(!scene)return;
   try{
@@ -96,7 +96,7 @@ export default function ZooPage({notify,habitat='zoo',createScene,savedOutline,r
  const blocked=modalOpen||guideOpen;
  return <div className={christmas?'zoo-page christmas-page':'zoo-page'}>
   <div inert={modalOpen||undefined}>
-   <WorldToolbar world={habitat} view={tab} onView={setTab} onGuide={onGuide} onCreate={openCreator} createDisabled={!loaded}/>
+   <WorldToolbar world={habitat} view={tab} onView={setTab} onGuide={onGuide} onCreate={sharing.isViewer?undefined:openCreator} createDisabled={!loaded}>{shareButton}</WorldToolbar>
    {tab==='scene'&&<section ref={stage} className="aquarium-stage zoo-stage" aria-label={christmas?'Snowy village':'Zoo meadow'}>
     <Zoo createScene={createScene} world={habitat} habitatLabel={title} fish={animals} suspended={blocked} paused={paused} feedSignal={feed} arrivalId={arrival} onArrivalStarted={id=>setArrival(current=>current===id?null:current)} controlRef={engine} onPreparation={setPreparing} onTap={()=>setPaused(false)}/>
     <PatrolControls RewardsLayer={rewardsLayer} preparing={christmas&&preparing} safari={!christmas} christmas={christmas} stageRef={stage}
@@ -105,7 +105,7 @@ export default function ZooPage({notify,habitat='zoo',createScene,savedOutline,r
      feed={{Icon:christmas?Gift:Leaf,label:christmas?'Gather for treats':'Feed animals',onClick:()=>{setFeed(value=>value+1);setPaused(false);}}}
      onCapture={capture} audio={christmas?{enabled:safariSound,onToggle:toggleSafariSound,muteLabel:'Mute winter chimes',playLabel:'Play winter chimes'}:null} notify={notify}/>
    </section>}
-   {tab==='templates'&&<ColouringSheets world={habitat} types={types} onCreate={loaded?openCreator:undefined} notify={notify}/>}
+   {tab==='templates'&&<ColouringSheets world={habitat} types={types} onCreate={loaded&&!sharing.isViewer?openCreator:undefined} notify={notify}/>}
    {tab==='collection'&&<section aria-label={christmas?'Christmas collection':'Zoo collection'}>
     {!loaded?<p className="empty-state" role="status">Loading collection…</p>:!animals.length?<p className="empty-state">{christmas?'No friends yet':'No animals yet'}</p>:
      <div className="fish-grid">{animals.map((a,i)=><button key={a.id} className={`collection-card tone-${i%6}`} onClick={event=>{rememberDialogTrigger(event);setDetail(a);}}>
@@ -114,7 +114,7 @@ export default function ZooPage({notify,habitat='zoo',createScene,savedOutline,r
      </button>)}</div>}
    </section>}
   </div>
-  {creator&&<ZooCreator habitat={habitat} createScene={createScene} initialType={creator.initialType} onSheets={()=>{setCreator(null);setTab('templates');}} onClose={()=>setCreator(null)} onRelease={release}/>}
+  {creator&&<ZooCreator habitat={habitat} createScene={createScene} initialType={creator.initialType} onSheets={()=>{setCreator(null);setTab('templates');}} onClose={()=>setCreator(null)} onRelease={release} shared={!!sharing.ownerWorlds}/>}
   {detail&&<div className="modal-backdrop" onClick={event=>{if(event.target===event.currentTarget)setDetail(null);}}>
    <section className="detail-modal" role="dialog" aria-modal="true" aria-labelledby="animal-detail-title">
     <button className="close-button" aria-label={christmas?'Close friend details':'Close animal details'} onClick={()=>setDetail(null)}><X size={20}/></button>
@@ -122,7 +122,7 @@ export default function ZooPage({notify,habitat='zoo',createScene,savedOutline,r
     <h2 id="animal-detail-title">Hello, {detail.name}!</h2><p>{TYPES[detail.type].label}</p>
     <div className="detail-actions">
      {detail.artwork&&<a className="outline-button" href={detail.artwork} download={`${detail.name}-drawing.png`}><Download size={16}/> Save drawing</a>}
-     <button className="text-button danger" onClick={()=>remove(detail)}><Trash2 size={15}/> {christmas?'Remove friend':'Remove animal'}</button>
+     {(!sharing.isViewer||detail.id.startsWith(habitat+'-sample-'))&&<button className="text-button danger" onClick={()=>remove(detail)}><Trash2 size={15}/> {christmas?'Remove friend':'Remove animal'}</button>}
     </div>
    </section>
   </div>}

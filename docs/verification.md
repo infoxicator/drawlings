@@ -17,7 +17,7 @@ npm run test:sleigh-perf
   ```
 
   The browser suite uploads photographed coloured sheets with handwriting, saves and reloads drawings, checks transferred ink on rendered 3D models, exercises keyboard, touch and simulated controller play (`tests/gamepad.e2e.spec.js`), and verifies reduced motion, focus, first-tap audio, WebGL restoration and saved picture pixels. Legacy QR regressions live in `tests/e2e.spec.js`; marker fitting and photo fixtures live in `tests/markers.test.js`, `tests/fixtures/markerPhotos.js` and `tests/markers.e2e.spec.js`.
-- **Live Supabase sharing tests**: when the server uses a configured test Supabase project and `OCEAN_LIVE_TESTS=1` is set, the suite includes live Aquarium sharing tests (`OCEAN_LIVE_TESTS=1 npx playwright test tests/sharing.e2e.spec.js`).
+- **Live Supabase sharing tests**: when the server uses a configured test Supabase project and `OCEAN_LIVE_TESTS=1` is set, the suite includes live sharing tests (`OCEAN_LIVE_TESTS=1 npx playwright test tests/sharing.e2e.spec.js`).
 - **`npm run test:sleigh-perf`**: builds the production bundle and runs `scripts/christmas/departure_budget.mjs`.
 
 ## Aquarium model and motion review

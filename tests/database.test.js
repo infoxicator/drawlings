@@ -1,6 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {readFile,readdir} from 'node:fs/promises';
+import '../src/fish.js';
+import {ALL_TYPES} from '../src/artCatalogue.js';
 import {PGlite} from '@electric-sql/pglite';
 
 const owner='11111111-1111-4111-8111-111111111111',viewer='22222222-2222-4222-8222-222222222222',stranger='33333333-3333-4333-8333-333333333333';
@@ -27,7 +29,8 @@ test('Supabase policies isolate aquariums, authorize linked viewers, and keep vi
     $$ select (string_to_array(name,'/'))[1:array_length(string_to_array(name,'/'),1)-1] $$;
    insert into auth.users values ('${owner}'),('${viewer}'),('${stranger}');
   `);
-  await db.exec(await readFile(new URL('../supabase/migrations/202610070001_shared_aquariums.sql',import.meta.url),'utf8'));
+  const migrations=new URL('../supabase/migrations/',import.meta.url);
+  for(const file of (await readdir(migrations)).filter(name=>name.endsWith('.sql')).sort())await db.exec(await readFile(new URL(file,migrations),'utf8'));
   const as=async(user,fn)=>{
    await db.exec(`set role authenticated; set request.jwt.claim.sub='${user}';`);
    try{return await fn();}finally{await db.exec('reset role; reset request.jwt.claim.sub;');}
@@ -38,6 +41,13 @@ test('Supabase policies isolate aquariums, authorize linked viewers, and keep vi
    await db.query('select public.create_ocean_aquarium($1,$2)',[aquarium,token]);
    await db.query(`insert into public.ocean_fish(aquarium_id,id,name,type,created_at,artwork_path,revision) values ($1,'fish-1','Bubbles','puffer',1,$2,gen_random_uuid())`,[aquarium,artwork]);
    await db.query(`insert into storage.objects(bucket_id,name) values ('ocean-artwork',$1)`,[artwork]);
+  });
+  // Every world's drawings can be shared; anything else is refused.
+  await as(owner,async()=>{
+   const add=type=>db.query(`insert into public.ocean_fish(aquarium_id,id,name,type,created_at,artwork_path,revision,model_version,template_lines) values ($1,$2,'Friend',$3,1,$4,gen_random_uuid(),2,false)`,[aquarium,type,type,`${owner}/${aquarium}/${type}.webp`]);
+   for(const type of Object.keys(ALL_TYPES))await add(type);
+   await assert.rejects(add('dragon'),/ocean_fish_type_check/);
+   await db.query("delete from ocean_fish where id<>'fish-1'");
   });
   assert.equal((await db.query("select public from storage.buckets where id='ocean-artwork'")).rows[0].public,false);
   await as(stranger,async()=>{
