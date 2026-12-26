@@ -27,6 +27,7 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
   const depthPad=useRef(null),depthSource=useRef(null);
   const padSteers=useRef(false),latestView=useRef(null);
   const beacon=useRef(null),marker=useRef(null),distance=useRef(null),thumb=useRef(null),launch=useRef(null),stickPointer=useRef(null),attempt=useRef(0);
+  const boostBtn=useRef(null),snackBtn=useRef(null);
   const [rewards,setRewards]=useState([]),rewardId=useRef(0),wallet=useRef(null),overlay=useRef(null);
   const flightScores=useRef(null),coinScore=useRef(null),gateScore=useRef(null),scoreEffects=useRef(new Map());
   const compact=christmas&&controlRef.current?.state.renderer.domElement.parentElement?.dataset.winterQuality==='2';
@@ -130,6 +131,22 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
   useEffect(()=>{if(blocked&&active)leave(false);},[blocked,active,leave]);
   const docked=view?.phase==='dock',home=view?.phase==='return';
   useEffect(()=>{if(docked)resetPointerControls();},[docked,resetPointerControls]);
+  const nudgeControl=useCallback(element=>{
+    if(!element||compact||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    element.animate?.([
+      {transform:'translateX(0)'},{transform:'translateX(-4px)',offset:.25},
+      {transform:'translateX(4px)',offset:.55},{transform:'translateX(-2px)',offset:.8},{transform:'translateX(0)'}
+    ],{duration:170,easing:'ease-out'});
+  },[compact]);
+  useEffect(()=>{if(view?.refuseBoost)nudgeControl(boostBtn.current);},[view?.refuseBoost,nudgeControl]);
+  useEffect(()=>{if(view?.refuseSnack)nudgeControl(snackBtn.current);},[view?.refuseSnack,nudgeControl]);
+  function pressActionGroup(e){
+    if(e.button!==0||!boostBtn.current?.disabled)return;
+    const rect=boostBtn.current.getBoundingClientRect();
+    if(e.clientX>=rect.left&&e.clientX<=rect.right&&e.clientY>=rect.top&&e.clientY<=rect.bottom){
+      engine()?.boost();
+    }
+  }
   useEffect(()=>()=>{
     attempt.current++;
   },[]);
@@ -333,12 +350,12 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
           <span className="helm-tick north"/><span className="helm-tick east"/><span className="helm-tick south"/><span className="helm-tick west"/><span className="helm-thumb" ref={thumb}><ArrowUp size={28}/></span>
         </button></div>
         <div className="pilot-actions">
-          <div className="action-group">
-            <button className={'boost '+(view.boost?'cooling':'')} disabled={!!view.boost} onClick={()=>engine()?.boost()}>
+          <div className="action-group" onPointerDown={pressActionGroup}>
+            <button ref={boostBtn} className={'boost '+(view.boost?'cooling':'')} disabled={!!view.boost} onClick={()=>engine()?.boost()}>
               <ChevronsUp size={26}/>{view.boost?view.boost+'s':'Boost'}
             </button>
             {home?<button key="dock" className="snack" onClick={()=>engine()?.guide()}><Compass size={29}/><span>{safari?'Park':'Dock'}</span></button>:
-              <button key="snack" className={'snack '+(view.range?'in-range':'')} data-hold="snack"
+              <button ref={snackBtn} key="snack" className={'snack '+(view.range?'in-range':'')} data-hold="snack"
                 onPointerDown={pressSnack} onPointerUp={releaseSnack} onPointerCancel={releaseSnack} onLostPointerCapture={releaseSnack}
                 onKeyDown={snackKey} onKeyUp={snackKey} onBlur={()=>setSnackHeld('keyboard',false)} onClick={clickSnack}>
                 {christmas?<CandyCane size={29}/>:<Utensils size={29}/>}<span>{christmas?'Feed':'Snack'}</span>

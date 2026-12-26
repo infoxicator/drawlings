@@ -3,6 +3,8 @@ import {crossedPatrolGate} from './patrolGate.js';
 import {diveLighting,coinInstances,supplyBuoy,bubbleGate} from './diveScenery.js';
 import {EQUIPMENT,loadLog,saveLog} from './diveProgress.js';
 import {SAFARI_CRUISE_SPEED,SAFARI_UPGRADED_SPEED} from './safariCourse.js';
+import {PATROL_FEEL} from './patrolTuning.js';
+import {createActionBuffer,createAxisTracker,createRangeGrace,pickupPullRange,shouldEmitRefusal,stepCameraLens,stepTurnLookAhead} from './patrolFeel.js';
 
 import {createBuddy} from './diveBuddy.js';
 
@@ -13,11 +15,17 @@ const ease=(dt,rate)=>1-Math.exp(-dt*rate);
 const FOOD_CAPACITY=24,FOOD_REPEAT=.14;
 const DEPTH_SPEED=2.3,DEPTH_TAP=.18;
 
-export function createPatrol({scene,renderer,aspect,model,hatchling,residents,celebrate,onChange,onTrack,onReward,cue,safari}){
+export function createPatrol({scene,renderer,aspect,model,hatchling,residents,celebrate,onChange,onTrack,onReward,cue,safari,reducedMotion}){
   const root=new THREE.Group(),vehicle=new THREE.Group(),hull=safari?.car.group??model.clone(true);
   root.add(vehicle);vehicle.add(hull);scene.add(root);
+  const motionQuery=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
+  let prefersReduced=!!motionQuery?.matches;
+  const syncMotion=()=>{prefersReduced=!!motionQuery?.matches;};
+  motionQuery?.addEventListener?.('change',syncMotion);
+  const isReducedMotion=()=>typeof reducedMotion==='function'?reducedMotion():prefersReduced;
+  const baseFov=safari?PATROL_FEEL.safariBaseFovDeg:PATROL_FEEL.submarineBaseFovDeg;
   const lights=safari?null:diveLighting(scene,root,renderer);
-  const camera=new THREE.PerspectiveCamera(safari?65:58,aspect,.08,safari?145:110);
+  const camera=new THREE.PerspectiveCamera(baseFov,aspect,.08,safari?145:110);
   const props=['Impeller_L','Impeller_R'].map(name=>hull.getObjectByName(name));
   const dock=safari?.station??supplyBuoy();
   if(safari)root.add(safari.road,safari.birds);
@@ -69,10 +77,16 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
   let burstUntil=0,boostDriveUntil=0,boostReady=0,ringAge=2,wakeIndex=0,wakeClock=0,earned=0;
   let message='',until=0,lastUI=null,comboUntil=0;
   let snackHeld=false,nextBurst=0,carSteering=0,offTrail=false;
-  let snackRangeUntil=0,snackRangeTarget=null;
   let lastStop=null;
+  const horizontalAxis=createAxisTracker(['a','ArrowLeft'],['d','ArrowRight']);
+  const throttleAxis=createAxisTracker(['s','ArrowDown'],['w','ArrowUp']);
+  const depthAxis=createAxisTracker(['q'],['e']);
+  const boostBuffer=createActionBuffer(),snackBuffer=createActionBuffer(),rangeGrace=createRangeGrace();
+  let refuseBoost=0,lastRefusalAt=-Infinity,cameraLead=0,cameraBoost=0;
+  function clearKeyAxes(){horizontalAxis.clear();throttleAxis.clear();depthAxis.clear();}
   function foodRange(){return safari?(log.feeder?12:8.5):(log.feeder?8.4:4.6);}
   function residentId(resident){return resident?record(resident).id:null;}
+  function targetKey(){return target?residentId(target):'__school__';}
   function say(line){message=line;until=t+2.6;}
   function friends(){return residents().filter(f=>f.group.visible);}
   function selectFriend(){
@@ -99,16 +113,16 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
     return out.set(Math.min(10,scene.userData.patrolBounds*.8)*Math.sin(a),1.5+.48*Math.sin(2*a),-7+2.4*Math.cos(a));
   }
   function canReachSnack(distance){
-    const limit=foodRange();
-    // Keep a short window to tap while the car and animal cross the range line.
-    return distance<limit||(safari&&snackRangeTarget===target&&t<snackRangeUntil&&distance<limit+1);
+    const extra=safari?PATROL_FEEL.safariRangeGraceExtraMeters:PATROL_FEEL.submarineRangeGraceExtraMeters;
+    // Keep a short coyote window when crossing the snack range boundary in both Submarine and Safari.
+    return rangeGrace.canReach(t,targetKey(),distance,foodRange(),extra);
   }
   function publish(){
     const streak=Math.max(gateStreak,t<comboUntil?feedStreak:0);
     const view={phase,fed,quota,shells:log.shells,trips:log.trips,motor:log.motor,feeder:log.feeder,buddy:log.buddy,magnet:log.magnet,turbo:log.turbo,earned,streak,
       name:phase==='return'?(safari?'Ranger station':'Supply buoy'):(target?record(target).name:null)??(safari?'Meadow birds':'Silverside school'),range,pilot,offTrail,
       stop:phase==='feed'?safari?.stopName(target):null,
-      boost:Math.max(0,Math.ceil(boostReady-t)),message:t<until?message:''};
+      boost:Math.max(0,Math.ceil(boostReady-t)),refuseBoost,message:t<until?message:''};
     for(const key in view){
       if(view[key]===lastUI?.[key])continue;
       lastUI=view;onChange(view);break;
@@ -142,26 +156,38 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
     setOrientation(aim.sub(vehicle.position).normalize());if(safari)pitch=0;
     if(log.buddy)hatch();
     speed=0;verticalSpeed=0;depthStick=0;riseUntil=diveUntil=t;
-    velocity.set(0,0,0);keys.clear();helm=false;stick.set(0,0);comboUntil=0;feedStreak=0;coinStreak=0;coinStreakUntil=0;message='';
+    velocity.set(0,0,0);keys.clear();clearKeyAxes();helm=false;stick.set(0,0);comboUntil=0;feedStreak=0;coinStreak=0;coinStreakUntil=0;message='';
+    boostBuffer.clear();snackBuffer.clear();rangeGrace.clear();cameraLead=0;cameraBoost=0;
     resetTrailCourse();
     for(const b of bubbles)b.age=2;
     for(const shot of shots){shot.active=false;shot.recipient=null;}
-    food.count=0;snackHeld=false;nextBurst=t;snackRangeUntil=t;
-    ringAge=2;boostReady=t;burstUntil=t;boostDriveUntil=t;frameCamera(1);layGates();archBatch?.sync(gates,frustum);publish();
+    food.count=0;snackHeld=false;nextBurst=t;
+    ringAge=2;boostReady=t;burstUntil=t;boostDriveUntil=t;frameCamera(1,0,0,0);layGates();archBatch?.sync(gates,frustum);publish();
   }
   const frustum=new THREE.Frustum(),projection=new THREE.Matrix4(),coinBounds=new THREE.Sphere(V(),.38);
-  function frameCamera(blend){
+  function frameCamera(blend,dt=0,steerTurn=0,boostIntensity=0){
     // Over the starboard shoulder. Keep the horizon level as the vehicle banks.
+    const reduced=isReducedMotion();
+    const boostDelta=safari?PATROL_FEEL.safariBoostFovDeltaDeg:PATROL_FEEL.submarineBoostFovDeltaDeg;
+    const nextFov=stepCameraLens({currentFov:camera.fov,baseFov,boostDelta,intensity:boostIntensity,dt,reducedMotion:reduced});
+    if(Math.abs(nextFov-camera.fov)>PATROL_FEEL.fovEpsilonDeg||(dt===0&&camera.fov!==nextFov)){
+      camera.fov=nextFov;camera.updateProjectionMatrix();
+    }
+    cameraBoost=dt>0?cameraBoost+((reduced?0:boostIntensity)-cameraBoost)*ease(dt,PATROL_FEEL.fovBlendRate):(reduced?0:boostIntensity);
+    const speedFactor=THREE.MathUtils.smoothstep(Math.abs(speed),.3,safari?6:2.5);
+    cameraLead=stepTurnLookAhead({current:cameraLead,turn:steerTurn,speedFactor,dt,reducedMotion:reduced});
     nose.set(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch));
-    const pace=safari?THREE.MathUtils.smoothstep(Math.abs(speed),4,15):0;
+    const pace=safari&&!reduced?THREE.MathUtils.smoothstep(Math.abs(speed),4,15):0;
     const backing=safari?THREE.MathUtils.smoothstep(-speed,.15,2.75):0;
-    const distance=safari?(camera.aspect<1?5.6:4.95)+1.42*pace+1.8*backing:(camera.aspect<1?5.6:4.8);
+    const subBackoff=!safari&&!reduced?PATROL_FEEL.submarineBoostBackoffMeters*cameraBoost:0;
+    const distance=safari?(camera.aspect<1?5.6:4.95)+1.42*pace+1.8*backing:(camera.aspect<1?5.6:4.8)+subBackoff;
     mount.copy(vehicle.position).addScaledVector(nose,-distance);
     mount.y=safari?vehicle.position.y+2.9+.65*pace+.7*backing:Math.max(-3.55,mount.y+1.30);
     const shoulder=safari ? .40 : 1.18;
     mount.x+=shoulder*Math.cos(yaw);mount.z-=shoulder*Math.sin(yaw);
     camera.position.lerp(mount,blend);
     aim.copy(vehicle.position).addScaledVector(nose,3.8-4.3*backing);aim.y+=safari?1.10:.80;
+    aim.x+=cameraLead*Math.cos(yaw);aim.z-=cameraLead*Math.sin(yaw);
     camera.lookAt(aim);camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
   }
@@ -212,10 +238,12 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
     return route[routeIndex];
   }
   function feedback(pos){ringAge=0;ring.position.copy(pos);}
-  function shoot(){
+  function shoot(fromBuffer=false){
     if(phase!=='feed')return;
     const dest=destination();
     const locked=canReachSnack(distanceBetween(vehicle.position,dest));
+    if(locked)snackBuffer.clear();
+    else if(!fromBuffer)snackBuffer.queue(t,PATROL_FEEL.snackBufferMs);
     foodSide.set(Math.cos(yaw),0,-Math.sin(yaw));
     let spread=-1;
     for(const shot of shots){
@@ -230,7 +258,7 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
       if(++spread>1)break;
     }
     if(spread===-1)return;
-    cue('snack');
+    cue('snack',locked?1:-1);
     if(!locked&&t>=until)say('Move closer to send snacks');
   }
   function setSnackHeld(held){
@@ -239,7 +267,7 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
   }
   function updateFood(dt){
     if((snackHeld||keys.has(' '))&&t>=nextBurst&&phase==='feed'){
-      shoot();nextBurst=t+FOOD_REPEAT;
+      shoot(true);nextBurst=t+FOOD_REPEAT;
     }
     let count=0;
     for(const shot of shots){
@@ -264,8 +292,22 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
     food.count=count;
     if(count)food.instanceMatrix.needsUpdate=true;
   }
-  function boost(){if(t<boostReady||phase==='dock')return;burstUntil=t+(log.motor?3.0:1.8)+(log.turbo?.6:0);boostDriveUntil=helm?t:burstUntil;boostReady=burstUntil+(log.turbo?1.8:3.2);say('Turbo boost!');cue('boost');publish();}
-  function guide(){if(phase==='dock')return;pilot=!pilot;if(pilot){route=[];cue('beacon');}keys.clear();helm=false;publish();}
+  function boost(fromBuffer=false){
+    if(phase==='dock')return;
+    if(t<boostReady){
+      if(!fromBuffer){
+        boostBuffer.queue(t,PATROL_FEEL.boostBufferMs);
+        if(boostReady-t>PATROL_FEEL.boostBufferMs/1000&&shouldEmitRefusal(t,lastRefusalAt)){
+          lastRefusalAt=t;refuseBoost++;cue('refuse');publish();
+        }
+      }
+      return;
+    }
+    boostBuffer.clear();
+    burstUntil=t+(log.motor?3.0:1.8)+(log.turbo?.6:0);boostDriveUntil=helm?t:burstUntil;boostReady=burstUntil+(log.turbo?1.8:3.2);
+    say('Turbo boost!');cue('boost');publish();
+  }
+  function guide(){if(phase==='dock')return;pilot=!pilot;if(pilot){route=[];cue('beacon');}keys.clear();clearKeyAxes();helm=false;publish();}
   function steer(x,y){if(phase==='dock')return;pilot=false;helm=true;boostDriveUntil=t;stick.set(clamp(x,-1,1),clamp(y,-1,1));}
   function release(){helm=false;stick.set(0,0);}
   function setDepth(value){
@@ -274,9 +316,10 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
     if(depthStick)pilot=false;
   }
   function key(code,down){
-    if(!down){keys.delete(code);return;}
+    if(!down){keys.delete(code);horizontalAxis.release(code);throttleAxis.release(code);depthAxis.release(code);return;}
     if(code===' '){keys.add(code);shoot();nextBurst=t+FOOD_REPEAT;return;}
     if(code==='Shift'){boost();return;}
+    horizontalAxis.press(code);throttleAxis.press(code);depthAxis.press(code);
     if(!safari){
       if(code==='e')riseUntil=t+DEPTH_TAP;
       if(code==='q')diveUntil=t+DEPTH_TAP;
@@ -288,7 +331,7 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
     if(phase!=='dock'||!item||log[id]||log.shells<item.cost)return;
     log.shells-=item.cost;log[id]=true;if(id==='buddy')hatch();saveLog(log,safari?.saveKey);cue('buy');publish();
   }
-  function finishTrip(){phase='dock';pilot=false;release();keys.clear();log.trips++;award(3);cue('dock');gates.forEach(g=>g.visible=false);publish();}
+  function finishTrip(){phase='dock';pilot=false;release();keys.clear();clearKeyAxes();boostBuffer.clear();snackBuffer.clear();rangeGrace.clear();log.trips++;award(3);cue('dock');gates.forEach(g=>g.visible=false);publish();}
   function feedFriend(){
     const name=(target?record(target).name:null)??(safari?'Meadow birds':'Silversides');if(target){visited.add(record(target).id);celebrate(target);}
     lastStop=safari?.stopName(target);
@@ -299,7 +342,7 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
     if(halfway)resetTrailCourse();
     say(halfway?(name+' fed! Fresh '+currency+' ahead!'):(feedStreak>=2?name+' fed! '+feedStreak+'x streak · +'+reward+' '+currency:name+' fed! +'+reward+' '+currency));
     pilot=false;
-    snackRangeUntil=t;
+    snackBuffer.clear();rangeGrace.clear();
     if(fed===quota){phase='return';target=null;snackHeld=false;keys.delete(' ');}
     else{safari?.setBirdStop(fed);selectFriend();}
     layGates();
@@ -309,8 +352,15 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
     if(target&&!residents().includes(target))target=residents().find(f=>record(f).id===record(target).id)??null;
     if(!target&&phase==='feed'&&!shots.some(s=>s.active&&s.locked&&s.delivery===fed&&!s.recipient))selectFriend();
     safari?.update(t,!target&&phase==='feed');
+    if(phase!=='dock'&&t>=boostReady&&boostBuffer.consume(t))boost(true);
     const dest=destination(),distance=distanceBetween(vehicle.position,dest);
-    if(!safari)range=distance<foodRange();
+    const graceMs=safari?PATROL_FEEL.safariRangeGraceMs:PATROL_FEEL.submarineRangeGraceMs;
+    if(phase==='feed'){
+      rangeGrace.update(t,targetKey(),distance<foodRange(),graceMs);
+      if(canReachSnack(distance)&&!shots.some(s=>s.active&&s.locked&&s.delivery===fed)&&snackBuffer.consume(t)){
+        shoot(true);nextBurst=t+FOOD_REPEAT;
+      }
+    }
     const road=safari?.roadFrame(vehicle.position),roadSpeed=road?.speedFactor??1;
     offTrail=roadSpeed<.92;
     let throttle=0,turn=0,depthInput=0,depthAssist=false;
@@ -331,11 +381,12 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
         }else throttle=clamp((distance-(phase==='return'?1:2.7))*.7,0,1);
         if(phase==='feed'&&distance<(safari?6.55:3.1)){pilot=false;say('In range! Send snacks');}
       }else{
-        const horizontal=helm?stick.x:Number(keys.has('d')||keys.has('ArrowRight'))-Number(keys.has('a')||keys.has('ArrowLeft'));
+        const horizontal=helm?stick.x:horizontalAxis.value();
         turn=horizontal;
         if(safari){
+          const rawThrottle=throttleAxis.value();
           if(helm)throttle=stick.y<0?-.5*Math.sqrt(-stick.y):stick.y*.55;
-          else throttle=keys.has('w')||keys.has('ArrowUp')?1:keys.has('s')||keys.has('ArrowDown')?-.5:0;
+          else throttle=rawThrottle>0?1:rawThrottle<0?-.5:0;
           carSteering=THREE.MathUtils.damp(carSteering,horizontal,13,dt);
           const turnRate=THREE.MathUtils.lerp(2.22,1.18,THREE.MathUtils.smoothstep(Math.abs(speed),1.4,11));
           const reversing=Math.abs(speed)>.2?speed<0:throttle<0;
@@ -348,9 +399,11 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
           turn=carSteering;
         }else{
           yaw-=horizontal*dt*(helm?1.45:1.9);
-          const rising=keys.has('e')||t<riseUntil,diving=keys.has('q')||t<diveUntil;
+          const rawDepth=depthAxis.value();
+          const rising=rawDepth>0||(rawDepth===0&&t<riseUntil),diving=rawDepth<0||(rawDepth===0&&t<diveUntil);
           depthInput=depthStick||Number(rising)-Number(diving);
-          throttle=helm?stick.y*(stick.y<0?.48:.62):keys.has('w')||keys.has('ArrowUp')?1:keys.has('s')||keys.has('ArrowDown')?-.6:0;
+          const rawThrottle=throttleAxis.value();
+          throttle=helm?stick.y*(stick.y<0?.48:.62):rawThrottle>0?1:rawThrottle<0?-.6:0;
           let targetPitch=depthInput*.36;
           // Gentle depth assist while cruising on keyboard so kids reach fish and rings cleanly.
           if(!helm&&throttle>0&&!depthInput&&!rising&&!diving&&distance>2){
@@ -383,6 +436,7 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
       velocity.y+=verticalSpeed;
     }
     vehicle.position.addScaledVector(velocity,dt);
+    const reduced=isReducedMotion();
     if(safari){
       safari.constrain(vehicle.position,nose,residents());
       vehicle.rotation.y=yaw;safari.car.update(dt,Math.sign(speed)*distanceBetween(vehicle.position,previous)/Math.max(dt,.001),turn);
@@ -390,10 +444,12 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
       const stretch=Math.max(18,scene.userData.patrolBounds*2.4);
       vehicle.position.clamp(LOW.set(-stretch,-3.2,-24),HIGH.set(stretch,5.2,8));
       if((vehicle.position.y===-3.2&&verticalSpeed<0)||(vehicle.position.y===5.2&&verticalSpeed>0))verticalSpeed=0;
-      vehicle.rotation.set(pitch,yaw,THREE.MathUtils.lerp(vehicle.rotation.z,helm?-stick.x*.23:-turn*.16,ease(dt,4)),'YXZ');
-      hull.position.y=.034*Math.sin(t*2);props.forEach((p,i)=>{if(p)p.rotation.z+=dt*(i?1:-1)*(4+Math.abs(speed)*7);});
+      const bankTarget=reduced?0:(helm?-stick.x*.23:-turn*.16);
+      vehicle.rotation.set(pitch,yaw,THREE.MathUtils.lerp(vehicle.rotation.z,bankTarget,ease(dt,4)),'YXZ');
+      hull.position.y=reduced?0:.034*Math.sin(t*2);props.forEach((p,i)=>{if(p)p.rotation.z+=dt*(i?1:-1)*(4+Math.abs(speed)*7);});
     }
-    frameCamera(ease(dt,5));
+    const boostIntensity=Math.max(t<burstUntil?1:0,THREE.MathUtils.smoothstep(Math.abs(speed),safari?10:4.8,safari?18:8.5)*(safari?.55:.45));
+    frameCamera(ease(dt,5),dt,turn,boostIntensity);
     if(phase==='return'&&distance<2.35)finishTrip();
     updateFood(dt);
     for(const gate of gates){
@@ -405,14 +461,18 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
     }
     archBatch?.sync(gates,frustum);
     const fetched=buddy?.update(vehicle,pickups,t,dt);
-    const magnetRange=log.magnet?(safari?6.0:5.4):0;
+    const pullRange=pickupPullRange({
+      baseMeters:safari?PATROL_FEEL.safariBasePullMeters:PATROL_FEEL.submarineBasePullMeters,
+      magnetMeters:safari?6.0:5.4,hasMagnet:log.magnet,speed,
+    });
+    const pullRate=log.magnet?PATROL_FEEL.magnetPickupPullRate:PATROL_FEEL.basePickupPullRate;
     let visibleCoins=0;
     for(const [i,s] of pickups.entries()){
       if(!s.m.visible)continue;
-      if(magnetRange&&phase!=='dock'){
+      if(pullRange&&phase!=='dock'){
         const d=distanceBetween(s.m.position,vehicle.position);
-        if(d<magnetRange&&d>.15){
-          const pull=Math.min(1,dt*11/Math.max(.5,d));
+        if(d<pullRange&&d>.15){
+          const pull=Math.min(1,dt*pullRate/Math.max(.5,d));
           s.m.position.lerp(vehicle.position,pull);
           s.y=THREE.MathUtils.lerp(s.y,vehicle.position.y+(safari?.6:0),pull);
         }
@@ -435,12 +495,10 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
     bubbles.forEach((b,i)=>{b.age+=dt;b.p.y+=dt*.44;dummy.position.copy(b.p);dummy.scale.setScalar(b.age<1.65?(.035+.045*b.age)*(1-b.age/1.65):0);dummy.updateMatrix();wake.setMatrixAt(i,dummy.matrix);});wake.instanceMatrix.needsUpdate=true;
     const currentDestination=destination();
     const currentDistance=distanceBetween(vehicle.position,currentDestination);
-    if(safari){
-      if(phase==='feed'&&currentDistance<foodRange()){
-        snackRangeTarget=target;snackRangeUntil=t+.25;
-      }
-      range=phase==='feed'&&canReachSnack(currentDistance);
-    }
+    if(phase==='feed'){
+      rangeGrace.update(t,targetKey(),currentDistance<foodRange(),graceMs);
+      range=canReachSnack(currentDistance);
+    }else range=false;
     projected.copy(currentDestination);projected.y+=phase==='return'?1:.85;projected.project(camera);
     const behind=projected.z>1;
     onTrack(clamp(behind?Math.sign(projected.x)*-.9:projected.x,-.82,.82),clamp(behind?.12:projected.y,-.45,.63),Math.round(safari?currentDistance:distance),behind||Math.abs(projected.x)>.85);
@@ -455,6 +513,7 @@ export function createPatrol({scene,renderer,aspect,model,hatchling,residents,ce
     },
     resize(a){camera.aspect=a;camera.updateProjectionMatrix();},update,
     dispose(){
+      motionQuery?.removeEventListener?.('change',syncMotion);
       lights?.restore();buddy?.dispose();safari?.dispose();root.removeFromParent();if(!safari)hull.removeFromParent();
       const resources=new Set();
       root.traverse(o=>{

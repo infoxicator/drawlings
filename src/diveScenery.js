@@ -123,7 +123,23 @@ export function bubbleGate(){
 
 export function playPatrolCue(ctx,kind,streak=0){
   if(!ctx||ctx.state!=='running')return;
-  const notes={feed:[440,554,659],shell:[740,988],gate:[392,588,784],dock:[392,494,587,784],snack:[280,400],boost:[145,220,330],beacon:[825,620],buy:[659,880,1046]}[kind];
+  if(kind==='refuse'){
+    [195,155].forEach((hz,i)=>{
+      const at=ctx.currentTime+i*.032,voice=ctx.createOscillator(),gain=ctx.createGain();
+      voice.type='triangle';voice.frequency.setValueAtTime(hz,at);voice.frequency.exponentialRampToValueAtTime(hz*.9,at+.05);
+      gain.gain.setValueAtTime(.0001,at);gain.gain.exponentialRampToValueAtTime(.036,at+.006);gain.gain.exponentialRampToValueAtTime(.0001,at+.055);
+      voice.connect(gain);gain.connect(ctx.destination);voice.start(at);voice.stop(at+.06);voice.onended=()=>{voice.disconnect();gain.disconnect();};
+    });
+    return;
+  }
+  if(kind==='snack'&&streak<0){
+    const at=ctx.currentTime,voice=ctx.createOscillator(),gain=ctx.createGain();
+    voice.type='triangle';voice.frequency.setValueAtTime(235,at);voice.frequency.exponentialRampToValueAtTime(168,at+.13);
+    gain.gain.setValueAtTime(.0001,at);gain.gain.exponentialRampToValueAtTime(.045,at+.01);gain.gain.exponentialRampToValueAtTime(.0001,at+.15);
+    voice.connect(gain);gain.connect(ctx.destination);voice.start(at);voice.stop(at+.16);voice.onended=()=>{voice.disconnect();gain.disconnect();};
+    return;
+  }
+  const notes={feed:[440,554,659],shell:[740,988],gate:[392,588,784],dock:[392,494,587,784],snack:[310,465],boost:[145,220,330],beacon:[825,620],buy:[659,880,1046]}[kind];
   if(!notes)return;
   const lift=kind==='gate'||kind==='shell'||kind==='feed'?Math.pow(1.06,Math.min(6,Math.max(0,streak))):1;
   notes.forEach((hz,i)=>{
