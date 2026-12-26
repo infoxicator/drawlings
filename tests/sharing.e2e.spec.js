@@ -92,3 +92,57 @@ test('opt-in Supabase sharing preserves local fish and sends offline additions a
   await context.close();
  }
 });
+
+test('sharing uploads drawings already saved on the device, including after the Supabase project is replaced',async({page})=>{
+ test.skip(process.env.OCEAN_LIVE_TESTS!=='1','Set OCEAN_LIVE_TESTS=1 with a configured Supabase project to run the live sharing test.');
+ const seed=(name,id,artwork)=>page.evaluate(async({name,id,artwork})=>{
+  const {saveFish}=await import('/src/storage.js');
+  const canvas=document.createElement('canvas');canvas.width=1000;canvas.height=640;
+  canvas.getContext('2d').fillRect(0,0,1000,640);
+  await saveFish({id,name,type:'puffer',artwork:artwork||canvas.toDataURL(),templateVersion:4,createdAt:Date.now()});
+ },{name,id,artwork});
+ const remoteIds=()=>page.evaluate(async()=>{
+  const active=JSON.parse(localStorage.getItem('little-ocean-sharing'));
+  // Let the app create its own session before this check connects.
+  if(!Object.keys(localStorage).some(key=>/^sb-.*auth-token$/.test(key))||!active?.provisioned)return [];
+  const {sharedCatalogue}=await import('/src/cloud.js');
+  return (await sharedCatalogue(active).catch(()=>({fish:[]}))).fish.map(f=>f.id).sort();
+ });
+ const showSharing=()=>page.locator('.share-aquarium-button').click();
+ const state=page.locator('.share-state');
+ try{
+  await page.goto('/');
+  await seed('First Fin','existing-1');await seed('Second Fin','existing-2');await page.reload();
+  await showSharing();await page.getByRole('button',{name:'Share my fish'}).click();
+  await expect.poll(remoteIds,{timeout:60000}).toEqual(['existing-1','existing-2']);
+  await expect(state).toContainText('Aquarium shared');
+  const link=await page.getByRole('textbox',{name:'Aquarium viewing link',exact:true}).inputValue();
+
+  // Drawings saved while sharing was off upload when the owner reopens their link.
+  await page.getByRole('button',{name:'Use my local aquarium'}).click();
+  await seed('Third Fin','existing-3');await page.reload();
+  await showSharing();await page.getByLabel('Open an aquarium shared with you').fill(link);
+  await page.getByRole('button',{name:'Open shared aquarium'}).click();
+  await expect.poll(remoteIds,{timeout:60000}).toEqual(['existing-1','existing-2','existing-3']);
+
+  // A connection remembered from another project is set up again with every saved drawing.
+  await page.evaluate(async()=>{
+   const {project,...saved}=JSON.parse(localStorage.getItem('little-ocean-sharing'));
+   const previous=JSON.stringify({...saved,id:crypto.randomUUID(),provisioned:true});
+   for(const key of ['little-ocean-sharing','little-ocean-share-owner'])localStorage.setItem(key,previous);
+   for(const key of Object.keys(localStorage))if(/^sb-.*auth-token/.test(key))localStorage.removeItem(key);
+  });
+  // An unreadable drawing must not hold back the others.
+  await seed('Damaged Fin','existing-0','data:image/png;base64,AAAA');await page.reload();
+  await expect.poll(remoteIds,{timeout:60000}).toEqual(['existing-1','existing-2','existing-3']);
+  await showSharing();
+  await expect(state).toContainText('1 pending');
+  await expect(page.getByRole('alert')).toContainText('Some drawings could not be shared');
+ }finally{
+  await page.evaluate(async()=>{
+   const active=JSON.parse(localStorage.getItem('little-ocean-sharing'));
+   const {sharedCatalogue,applyOperation}=await import('/src/cloud.js');
+   for(const fish of (await sharedCatalogue(active)).fish)await applyOperation(active,{kind:'remove',fishId:fish.id});
+  }).catch(()=>{});
+ }
+});

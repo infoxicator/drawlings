@@ -1,6 +1,8 @@
 const url=import.meta.env.VITE_SUPABASE_URL;
 const key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY||import.meta.env.VITE_SUPABASE_ANON_KEY;
 export const cloudConfigured=!!(url&&key);
+// Remembered with a shared aquarium so a replaced Supabase project is set up again.
+export const cloudProject=url||'';
 export const ARTWORK_BUCKET='ocean-artwork';
 let client;
 async function timedFetch(input,options={}){
@@ -12,7 +14,10 @@ async function supabase(){
  if(!client)client=import('@supabase/supabase-js').then(({createClient})=>createClient(url,key,{auth:{detectSessionInUrl:false},global:{fetch:timedFetch}}));
  return client;
 }
-function unwrap(result){if(result.error)throw new Error(result.error.message);return result.data;}
+function unwrap(result){if(result.error)throw Object.assign(new Error(result.error.message),{code:result.error.code});return result.data;}
+// Unreadable artwork and rejected values (Postgres class 23) affect one drawing, not the connection.
+export function isDrawingError(error){return !!error?.drawing||/^23/.test(error?.code||'');}
+function drawingError(message){return Object.assign(new Error(message),{drawing:true});}
 async function connectDevice(){
  const api=await supabase();let session=unwrap(await api.auth.getSession()).session;
  if(!session)session=unwrap(await api.auth.signInAnonymously()).session;
@@ -32,14 +37,14 @@ async function owner(connection){
 }
 // Compress only the cloud copy. The original PNG remains in IndexedDB.
 export async function cloudArtwork(artwork){
- const image=await new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(new Error('A saved drawing could not be read.'));img.src=artwork;});
+ const image=await new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(drawingError('A saved drawing could not be read.'));img.src=artwork;});
  const canvas=document.createElement('canvas');canvas.width=1000;canvas.height=640;
  canvas.getContext('2d').drawImage(image,0,0,1000,640);
  for(const quality of [.9,.8,.65,.5]){
   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',quality));
   if(blob&&blob.size<=512*1024)return blob;
  }
- throw new Error('This drawing is too large to share. It is still saved on this device.');
+ throw drawingError('This drawing is too large to share. It is still saved on this device.');
 }
 export async function applyOperation(connection,op){
  const api=await supabase(),userId=await owner(connection),path=`${userId}/${connection.id}/${op.fishId}.webp`;
