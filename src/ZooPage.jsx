@@ -10,7 +10,7 @@ import FishArt from './Art.jsx';
 import {ALL_TYPES as TYPES} from './artCatalogue.js';
 import {loadFish,saveFish,removeFish} from './storage.js';
 import {createAnimalSamples} from './animalSamples.js';
-export default function ZooPage({notify,habitat='zoo',createScene,savedOutline,rewardsLayer,tab,setTab,guideOpen,onGuide,sharing,shareButton}){
+export default function ZooPage({notify,habitat='zoo',createScene,savedOutline,rewardsLayer,tab,setTab,guideOpen,onGuide,sharing,shareButton,imports}){
  const christmas=habitat==='christmas',title=christmas?'the snowy village':'the zoo';
  const types=useMemo(()=>Object.entries(TYPES).filter(([,t])=>t.habitat===habitat),[habitat]);
  const samples=useMemo(()=>createAnimalSamples(habitat,types),[types,habitat]);
@@ -74,7 +74,7 @@ export default function ZooPage({notify,habitat='zoo',createScene,savedOutline,r
   };
  },[christmas,safariSound,tab]);
  const animals=useMemo(()=>[...(sharing.isViewer?sharing.sharedFish.filter(a=>TYPES[a.type]?.habitat===habitat):custom),...samples].filter(a=>!hidden.includes(a.id)),[custom,hidden,samples,sharing.isViewer,sharing.sharedFish,habitat]);
- useEffect(()=>{let alive=true;loadFish().then(list=>{if(alive)setCustom(list.filter(f=>TYPES[f.type]?.habitat===habitat));}).catch(()=>notify('Saved friends could not be loaded.')).finally(()=>{if(alive)setLoaded(true);});return()=>{alive=false;};},[]);
+ useEffect(()=>{let alive=true;loadFish().then(list=>{if(alive)setCustom(list.filter(f=>TYPES[f.type]?.habitat===habitat));}).catch(()=>notify('Saved friends could not be loaded.')).finally(()=>{if(alive)setLoaded(true);});return()=>{alive=false;};},[imports]);
  const modalOpen=!!(creator||detail);
  const rememberDialogTrigger=useDialog(modalOpen,()=>{setCreator(null);setDetail(null);});
  function openCreator(event,initialType){

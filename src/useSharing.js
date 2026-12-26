@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {cloudConfigured,cloudProject,createSharedAquarium,applyOperation,isDrawingError,sharedCatalogue,downloadSharedFish} from './cloud.js';
 import {TYPES} from './artCatalogue.js';
-import {loadFish,loadQueue,queueFish,queueRemovals,acknowledgeOperation,loadSharedFish,saveSharedFish} from './storage.js';
+import {importFish,loadFish,loadQueue,queueFish,queueRemovals,acknowledgeOperation,loadSharedFish,saveSharedFish} from './storage.js';
 import {makeShareLink,newShareToken,parseShareLink} from './shareLinks.js';
 
 const ACTIVE='little-ocean-sharing',OWNER='little-ocean-share-owner';
@@ -19,7 +19,8 @@ function initialConnection(){
 }
 // Connections made before Zoo and Christmas could be shared keep to Aquarium
 // drawings until their owner chooses to include the other worlds.
-async function drawingsToShare(connection){return (await loadFish()).filter(f=>connection.allWorlds||TYPES[f.type]);}
+const shareable=(connection,fish)=>fish.filter(f=>connection.allWorlds||TYPES[f.type]);
+async function drawingsToShare(connection){return shareable(connection,await loadFish());}
 function remember(connection){if(connection)localStorage.setItem(ACTIVE,JSON.stringify(connection));else localStorage.removeItem(ACTIVE);}
 
 export default function useSharing(localLoaded){
@@ -117,7 +118,19 @@ export default function useSharing(localLoaded){
  }
  function join(value){const next=parseShareLink(value);if(!next)throw new Error('Please enter a complete viewing link.');connect(connectionFor(next));void refresh();}
  function leave(){connect(null);cache.current=[];setSharedFish([]);if(parseShareLink(location.href)){const url=new URL(location.href);url.hash='';history.replaceState(null,'',url);}}
- return {configured:cloudConfigured,connection,sharedFish,status,error,pending,start,join,leave,refresh,
+ // Copies become this device's own drawings; the shared originals stay as they are.
+ async function importShared(){const added=await importFish(cache.current);leave();return added.length;}
+ async function importLink(value){
+  const link=parseShareLink(value);
+  if(!link)throw new Error('Please enter a complete viewing link.');
+  if(read(OWNER)?.id===link.id)throw new Error('This is the link to your own drawings. Paste the link from your other device or address.');
+  const remote=await sharedCatalogue(link),fish=[];
+  for(const row of remote.fish)fish.push(await downloadSharedFish(row));
+  const added=await importFish(fish),active=current.current;
+  if(active?.mode==='owner'){await queueFish(active.id,shareable(active,added));void refresh();}
+  return added.length;
+ }
+ return {configured:cloudConfigured,connection,sharedFish,status,error,pending,start,join,leave,refresh,importShared,importLink,
   ownerAquarium:connection?.mode==='owner'?connection.id:undefined,
   // Set only once the owner has chosen to share Zoo and Christmas drawings.
   ownerWorlds:connection?.mode==='owner'&&connection.allWorlds?connection.id:undefined,

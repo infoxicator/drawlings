@@ -206,15 +206,53 @@ test('Zoo and Christmas drawings are shared with their model details once the ow
   expect(cached).toContainEqual({id:'share-lion',modelVersion:2,templateLines:undefined});
   expect(cached).toContainEqual({id:'share-santa',modelVersion:1,templateLines:false});
 
+  // Imported copies become the viewer's own drawings, without overwriting what is there.
+  await viewer.evaluate(async()=>{
+   const {saveFish}=await import('/src/storage.js');
+   await saveFish({id:'share-fish',name:'Already Here',type:'puffer',artwork:document.createElement('canvas').toDataURL(),createdAt:1});
+  });
+  await viewer.locator('.share-aquarium-button').click();
+  await viewer.getByRole('button',{name:'Import to this device'}).click();
+  await expect(viewer.locator('.toast')).toContainText('2 drawings imported');
+  await expect(viewer.getByRole('dialog')).toHaveCount(0);
+  await viewer.getByRole('button',{name:/Nick/}).click();
+  await expect(viewer.getByRole('button',{name:'Remove friend'})).toBeVisible();
+  await viewer.keyboard.press('Escape');
+  const kept=await viewer.evaluate(async()=>(await (await import('/src/storage.js')).loadFish()).map(({id,name,modelVersion,revision,artwork})=>({id,name,modelVersion,revision,image:/^data:image\//.test(artwork)})));
+  expect(kept).toContainEqual({id:'share-fish',name:'Already Here',modelVersion:undefined,revision:undefined,image:true});
+  expect(kept).toContainEqual({id:'share-lion',name:'Rory',modelVersion:2,revision:undefined,image:true});
+  await viewer.reload();await world(viewer,'Zoo');await viewer.getByRole('button',{name:'Collection',exact:true}).click();
+  await expect(viewer.getByRole('button',{name:/Rory/})).toBeVisible();
+
+  // A device already sharing its own drawings can import from a link, and shares the copies too.
+  await viewer.locator('.share-aquarium-button').click();
+  await viewer.getByRole('button',{name:'Share my drawings'}).click();
+  await expect(viewer.locator('.share-state')).toContainText('Drawings shared',{timeout:60000});
+  await page.evaluate(async()=>{
+   const {loadFish,saveFish}=await import('/src/storage.js'),fin=(await loadFish()).find(f=>f.id==='share-fish');
+   await saveFish({...fin,id:'share-late',name:'Late Fin'},JSON.parse(localStorage.getItem('little-ocean-sharing')).id);
+  });
+  await page.locator('.share-aquarium-button').click();await page.getByRole('button',{name:'Sync now'}).click();
+  await expect.poll(async()=>(await shared()).length,{timeout:30000}).toBe(4);
+  await page.getByRole('button',{name:'Close sharing'}).click();
+  await viewer.getByLabel('Import drawings from another device or address').fill(link);
+  await viewer.getByRole('button',{name:'Import to this device'}).click();
+  await expect(viewer.locator('.toast')).toContainText('1 drawing imported',{timeout:30000});
+  await expect.poll(()=>viewer.evaluate(async()=>{
+   const {sharedCatalogue}=await import('/src/cloud.js');
+   return (await sharedCatalogue(JSON.parse(localStorage.getItem('little-ocean-sharing')))).fish.map(f=>f.id).sort();
+  }),{timeout:30000}).toEqual(['share-fish','share-late','share-lion','share-santa']);
+
   // Removing an animal on the owner's device also removes the shared copy.
   await page.getByRole('button',{name:'Collection',exact:true}).click();
   await page.getByRole('button',{name:/Rory/}).click();
   await page.getByRole('button',{name:'Remove animal'}).click();
-  await expect.poll(async()=>(await shared()).map(([id])=>id),{timeout:30000}).toEqual(['share-fish','share-santa']);
+  await expect.poll(async()=>(await shared()).map(([id])=>id),{timeout:30000}).toEqual(['share-fish','share-late','share-santa']);
   expect(errors).toEqual([]);
  }finally{
-  await page.evaluate(async()=>{
+  for(const target of [page,viewer])await page.evaluate(async()=>{
    const active=JSON.parse(localStorage.getItem('little-ocean-sharing'));
+   if(active?.mode!=='owner')return;
    const {sharedCatalogue,applyOperation}=await import('/src/cloud.js');
    for(const fish of (await sharedCatalogue(active)).fish)await applyOperation(active,{kind:'remove',fishId:fish.id});
   }).catch(()=>{});

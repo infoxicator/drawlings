@@ -27,6 +27,11 @@ export function saveFish(fish,aquariumId){return transact(aquariumId?[STORE,QUEU
  tx.objectStore(STORE).put(fish);
  if(aquariumId)tx.objectStore(QUEUE).put({...operation(aquariumId,fish.id,'save'),fish});
 });}
+// Import shared drawings as this device's own, leaving any it already has alone.
+export function importFish(fish){return transact([STORE],'readwrite',(tx,done)=>{
+ const store=tx.objectStore(STORE),added=[];done(added);
+ for(const {revision,...drawing} of fish)store.getKey(drawing.id).onsuccess=e=>{if(e.target.result===undefined){store.put(drawing);added.push(drawing);}};
+});}
 export function removeFish(id,aquariumId){return transact(aquariumId?[STORE,QUEUE]:[STORE],'readwrite',tx=>{
  tx.objectStore(STORE).delete(id);
  if(aquariumId)tx.objectStore(QUEUE).put(operation(aquariumId,id,'remove'));

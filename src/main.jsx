@@ -27,6 +27,7 @@ function App(){
  const [world,setWorld]=useState(worldFromURL);
  const [view,setView]=useState('scene');
  const [customFish,setCustomFish]=useState([]);
+ const [imports,setImports]=useState(0);
  const [hidden,setHidden]=useState(readHidden);
  const [loaded,setLoaded]=useState(false);
  const [filter,setFilter]=useState('all');
@@ -48,6 +49,8 @@ function App(){
  const fish=useMemo(()=>[...activeCustomFish,...SAMPLE_FISH].filter(f=>TYPES[f.type]&&!TYPES[f.type].habitat&&!hidden.includes(f.id)),[activeCustomFish,hidden]);const selected=fish.find(f=>f.id===detail);
  const notify=message=>{setToast(message);clearTimeout(toastTimer.current);toastTimer.current=setTimeout(()=>setToast(''),5500);};
  useEffect(()=>{let alive=true;loadFish().then(f=>{if(alive)setCustomFish(f.sort((a,b)=>b.createdAt-a.createdAt));}).catch(()=>{if(alive)notify('This browser can’t save drawings. Your fish will stay for this visit.');}).finally(()=>{if(alive)setLoaded(true);});return()=>{alive=false;clearTimeout(toastTimer.current);clearTimeout(feedTimer.current);audio.current?.close();};},[]);
+
+ async function reloadSaved(){const saved=await loadFish();setCustomFish(saved.sort((a,b)=>b.createdAt-a.createdAt));setImports(count=>count+1);}
 
  useEffect(startGamepad,[]);
  const modalOpen = !!(creator || selected || guide || shareOpen);
@@ -154,7 +157,7 @@ function App(){
        </button>)}</div>}
      </section>}
     </> : <EditionBoundary key={world} world={world}>
-     <Edition notify={notify} tab={view} setTab={setView} guideOpen={guide||shareOpen} onGuide={openGuide} sharing={sharing} shareButton={shareButton}/>
+     <Edition notify={notify} tab={view} setTab={setView} guideOpen={guide||shareOpen} onGuide={openGuide} sharing={sharing} shareButton={shareButton} imports={imports}/>
     </EditionBoundary>}
    </main>
   </div>
@@ -179,7 +182,7 @@ function App(){
   </div>}
   {guide && <WorldGuide world={world} shared={world !== 'room' && !!(world === 'aquarium' ? sharing.ownerAquarium : sharing.ownerWorlds)} viewer={world !== 'room' && sharing.isViewer}
    onClose={() => setGuide(false)} onSheets={() => {setGuide(false);setView('templates');}}/>}
-  {shareOpen && <Sharing sharing={sharing} onClose={() => setShareOpen(false)} notify={notify} loaded={loaded}/>}
+  {shareOpen && <Sharing sharing={sharing} onClose={() => setShareOpen(false)} notify={notify} loaded={loaded} onImported={reloadSaved}/>}
   {toast && <div className="toast" role="status"><Check size={17}/>{toast}<button aria-label="Dismiss notification" onClick={() => setToast('')}><X size={16}/></button></div>}
  </>;
 }
