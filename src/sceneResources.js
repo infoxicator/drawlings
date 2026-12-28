@@ -1,3 +1,4 @@
+import {LIGHT_PIXELS,lightGraphics} from './device.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 
 function disposeModel(scene){
@@ -48,6 +49,7 @@ export function createModelCache(){
 
 export function sizeRenderer(renderer,width,height,pixelBudget=1500000){
  // Cap both high-DPI scaling and the total backing buffer on large displays.
+ if(lightGraphics())pixelBudget=Math.min(pixelBudget,LIGHT_PIXELS);
  const ratio=Math.min(window.devicePixelRatio||1,1.5,Math.sqrt(pixelBudget/(width*height)));
  renderer.setDrawingBufferSize(width,height,ratio);
 }

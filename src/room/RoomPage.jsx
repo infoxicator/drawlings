@@ -6,7 +6,8 @@ import {ALL_TYPES, createSamples} from '../artCatalogue.js';
 import {createAnimalSamples} from '../animalSamples.js';
 import {loadDrawings} from '../loadDrawings.js';
 import {loadFish} from '../storage.js';
-import {webGL2Unavailable} from '../stageFallback.js';
+import {graphicsRefusal, watchGraphics, webGL2Unavailable} from '../stageFallback.js';
+import {StageNotice} from '../StageRecovery.jsx';
 import {analyzePhoto, hitObject, loadHitMasks, loadRoom, localPhoto, preparePhoto, PRESETS, roomKey, saveRoomKey} from './roomData.js';
 import {deletePhoto, loadPhotos, savePhoto} from './roomStorage.js';
 import {createRoomScene} from './scene.js';
@@ -253,6 +254,7 @@ function RoomStage({entry, records, notify, onFailed}) {
  const [ready, setReady] = useState(false), [paused, setPaused] = useState(false), [sound, setSound] = useState(false);
  const [snack, setSnack] = useState(false), [highlight, setHighlight] = useState(null), [status, setStatus] = useState(''), [failure, setFailure] = useState(false);
  const [objects, setObjects] = useState([]), [visitorCount, setVisitorCount] = useState(0);
+ const [attempt, setAttempt] = useState(0), [refusal, setRefusal] = useState(null);
  const audio = useRef(), timer = useRef(), flashId = useRef(0), pausedRef = useRef(paused);
  currentRecords.current = records;pausedRef.current = paused;
  function announce(message) {
@@ -275,7 +277,7 @@ function RoomStage({entry, records, notify, onFailed}) {
  useEffect(() => {
   const controller = new AbortController();
   let scene;
-  setReady(false);setFailure(false);setObjects([]);setSnack(false);setStatus('');setHighlight(null);setVisitorCount(0);
+  setReady(false);setFailure(false);setRefusal(null);setObjects([]);setSnack(false);setStatus('');setHighlight(null);setVisitorCount(0);
   loadRoom(entry, controller.signal).then(async room => {
    if (controller.signal.aborted) return;
    const options = {
@@ -289,8 +291,10 @@ function RoomStage({entry, records, notify, onFailed}) {
    };
    try {
     scene = createRoomScene(host.current, room, options);
+    watchGraphics(scene.state.renderer.domElement, () => setAttempt(count => count + 1));
    } catch (error) {
     if (!webGL2Unavailable(error)) throw error;
+    setRefusal(graphicsRefusal());
     const {createCanvasStage} = await import('../fallback/canvasStage.js');
     if (controller.signal.aborted) return;
     scene = createCanvasStage(host.current, {...options, world:'room', room});
@@ -302,7 +306,7 @@ function RoomStage({entry, records, notify, onFailed}) {
    return loadHitMasks(room.objects ?? []).then(masks => {if (!controller.signal.aborted) setObjects(masks);});
   }).catch(() => {if (!controller.signal.aborted) setFailure(true);});
   return () => {controller.abort();scene?.dispose();engine.current = null;clearTimeout(timer.current);};
- }, [entry]);
+ }, [entry, attempt]);
  useEffect(() => {void engine.current?.setVisitors(records);}, [records]);
  useEffect(() => {engine.current?.setPaused(paused);}, [paused]);
 
@@ -375,6 +379,7 @@ function RoomStage({entry, records, notify, onFailed}) {
      left:`${highlight.rect[0] * 100}%`, top:`${highlight.rect[1] * 100}%`, width:`${highlight.rect[2] * 100}%`, height:`${highlight.rect[3] * 100}%`,
     }}/>}
    </div>
+   {refusal && <StageNotice {...refusal} onRetry={() => setAttempt(count => count + 1)}/>}
    {!ready && <div className="room-stage-status" role={failure ? 'alert' : 'status'}>{failure ? 'This room couldn’t open. Try a different photo.' : 'Opening the room…'}</div>}
    <p className={snack || status ? 'room-play-status' : 'sr-only'} role="status">{snack ? 'Tap a spot for the snack' : status}</p>
    <StageControls stage={stage} label="my room" paused={paused} onPause={() => setPaused(value => !value)}

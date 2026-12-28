@@ -126,3 +126,51 @@ for(const [world,ride,hint] of [['Zoo','Safari drive','Left stick to drive'],['C
   await expect(page.locator('.patrol')).toHaveCount(0);
  });
 }
+
+test('controller setup shows each joystick arriving, then hands over to the ride',async({page})=>{
+ await page.goto('/');
+ await page.waitForFunction(()=>window.__littleOcean?.fishObjects.length);
+ await page.evaluate(()=>{window.__pad.connected=false;});
+ await page.getByRole('button',{name:'Play with a controller'}).click();
+ const dialog=page.getByRole('dialog',{name:'Play with a controller'});
+ await expect(dialog.getByRole('status')).toHaveText('Waiting for your controller…');
+ await page.evaluate(()=>{window.__pad.connected=true;window.dispatchEvent(new Event('gamepadconnected'));});
+ await expect(dialog.getByRole('status')).toHaveText('Controller found. Move both joysticks.');
+ await axes(page,-1,0,0,0);
+ await expect(dialog.locator('.stick-test .moved')).toHaveText('Left joystick works');
+ await axes(page,0,0,0,-1);
+ await expect(dialog.getByRole('status')).toContainText('Both joysticks work');
+ await axes(page,0,0,0,0);
+ await dialog.getByRole('button',{name:'Start playing'}).focus();
+ await press(page,A);
+ await expect(dialog).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Submarine dive'})).toBeFocused();
+ await press(page,A);
+ await expect(page.locator('.pilot-tip')).toContainText('Left stick to swim');
+ await expect(page.locator('.controller-notice')).toHaveCount(0);
+});
+
+test.describe('Edge on Xbox',()=>{
+ test.use({userAgent:'Mozilla/5.0 (Windows NT 10.0; Win64; x64; Xbox; Xbox Series X) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0'});
+ test('a ride asks for game controls until the sticks arrive',async({page})=>{
+  await page.goto('/');
+  await page.waitForFunction(()=>window.__littleOcean?.fishObjects.length);
+  await page.getByRole('button',{name:'Submarine dive'}).click();
+  const notice=page.locator('.controller-notice');
+  await expect(notice).toContainText('Use game controls');
+  // Edge's own controls send the D-pad as arrow keys and keep the sticks.
+  await page.locator('.ocean-canvas canvas').focus();
+  const start=await position(page);
+  await page.keyboard.down('ArrowUp');
+  await expect.poll(async()=>{const p=await position(page);return Math.hypot(p[0]-start[0],p[2]-start[2]);}).toBeGreaterThan(.3);
+  await page.keyboard.up('ArrowUp');
+  await expect(notice).toBeVisible();
+  // The controller can come and go as the player changes Edge's controls.
+  await page.evaluate(()=>{window.__pad.connected=false;});
+  await page.waitForTimeout(200);
+  await page.evaluate(()=>{window.__pad.connected=true;});
+  await axes(page,0,-1,0,-1);
+  await expect(notice).toHaveCount(0);
+  await expect(page.locator('.depth-stick')).toHaveAttribute('aria-valuenow','100');
+ });
+});

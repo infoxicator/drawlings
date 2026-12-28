@@ -1,3 +1,6 @@
+import {graphicsWorkedBefore,rememberGraphicsTrouble,rememberGraphicsWorked} from './device.js';
+
+const RESTORE_TIME=4000;
 // Three r180 throws these before initializing any WebGL resources. Keep scene
 // errors on the regular error path and let Three make the only context attempt.
 export function webGL2Unavailable(error) {
@@ -5,11 +8,40 @@ export function webGL2Unavailable(error) {
   error?.message === 'Error creating WebGL context with your selected attributes.';
 }
 
+// Browsers restore a lost context by themselves unless they have switched 3D off.
+// The scene is replaced when that wait runs out, instead of staying frozen.
+export function watchGraphics(canvas, onLost) {
+ let timer;
+ rememberGraphicsWorked();
+ canvas.addEventListener('webglcontextlost', () => {
+  // A disposed scene gives up its own context after leaving the page.
+  if (!canvas.isConnected) return;
+  rememberGraphicsTrouble();
+  clearTimeout(timer);
+  timer = setTimeout(() => {if (canvas.isConnected) onLost?.();}, RESTORE_TIME);
+ });
+ canvas.addEventListener('webglcontextrestored', () => clearTimeout(timer));
+}
+
+// Some TVs have never had WebGL 2, and play the 2D version without a notice.
+export function graphicsRefusal() {
+ if (!graphicsWorkedBefore()) return null;
+ rememberGraphicsTrouble();
+ let reason = '';
+ const probe = document.createElement('canvas');
+ probe.addEventListener('webglcontextcreationerror', event => {reason = event.statusMessage;});
+ probe.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+ return {reason: reason.length > 160 ? reason.slice(0, 160) + '…' : reason};
+}
+
 export function startStage(createScene, host, options, world) {
  try {
-  return createScene(host, options);
+  const scene = createScene(host, options);
+  watchGraphics(scene.state.renderer.domElement, options.onGraphicsLost);
+  return scene;
  } catch (error) {
   if (!webGL2Unavailable(error)) throw error;
+  options.onRefused?.(graphicsRefusal());
  }
 
  let scene, disposed = false, patrolAttempt = 0;

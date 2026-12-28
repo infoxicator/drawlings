@@ -2,6 +2,7 @@ import React,{useCallback,useEffect,useLayoutEffect,useRef,useState,useSyncExter
 import {ArrowUp,ArrowUpDown,ChevronLeft,ChevronsUp,Compass,Crosshair,Flag,Fish,Radio,Volume2,VolumeX,Shell,Ship,Utensils,Check,Navigation,Maximize,Minimize,CarFront,Leaf,CandyCane,Star,Snowflake,Magnet,Zap} from 'lucide-react';
 import {stageIsFullscreen,toggleStageFullscreen} from './stageFullscreen.js';
 import {bindPatrolTouch,patrolStick} from './patrolInput.js';
+import {onConsole} from './device.js';
 import {PAD,flyWithPad,padActive,padSteering,watchPad} from './gamepad.js';
 import {playPatrolCue} from './diveScenery.js';
 import {EQUIPMENT,SAFARI_EQUIPMENT,SLEIGH_EQUIPMENT} from './diveProgress.js';
@@ -129,6 +130,12 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
       'Helm. Push up to swim forward, down to reverse, or sideways to turn';
   const active=loading||view!==null;
   useEffect(()=>{if(blocked&&active)leave(false);},[blocked,active,leave]);
+  useEffect(()=>{
+    if(!active)return;
+    const reset=()=>leave(false);
+    document.addEventListener('drawlings-stage-reset',reset);
+    return ()=>document.removeEventListener('drawlings-stage-reset',reset);
+  },[active,leave]);
   const docked=view?.phase==='dock',home=view?.phase==='return';
   useEffect(()=>{if(docked)resetPointerControls();},[docked,resetPointerControls]);
   const nudgeControl=useCallback(element=>{
@@ -336,6 +343,7 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
       <span className="pickup-token"/><span className="pickup-points"><strong>+{r.points}</strong><Currency size={18}/>{Array.from({length:8},(_,i)=><i key={i} style={{'--dx':Math.cos(i*Math.PI/4)*53+'px','--dy':Math.sin(i*Math.PI/4)*40+'px'}}/>)}</span>
     </div>)}</div>}
     {fullscreenError&&<div className="patrol-fullscreen-error" role="status">{fullscreenError}</div>}
+    {!gamepad&&!loading&&onConsole()&&<div className="controller-notice" role="status">To use both joysticks, hold <b>☰ Menu</b> and choose <b>Use game controls</b></div>}
     {!docked&&<>
       <div ref={beacon} className="beacon-position"><button ref={marker} className="fish-contact" onClick={()=>engine()?.guide()} aria-label={view.pilot?'Stop tracking':'Track '+view.name}>
         <span className="target-symbol">{home?<Flag size={17}/>:<Crosshair size={19}/>}</span><span>{view.name} <small ref={distance}/></span>

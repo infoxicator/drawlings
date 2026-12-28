@@ -1,6 +1,7 @@
 // Controller support for TVs and consoles. While a ride is under way the pad
 // flies it. Everywhere else it moves a highlight between buttons, because a
 // console browser hides its pointer when it hands the controller to the page.
+import {onConsole} from './device.js';
 import {movePadFocus,pressPadFocus,padScope,scrollPadScope} from './gamepadMenu.js';
 
 export const PAD={A:0,B:1,X:2,Y:3,LT:6,RT:7,UP:12,DOWN:13,LEFT:14,RIGHT:15};
@@ -56,6 +57,10 @@ export function flyWithPad(ride){
 }
 
 export function startGamepad(){
+ // Edge on Xbox starts out using the sticks for its own cursor and scrolling, and
+ // sends the D-pad as arrow keys. The player hands over the controller by holding
+ // Menu and choosing "Use game controls", which may not announce it again.
+ const keepLooking=onConsole();
  let frame=0,last=[],direction=null,repeatAt=0,scope=null,scopeAt=0;
  function menus(pad,pressed,woke,now){
   const nextScope=padScope();
@@ -78,7 +83,7 @@ export function startGamepad(){
  function tick(now){
   frame=0;
   const pad=document.hidden?null:readPads(navigator.getGamepads?.());
-  if(!pad){last=[];direction=null;pilot?.release();if(document.hidden)return;setActive(false);return;}
+  if(!pad){last=[];direction=null;pilot?.release();if(document.hidden)return;setActive(false);if(keepLooking)frame=requestAnimationFrame(tick);return;}
   frame=requestAnimationFrame(tick);
   const down=pad.buttons.map(value=>value>PRESSED),before=last;
   last=down;

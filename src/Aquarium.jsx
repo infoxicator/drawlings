@@ -1,3 +1,4 @@
+import StageRecovery from './StageRecovery.jsx';
 import {startStage} from './stageFallback.js';
 import {sceneSprites} from './sceneSprites.js';
 import React, {useEffect,useRef,useState} from 'react';
@@ -352,9 +353,10 @@ export function createOcean(host,{preview=false,onTap,onReady,onError,onArrivalS
   }
  };
 }
-export default function Aquarium({fish,paused=false,suspended=false,feedSignal=0,preview=false,onTap,onReady,controlRef,arrivalId,onArrivalStarted}){
+export default function Aquarium(props){return <StageRecovery Scene={Ocean} {...props}/>;}
+function Ocean({onRefused,onGraphicsLost,fish,paused=false,suspended=false,feedSignal=0,preview=false,onTap,onReady,controlRef,arrivalId,onArrivalStarted}){
  const host=useRef(null),engine=useRef(null),callbacks=useRef({onTap,onReady,onArrivalStarted}),[error,setError]=useState(''),[ready,setReady]=useState(false);callbacks.current={onTap,onReady,onArrivalStarted};
- useEffect(()=>{try{engine.current=startStage(createOcean,host.current,{preview,onTap:()=>callbacks.current.onTap?.(),onArrivalStarted:id=>callbacks.current.onArrivalStarted?.(id),onReady:()=>{setReady(true);callbacks.current.onReady?.();},onError:e=>{console.error(e);setError('The ocean could not load. Please refresh and try again.');}},'aquarium');if(controlRef)controlRef.current=engine.current;}catch(e){console.error(e);setError('Your browser could not start 3D. Try a browser with WebGL enabled.');}return()=>{engine.current?.dispose();if(controlRef?.current===engine.current)controlRef.current=null;engine.current=null;};},[preview]);
+ useEffect(()=>{try{engine.current=startStage(createOcean,host.current,{preview,onRefused,onGraphicsLost,onTap:()=>callbacks.current.onTap?.(),onArrivalStarted:id=>callbacks.current.onArrivalStarted?.(id),onReady:()=>{setReady(true);callbacks.current.onReady?.();},onError:e=>{console.error(e);setError('The ocean could not load. Please refresh and try again.');}},'aquarium');if(controlRef)controlRef.current=engine.current;}catch(e){console.error(e);setError('Your browser could not start 3D. Try a browser with WebGL enabled.');}return()=>{engine.current?.dispose();if(controlRef?.current===engine.current)controlRef.current=null;engine.current=null;};},[preview]);
  useEffect(()=>{engine.current?.setFish(fish,{arrivalId});},[fish,arrivalId,preview]);useEffect(()=>engine.current?.setPaused(paused),[paused,preview]);useEffect(()=>engine.current?.setSuspended(suspended),[suspended,preview]);useEffect(()=>{if(feedSignal)engine.current?.feed();},[feedSignal,preview]);
  return <div ref={host} className={`ocean-canvas ${preview?'fish-preview':''}`} data-ready={ready} data-fish-count={fish.length}>{!ready&&!error&&<div className="ocean-loading"><span className="loading-bubble"/>Waking up the ocean…</div>}{error&&<div className="ocean-loading error">{error}</div>}</div>;
 }

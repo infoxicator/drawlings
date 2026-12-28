@@ -5,6 +5,7 @@ import LEGACY_ZOO from './zoo-legacy-definitions.json' with {type:'json'};
 import React from 'react';
 import HabitatCanvas from './HabitatCanvas.jsx';
 import * as THREE from 'three';
+import {lightGraphics} from './device.js';
 import {PortraitControls} from './portraitControls.js';
 import {createPetting,PET_DURATION} from './petting.js';
 import {createArrival,EFFECT_TIME,REVEAL_TIME} from './arrival.js';
@@ -45,7 +46,7 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
   renderer.shadowMap.autoUpdate=false;
   sun.position.set(-9,15,7);sun.castShadow=true;
   Object.assign(sun.shadow.camera,{left:-18,right:18,top:13,bottom:-13,near:.5,far:49});
-  sun.shadow.camera.updateProjectionMatrix();sun.shadow.mapSize.set(2048,2048);sun.shadow.normalBias=.018;sun.shadow.bias=-.00025;
+  sun.shadow.camera.updateProjectionMatrix();sun.shadow.mapSize.setScalar(lightGraphics()?1024:2048);sun.shadow.normalBias=.018;sun.shadow.bias=-.00025;
  }
  let disposed=false,version=0,animals=[],time=0,last=null,frame,paused=false,suspended=false,dirty=true,bounds=10,feeding=0,target=null;const effects=new Map(),pets=new Map(),seen=new Set();
  let safari=null,safariWorld=null,safariHabitat=null,carAsset=null,patrolRequest=0;

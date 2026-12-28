@@ -334,7 +334,26 @@ body:has(.stage-expanded){overflow:hidden}
 .sharing-modal h2 { margin-top: 0; padding-right: 36px; }
 .sharing-modal > p:last-child { margin-bottom: 0; }
 
+.stage-notice { position: absolute; top: 74px; left: 50%; transform: translateX(-50%); z-index: 3; display: grid; justify-items: center; gap: 10px; width: max-content; max-width: min(88%, 560px); padding: 16px 22px; border-radius: 16px; background: #fbfaf6; color: #244a3c; font-size: 15px; line-height: 1.5; text-align: center; box-shadow: 0 6px 28px #0005; }
+.stage-notice small { color: #4b665e; font-size: 12px; overflow-wrap: anywhere; }
+.aquarium-stage:has(.patrol) .stage-notice { display: none; }
+/* Blurring over a moving 3D picture costs a second full-screen pass. */
+html[data-plain-panels] :is(.modal-backdrop, .glass-icon, .ocean-controls) { backdrop-filter: none; }
+.controller-button { justify-self: end; display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 13px; border-radius: 10px; background: transparent; color: #c9c4d7; font-size: 13px; font-weight: 650; }
+.controller-button:hover { background: #ede7ff14; color: #fff; }
+.controller-steps { margin: 0; padding-left: 24px; font-size: 16px; line-height: 1.9; }
+.stick-test { display: flex; justify-content: center; gap: 48px; margin: 24px 0 14px; }
+.stick-test > div { display: grid; justify-items: center; gap: 10px; }
+.stick-well { display: grid; place-items: center; width: 96px; height: 96px; border: 3px solid #76958a66; border-radius: 50%; background: #76958a1a; }
+.stick-well i { width: 44px; height: 44px; border-radius: 50%; background: #76958a; }
+.stick-test .moved .stick-well { border-color: #1f8a5f; }
+.stick-test .moved .stick-well i { background: #1f8a5f; }
+.stick-label { display: flex; align-items: center; gap: 5px; font-size: 15px; font-weight: 650; }
+.stick-status { text-align: center; font-size: 15px; }
+.controller-notice { position: absolute; top: 150px; left: 50%; transform: translateX(-50%); z-index: 3; width: max-content; max-width: 80%; padding: 12px 20px; border-radius: 24px; background: #ffcd70; color: #173a3c; font-size: 18px; text-align: center; }
+
 @media (max-width: 740px) {
+  .controller-button { display: none; }
   .site-header { grid-template-columns: auto 1fr; min-height: 65px; gap: 10px; }
   .main-nav { justify-self: end; }
   .main-nav :is(button, a), .world-nav button { font-size: 12px; gap: 5px; padding: 0 10px; }

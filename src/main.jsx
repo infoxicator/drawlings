@@ -1,5 +1,5 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import {ArrowUpRight, Check, Download, Share2, Shell, Trash2, X} from 'lucide-react';
+import {ArrowUpRight, Check, Download, Gamepad2, Share2, Shell, Trash2, X} from 'lucide-react';
 import {createRoot} from 'react-dom/client';
 import Aquarium from './Aquarium.jsx';
 import PatrolControls from './PatrolControls.jsx';
@@ -11,9 +11,11 @@ import {TYPES, createSamples, demoCanvas} from './artCatalogue.js';
 import {loadFish, saveFish, removeFish} from './storage.js';
 import Sharing, {sharingStatus} from './Sharing.jsx';
 import {Brand, ColouringSheets, WORLDS, WorldGuide, WorldToolbar} from './WorldUI.jsx';
+import ControllerSetup from './ControllerSetup.jsx';
 import useSharing from './useSharing.js';
 import useDialog from './useDialog.js';
 import {startGamepad} from './gamepad.js';
+import {applyLightGraphics} from './device.js';
 import './styles.css';
 
 const SAMPLE_FISH = createSamples();
@@ -37,6 +39,7 @@ function App(){
  const [confirmRemove,setConfirmRemove]=useState(false);
  const [guide,setGuide]=useState(false);
  const [shareOpen,setShareOpen]=useState(false);
+ const [controllerOpen,setControllerOpen]=useState(false);
  const [paused,setPaused]=useState(false);
  const [feedSignal,setFeedSignal]=useState(0);
  const [feeding,setFeeding]=useState(false);
@@ -53,12 +56,13 @@ function App(){
  async function reloadSaved(){const saved=await loadFish();setCustomFish(saved.sort((a,b)=>b.createdAt-a.createdAt));setImports(count=>count+1);}
 
  useEffect(startGamepad,[]);
- const modalOpen = !!(creator || selected || guide || shareOpen);
+ const modalOpen = !!(creator || selected || guide || shareOpen || controllerOpen);
  const rememberDialogTrigger = useDialog(modalOpen, () => {
   setCreator(null);
   setDetail(null);
   setGuide(false);
   setShareOpen(false);
+  setControllerOpen(false);
   setConfirmRemove(false);
  });
 
@@ -129,6 +133,7 @@ function App(){
        <Icon size={17} aria-hidden="true"/>{label}
       </button>)}
     </nav>
+    <button className="controller-button" aria-label="Play with a controller" title="Play with a controller" onClick={event => {rememberDialogTrigger(event);setControllerOpen(true);}}><Gamepad2 size={19} aria-hidden="true"/><span>Controller</span></button>
    </header>
 
    <main>
@@ -157,7 +162,7 @@ function App(){
        </button>)}</div>}
      </section>}
     </> : <EditionBoundary key={world} world={world}>
-     <Edition notify={notify} tab={view} setTab={setView} guideOpen={guide||shareOpen} onGuide={openGuide} sharing={sharing} shareButton={shareButton} imports={imports}/>
+     <Edition notify={notify} tab={view} setTab={setView} guideOpen={guide||shareOpen||controllerOpen} onGuide={openGuide} sharing={sharing} shareButton={shareButton} imports={imports}/>
     </EditionBoundary>}
    </main>
   </div>
@@ -183,7 +188,9 @@ function App(){
   {guide && <WorldGuide world={world} shared={world !== 'room' && !!(world === 'aquarium' ? sharing.ownerAquarium : sharing.ownerWorlds)} viewer={world !== 'room' && sharing.isViewer}
    onClose={() => setGuide(false)} onSheets={() => {setGuide(false);setView('templates');}}/>}
   {shareOpen && <Sharing sharing={sharing} onClose={() => setShareOpen(false)} notify={notify} loaded={loaded} onImported={reloadSaved}/>}
+  {controllerOpen && <ControllerSetup onClose={() => setControllerOpen(false)}/>}
   {toast && <div className="toast" role="status"><Check size={17}/>{toast}<button aria-label="Dismiss notification" onClick={() => setToast('')}><X size={16}/></button></div>}
  </>;
 }
+applyLightGraphics();
 createRoot(document.getElementById('root')).render(<App/>);
