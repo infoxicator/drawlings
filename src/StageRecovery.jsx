@@ -2,11 +2,11 @@ import React,{useState} from 'react';
 import {RefreshCw} from 'lucide-react';
 import {onConsole} from './device.js';
 
-// Shown when a browser that has run the 3D worlds before now refuses to.
+// Shown when a browser that can run the 3D worlds refuses to.
 export function StageNotice({reason,onRetry}){
  return <div className="stage-notice" role="status">
-  <p><strong>3D is switched off in this browser right now.</strong> {onConsole()?'If trying again doesn’t help, quit Edge and open it again.':'If trying again doesn’t help, close the browser and open it again.'}</p>
-  {reason&&<small>Browser message: {reason}</small>}
+  <p><strong>3D is switched off in this browser right now.</strong> {onConsole()?'If trying again doesn’t help, restart the Xbox: hold the Xbox button, then choose Restart console.':'If trying again doesn’t help, close the browser and open it again.'}</p>
+  <small>Browser message: {reason||'none given'}</small>
   <button className="primary" onClick={onRetry}><RefreshCw size={17}/>Try 3D again</button>
  </div>;
 }

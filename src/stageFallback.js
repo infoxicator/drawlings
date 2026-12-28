@@ -1,4 +1,4 @@
-import {graphicsWorkedBefore,rememberGraphicsTrouble,rememberGraphicsWorked} from './device.js';
+import {graphicsWorkedBefore,onConsole,rememberGraphicsTrouble,rememberGraphicsWorked} from './device.js';
 
 const RESTORE_TIME=4000;
 // Three r180 throws these before initializing any WebGL resources. Keep scene
@@ -24,14 +24,16 @@ export function watchGraphics(canvas, onLost) {
 }
 
 // Some TVs have never had WebGL 2, and play the 2D version without a notice.
+// An Xbox does have it, so a refusal there means Edge has most likely switched it off.
 export function graphicsRefusal() {
- if (!graphicsWorkedBefore()) return null;
+ if (!graphicsWorkedBefore() && !onConsole()) return null;
  rememberGraphicsTrouble();
  let reason = '';
  const probe = document.createElement('canvas');
  probe.addEventListener('webglcontextcreationerror', event => {reason = event.statusMessage;});
  probe.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
- return {reason: reason.length > 160 ? reason.slice(0, 160) + '…' : reason};
+ // Chromium lists the graphics card first and the actual error last.
+ return {reason: reason.length > 400 ? '…' + reason.slice(-400) : reason};
 }
 
 export function startStage(createScene, host, options, world) {

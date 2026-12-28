@@ -30,6 +30,22 @@ test.describe('on a 1080p screen',()=>{
    expect(view.pixels).toBeGreaterThan(1280*720);
    await expect(page.locator('html')).toHaveAttribute('data-plain-panels','');
   });
+  test('3D that was already off explains itself on the first visit',async({page})=>{
+   const reason='Could not create a WebGL context, '+'GL_VENDOR = Disabled, '.repeat(20)+'ErrorMessage = BindToCurrentSequence failed: .';
+   await page.addInitScript(reason=>{
+    const getContext=HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext=function(type,...options){
+     if(type!=='webgl2')return getContext.call(this,type,...options);
+     this.dispatchEvent(Object.assign(new Event('webglcontextcreationerror'),{statusMessage:reason}));
+     return null;
+    };
+   },reason);
+   await page.goto('/');
+   const notice=page.locator('.stage-notice');
+   await expect(notice).toContainText('Restart console');
+   await expect(notice).toContainText('BindToCurrentSequence failed');
+   await expect(page.locator('canvas[data-renderer="canvas2d"]')).toBeVisible();
+  });
  });
 });
 
