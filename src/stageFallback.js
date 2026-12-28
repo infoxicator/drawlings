@@ -1,6 +1,7 @@
-import {graphicsWorkedBefore,lastLoss,onConsole,rememberGraphicsTrouble,rememberGraphicsWorked,rememberLoss} from './device.js';
+import {graphicsWorkedBefore,lastLoss,onConsole,recogniseConsole,rememberGraphicsTrouble,rememberGraphicsWorked,rememberLoss} from './device.js';
 
 const RESTORE_TIME=4000;
+let scenes=0;
 // Three r180 throws these before initializing any WebGL resources. Keep scene
 // errors on the regular error path and let Three make the only context attempt.
 export function webGL2Unavailable(error) {
@@ -14,11 +15,12 @@ export function watchGraphics(renderer, onLost, where) {
  let timer;
  const canvas = renderer.domElement, gl = renderer.getContext(), names = gl.getExtension('WEBGL_debug_renderer_info');
  const card = names ? gl.getParameter(names.UNMASKED_RENDERER_WEBGL) : '';
+ recogniseConsole(card);
  rememberGraphicsWorked();
  canvas.addEventListener('webglcontextlost', () => {
   // A disposed scene gives up its own context after leaving the page.
   if (!canvas.isConnected) return;
-  rememberLoss({...where(), card});
+  rememberLoss({...where(), size: `${canvas.width}×${canvas.height}`, card});
   rememberGraphicsTrouble();
   clearTimeout(timer);
   timer = setTimeout(() => {if (canvas.isConnected) onLost?.();}, RESTORE_TIME);
@@ -40,15 +42,17 @@ export function graphicsRefusal() {
 }
 
 export function startStage(createScene, host, options, world) {
+ let readyAt;
+ const started = {...options, onReady: () => {readyAt ??= performance.now();options.onReady?.();}};
  try {
-  const scene = createScene(host, options);
+  const scene = createScene(host, started), number = ++scenes;
   const {startPatrol, endPatrol} = scene;
   let ride = false, since = performance.now();
   if (startPatrol) {
    scene.startPatrol = (...args) => {ride = true;since = performance.now();return startPatrol(...args);};
-   scene.endPatrol = () => {ride = false;since = performance.now();endPatrol();};
+   scene.endPatrol = () => {if (ride) since = readyAt = performance.now();ride = false;endPatrol();};
   }
-  watchGraphics(scene.state.renderer, options.onGraphicsLost, () => ({world, ride, since}));
+  watchGraphics(scene.state.renderer, options.onGraphicsLost, () => ({world: options.preview ? `${world} close-up` : world, ride, since, readyAt, scenes: number}));
   return scene;
  } catch (error) {
   if (!webGL2Unavailable(error)) throw error;

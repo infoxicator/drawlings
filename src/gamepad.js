@@ -60,7 +60,6 @@ export function startGamepad(){
  // Edge on Xbox starts out using the sticks for its own cursor and scrolling, and
  // sends the D-pad as arrow keys. The player hands over the controller by holding
  // Menu and choosing "Use game controls", which may not announce it again.
- const keepLooking=onConsole();
  let frame=0,last=[],direction=null,repeatAt=0,scope=null,scopeAt=0;
  function menus(pad,pressed,woke,now){
   const nextScope=padScope();
@@ -83,7 +82,7 @@ export function startGamepad(){
  function tick(now){
   frame=0;
   const pad=document.hidden?null:readPads(navigator.getGamepads?.());
-  if(!pad){last=[];direction=null;pilot?.release();if(document.hidden)return;setActive(false);if(keepLooking)frame=requestAnimationFrame(tick);return;}
+  if(!pad){last=[];direction=null;pilot?.release();if(document.hidden)return;setActive(false);if(onConsole())frame=requestAnimationFrame(tick);return;}
   frame=requestAnimationFrame(tick);
   const down=pad.buttons.map(value=>value>PRESSED),before=last;
   last=down;
@@ -99,7 +98,7 @@ export function startGamepad(){
  function visible(){if(!document.hidden)start();}
  // Touch, mouse and keyboard hide the highlight until the pad moves again.
  function otherInput(event){if(event.isTrusted)setActive(false);}
- const listeners=[[window,'gamepadconnected',start],[document,'visibilitychange',visible],[window,'pointerdown',otherInput],[window,'keydown',otherInput]];
+ const listeners=[[window,'gamepadconnected',start],[document,'drawlings-console',start],[document,'visibilitychange',visible],[window,'pointerdown',otherInput],[window,'keydown',otherInput]];
  for(const [target,type,handler] of listeners)target.addEventListener(type,handler,true);
  start();
  return ()=>{

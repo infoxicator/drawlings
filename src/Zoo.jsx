@@ -12,7 +12,7 @@ import {createArrival,EFFECT_TIME,REVEAL_TIME} from './arrival.js';
 import {makeWalker,advanceWalker,stepFeet,walkBodyPose,groundHeight,resolveWalkerContacts,WALK,flightPose} from './zooMotion.js';
 import {batchHabitat,resizeMeadowCoats,startSafariHabitat} from './zooMeshes.js';
 import {disposeZooDrawing,loadZooDrawing,poseZooWings,zooModelUrl} from './zooDrawingModel.js';
-import {createModelCache,prepareShaders,reconcileResidents,sizeRenderer,observeSceneSize} from './sceneResources.js';
+import {createModelCache,createReveal,prepareShaders,reconcileResidents,sizeRenderer,observeSceneSize} from './sceneResources.js';
 import {createPatrol} from './patrol.js';
 import {createSafariWorld,SAFARI_ANIMAL_BOUNDS} from './safariScenery.js';
 import {courseHeight} from './safariCourse.js';
@@ -52,10 +52,30 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
  let safari=null,safariWorld=null,safariHabitat=null,carAsset=null,patrolRequest=0,preparing=false;
  const state={scene,camera,renderer,animals,ready:false,paused:false,petCount:0,feedCount:0,patrol:null};if(import.meta.env.DEV&&!preview)window.__littleZoo=state;
  const retainModel=createModelCache(),habitat=showHabitat?retainModel(zooModelUrl('zoo-habitat'),batchHabitat):null;
- habitat?.model.then(model=>{
+ // The meadow and its animals build their shaders one model at a time, then
+ // join the picture a few meshes per frame behind the loading message.
+ const reveal=createReveal();
+ let building=Promise.resolve(),habitatPlaced=false,residentsPlaced=false;
+ function buildShaders(model,isCurrent){
+  if(preview)return;
+  return building=building.catch(()=>{}).then(()=>prepareShaders(renderer,model,camera,isCurrent,{scene}));
+ }
+ function place(object){
+  if(!preview)reveal.add(object);
+  scene.add(object);dirty=true;
+ }
+ function finishReveal(){
+  if(habitatPlaced){habitatPlaced=false;state.habitatLoaded=true;renderer.shadowMap.needsUpdate=true;dirty=true;}
+  if(residentsPlaced){residentsPlaced=false;state.ready=true;onReady?.();}
+ }
+ const habitatReady=habitat?.model.then(async model=>{
+  await buildShaders(model,()=>!disposed);
   if(disposed)return;
-  scene.add(model);renderer.shadowMap.needsUpdate=true;state.habitatLoaded=true;dirty=true;
- }).catch(e=>{if(!disposed)onError?.(e);});
+  place(model);habitatPlaced=true;
+  if(preview)finishReveal();
+  return model;
+ });
+ habitatReady?.catch(e=>{if(!disposed)onError?.(e);});
  function resize(){if(preparing)return;const {width,height}=host.getBoundingClientRect();if(!width||!height)return;sizeRenderer(renderer,width,height);dirty=true;camera.aspect=width/height;camera.updateProjectionMatrix();bounds=Math.max(2,camera.aspect*6.8);safari?.resize(camera.aspect);}
  let controls,portraitType;
  const portraitCenter=new THREE.Vector3(),cameraTravel=new THREE.Vector3();
@@ -122,6 +142,7 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
        Object.assign(motion,{x:habitatPortrait?-2.6:0,z:habitatPortrait?1.3:0,heading:0,rest:0});
        if(habitatPortrait)motion.destination={x:1.3,z:1.5};
       }
+      await buildShaders(group,isCurrent);
       return Object.assign(a,{flightFrame,motion,effort:prior?.effort,
        phase:prior?.phase??i*2.399,fly,happy:prior?.happy??-100,born:prior?.born??null});
      }catch(e){disposeAnimal(a);throw e;}
@@ -145,10 +166,10 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
        effect.update(0,camera,1);
        effects.set(arrivalId,{effect,start:time});onArrivalStarted?.(arrivalId);
       }
-      if(!a.group.parent)scene.add(a.group);
+      if(!a.group.parent)place(a.group);
      });
      safariWorld?.syncResidents(animals);
-     state.ready=true;onReady?.();
+     residentsPlaced=true;if(!reveal.waiting)finishReveal();
     }
    });
   }catch(e){if(isCurrent())onError?.(e);}
@@ -179,7 +200,7 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
   endPatrol();const request=patrolRequest;
   carAsset=retainModel('/models/safari-car.glb?v=1');
   try{
-   const [model,habitatModel]=await Promise.all([carAsset.model,habitat.model]);
+   const [model,habitatModel]=await Promise.all([carAsset.model,habitatReady]);
    if(disposed||request!==patrolRequest)return false;
    safariWorld=createSafariWorld(shadowTexture,model);
    safariWorld.syncResidents(animals);
@@ -202,7 +223,8 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
   frame=requestAnimationFrame(animate);
   if(preparing){last=null;return;}
   const idle=paused||suspended,orbiting=controls?.update();
-  if(idle&&!dirty&&!orbiting){last=null;return;}
+  if(idle&&!dirty&&!orbiting&&!reveal.waiting){last=null;return;}
+  if(reveal.step())finishReveal();
   const dt=idle?0:last===null?1/60:Math.max(0,Math.min((now-last)/1000,.05));
   last=idle?null:now;time+=dt;dirty=false;
   const visibleAnimals=animals.filter(a=>{

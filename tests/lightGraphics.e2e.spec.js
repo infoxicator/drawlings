@@ -65,7 +65,7 @@ test('losing 3D during a ride explains why, and trying again brings back light 3
  await page.evaluate(()=>{window.blocked3D=true;window.__littleOcean.renderer.getContext().getExtension('WEBGL_lose_context').loseContext();});
  const notice=page.locator('.stage-notice');
  await expect(notice).toContainText('Web page caused context loss and was blocked');
- await expect(notice).toContainText(/Stopped: aquarium ride, \d+ seconds in, full 3D/);
+ await expect(notice).toContainText(/Stopped: aquarium ride, \d+ seconds in, scene 1, \d+×\d+, full 3D/);
  await expect(notice).toContainText('Restart console');
  await expect(page.locator('.patrol')).toHaveCount(0);
  await expect(page.locator('canvas[data-renderer="canvas2d"]')).toBeVisible();
@@ -101,4 +101,56 @@ test('the safari builds its shaders before it is drawn, and each animal has one 
  await expect(page.getByRole('button',{name:'Safari drive'})).toBeEnabled();
  const time=await page.evaluate(()=>window.__littleZoo.time);
  await page.waitForFunction(time=>window.__littleZoo.time>time+.3,time);
+});
+
+test('the zoo reaches the graphics chip in stages, with its shaders already built',async({page})=>{
+ await page.addInitScript(()=>{
+  const context=WebGL2RenderingContext.prototype;let now=0;window.sent=[];
+  for(const [name,size] of [['bufferData',a=>a[1]?.byteLength??0],['texStorage2D',a=>a[3]*a[4]*4],['texStorage3D',a=>a[3]*a[4]*a[5]*16]]){
+   const original=context[name];
+   context[name]=function(...args){now+=size(args);return original.apply(this,args);};
+  }
+  const count=()=>{window.sent.push(now);now=0;requestAnimationFrame(count);};requestAnimationFrame(count);
+ });
+ await page.goto('/');
+ await page.waitForFunction(()=>window.__littleOcean?.fishObjects.length);
+ await page.evaluate(()=>{
+  window.sent.length=0;window.unready=0;
+  let zoo;
+  Object.defineProperty(window,'__littleZoo',{configurable:true,get:()=>zoo,set(state){
+   zoo=state;if(!state)return;
+   const {renderer}=state,render=renderer.render;
+   renderer.render=function(...args){
+    
+    const before=renderer.info.programs.length;const result=render.apply(this,args);
+    window.unready=Math.max(window.unready,renderer.info.programs.length-before);return result;
+   };
+  }});
+ });
+ await worlds(page).locator('button,a').filter({hasText:'Zoo'}).click();
+ await page.waitForFunction(()=>window.__littleZoo?.ready&&window.__littleZoo.habitatLoaded&&window.__littleZoo.time>.5);
+ const {sent,unready,hidden}=await page.evaluate(()=>{
+  let hidden=0;window.__littleZoo.scene.traverse(o=>{if(o.isMesh&&!o.layers.mask)hidden++;});
+  return {sent:window.sent,unready:window.unready,hidden};
+ });
+ expect(hidden).toBe(0);
+ expect(sent.reduce((a,b)=>a+b)).toBeGreaterThan(40e6);
+ expect(Math.max(...sent)).toBeLessThan(16e6);
+ // Only the shadow pass, which has its own small shaders, may add to them later.
+ expect(unready).toBeLessThanOrEqual(2);
+});
+
+test('an Xbox that introduces itself as a PC is recognised once 3D starts',async({page})=>{
+ await page.addInitScript(()=>{
+  const get=WebGL2RenderingContext.prototype.getParameter;
+  WebGL2RenderingContext.prototype.getParameter=function(name){
+   return name===0x9246?'ANGLE (Microsoft, SraKmd_arden (0x0000D000) Direct3D11 vs_5_0 ps_5_0, D3D11)':get.call(this,name);
+  };
+ });
+ await page.goto('/');
+ await expect(page.locator('html')).toHaveAttribute('data-plain-panels','');
+ await page.waitForFunction(()=>window.__littleOcean?.fishObjects.length);
+ expect((await drawing(page,'__littleOcean')).smooth).toBe(true);
+ await page.getByRole('button',{name:'Submarine dive'}).click();
+ await expect(page.locator('.controller-notice')).toContainText('Use game controls');
 });

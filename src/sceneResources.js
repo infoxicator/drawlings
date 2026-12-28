@@ -56,15 +56,53 @@ export function sizeRenderer(renderer,width,height,pixelBudget=1500000){
 
 // Drawing a new material waits for its shaders to build, and a ride needs over a
 // dozen at once. Build them a few at a time in the background before it is drawn.
-export async function prepareShaders(renderer,scene,camera,isCurrent,limit=10000){
+export async function prepareShaders(renderer,root,camera,isCurrent,{scene=root,limit=10000}={}){
  const {programs}=renderer.info,deadline=performance.now()+limit,objects=[];
- scene.traverse(object=>{if(object.material)objects.push(object);});
+ root.traverse(object=>{if(object.material)objects.push(object);});
  for(const object of objects){
   if(!isCurrent())return;
   renderer.compile(object,camera,scene);
   while(isCurrent()&&performance.now()<deadline&&programs.some(program=>!program.isReady()))
    await new Promise(resolve=>setTimeout(resolve,8));
  }
+}
+
+// The first drawing of a mesh sends its geometry and pictures to the graphics
+// chip. A whole world at once can stall a console long enough for its browser to
+// give up on 3D, so new meshes join the picture a few megabytes per frame.
+export function createReveal(budget=4e6){
+ const queue=[],sent=new WeakSet();
+ function cost(mesh){
+  let bytes=0;
+  const {attributes,morphAttributes,index}=mesh.geometry;
+  for(const part of [...Object.values(attributes),...Object.values(morphAttributes).flat(),index]){
+   const array=part?.array??part?.data?.array;
+   if(array&&!sent.has(array)){sent.add(array);bytes+=array.byteLength;}
+  }
+  for(const material of [mesh.material].flat())for(const value of Object.values(material)){
+   const image=value?.isTexture&&value.image;
+   if(image?.width&&!sent.has(image)){sent.add(image);bytes+=image.width*image.height*16/3;}
+  }
+  return bytes;
+ }
+ return {
+  get waiting(){return queue.length>0;},
+  add(root){
+   root.traverse(mesh=>{
+    if(!mesh.geometry||!mesh.material)return;
+    queue.push({mesh,mask:mesh.layers.mask});mesh.layers.disableAll();
+   });
+  },
+  // Returns true on the frame that completes the picture.
+  step(){
+   if(!queue.length)return false;
+   for(let bytes=0;queue.length&&bytes<budget;){
+    const {mesh,mask}=queue.shift();
+    mesh.layers.mask=mask;bytes+=cost(mesh);
+   }
+   return !queue.length;
+  }
+ };
 }
 
 // A failed or superseded batch leaves the current residents intact and
