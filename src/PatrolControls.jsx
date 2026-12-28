@@ -99,7 +99,9 @@ export default function PatrolControls({controlRef,stageRef,unpause,blocked,audi
     if(!beacon.current)return;
     const compact=beacon.current.closest('.compact-patrol');
     const unit=compact?'cqw':'%',left=50+x*50+unit;
-    beacon.current.style.transform=`translate(${(safari||christmas)?`clamp(92px, ${left}, calc(100${unit} - 92px))`:left},${50-y*50}${compact?'cqh':'%'})`;
+    // Keep the target beacon clear of the lower corner controls so it stays tappable.
+    const clampedY=Math.abs(x)>.42?Math.max(y,-.22):y;
+    beacon.current.style.transform=`translate(${(safari||christmas)?`clamp(92px, ${left}, calc(100${unit} - 92px))`:left},${50-clampedY*50}${compact?'cqh':'%'})`;
     const edgeValue=String(edge),label=meters+' m';
     if(marker.current.dataset.edge!==edgeValue)marker.current.dataset.edge=edgeValue;
     if(distance.current.textContent!==label)distance.current.textContent=label;

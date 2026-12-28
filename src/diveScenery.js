@@ -43,6 +43,7 @@ export function diveLighting(scene,root,renderer){
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(blades,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.setIndex(indices);g.computeVertexNormals();
   const tide={value:0},mat=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.57});
   mat.onBeforeCompile=s=>{s.uniforms.tide=tide;s.vertexShader='uniform float tide;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed.x+=.06*pow(max(0.,position.y+4.64),1.4)*sin(tide*.86+position.y*.9+position.z);');};
+  mat.customProgramCacheKey=()=>'dive-kelp';
   root.add(new THREE.Mesh(g,mat));
   // Continue the sand below the original reef, out to the far haze behind the pilot.
   const floor=new THREE.PlaneGeometry(115,110,85,72);floor.rotateX(-Math.PI/2);
@@ -60,6 +61,7 @@ export function diveLighting(scene,root,renderer){
       float edge=abs(sin(p.x+.35*p.y)+.85*sin(p.y-.32*p.x+drift*.2));
       diffuseColor.rgb*=.87+.085*sin(sandPos.z*8.+sin(sandPos.x*1.3))+.35*(1.-smoothstep(.012,.18,edge));`);
   };
+  sand.customProgramCacheKey=()=>'dive-sand';
   root.add(new THREE.Mesh(floor,sand));
   const rocks=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),new THREE.MeshStandardMaterial({color:'#789796',roughness:.92,flatShading:true}),80);
   const stone=new THREE.Object3D();

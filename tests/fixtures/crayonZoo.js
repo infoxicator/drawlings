@@ -128,10 +128,11 @@ export function measurePrintedPose({THREE,model,meshes,type,scene,camera,img,wid
  }
  try{
   const actual=paint(uploaded),visible=unfold?flat:meshes;
-  const labels=visible.map((surface,i)=>{
-   const mat=new THREE.MeshBasicMaterial({color:(i+1)*58691%0xffffff,side:THREE.DoubleSide,toneMapped:false});
-   surface.material=mat;return mat;
-  });
+  const labels=[];let regionId=1;
+  for(const surface of visible){
+   const next=()=>{const mat=new THREE.MeshBasicMaterial({color:regionId++*58691%0xffffff,side:THREE.DoubleSide,toneMapped:false});labels.push(mat);return mat;};
+   surface.material=surface.userData.paperGroups?surface.userData.paperGroups.map(next):next();
+  }
   const regions=paint(null);
   labels.forEach(m=>m.dispose());
   const paper=document.createElement('canvas');paper.width=width;paper.height=height;

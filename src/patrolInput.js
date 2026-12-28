@@ -17,7 +17,7 @@ export function bindPatrolTouch(hud,setHeld,dragDepth){
   const hold=control.dataset.hold,depth=control.hasAttribute('data-depth-stick');
   if(control.disabled||hold===''||(!depth&&!hold&&!event.cancelable))return;
   for(const touch of event.changedTouches){
-   presses.set(touch.identifier,control);
+   presses.set(touch.identifier,{control,x:touch.clientX,y:touch.clientY});
    const source='touch:'+touch.identifier;
    // A cancelled native gesture can leave the touch without a pointer press.
    if(depth)dragDepth(source,touch.clientY);
@@ -26,14 +26,15 @@ export function bindPatrolTouch(hud,setHeld,dragDepth){
  }
  function move(event){
   for(const touch of event.changedTouches){
-   if(presses.get(touch.identifier)?.hasAttribute('data-depth-stick'))dragDepth('touch:'+touch.identifier,touch.clientY);
+   if(presses.get(touch.identifier)?.control.hasAttribute('data-depth-stick'))dragDepth('touch:'+touch.identifier,touch.clientY);
   }
  }
  function end(event){
   for(const touch of event.changedTouches){
-   const control=presses.get(touch.identifier);
+   const entry=presses.get(touch.identifier);
    presses.delete(touch.identifier);
-   if(!control)continue;
+   if(!entry)continue;
+   const {control,x,y}=entry;
    if(control.hasAttribute('data-depth-stick')){
     dragDepth('touch:'+touch.identifier,null);
     continue;
@@ -43,7 +44,10 @@ export function bindPatrolTouch(hud,setHeld,dragDepth){
     continue;
    }
    if(event.type==='touchcancel'||control.disabled)continue;
-   if(!control.contains(hud.ownerDocument.elementFromPoint(touch.clientX,touch.clientY)))continue;
+   const inside=control.contains(hud.ownerDocument.elementFromPoint(touch.clientX,touch.clientY));
+   // The target beacon moves every frame; accept a stationary tap if the button slid out from under the finger.
+   const stationaryBeacon=control.classList.contains('fish-contact')&&Math.hypot(touch.clientX-x,touch.clientY-y)<12;
+   if(!inside&&!stationaryBeacon)continue;
 
    // The cancelled touch won't generate a click. Activate on release so a
    // finger can slide away to cancel, and keep keyboard clicks independent.
@@ -51,7 +55,7 @@ export function bindPatrolTouch(hud,setHeld,dragDepth){
   }
  }
  function reset(){
-  for(const [id,control] of presses){
+  for(const [id,{control}] of presses){
    if(control.hasAttribute('data-depth-stick'))dragDepth('touch:'+id,null);
    else if(control.dataset.hold)setHeld('touch:'+id,false);
   }

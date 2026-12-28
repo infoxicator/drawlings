@@ -52,9 +52,9 @@ function batchSleighPaint(model){
  const hull=new T.Mesh(geometry,new T.MeshStandardMaterial({vertexColors:true}));
  hull.name='Carved sleigh';model.add(hull);
 }
-// A closed coat has no visible inside faces. Keep movable and morphing panels
-// separate; rigid panels share the same atlas and can draw together.
-function batchRigidPanels(animal){
+// Keep movable and morphing panels separate; rigid panels share the same atlas
+// and can draw together with identical shading at every quality tier.
+function mergeRigidPanels(animal){
  if(animal.batchGeometries)return;
  animal.batchGeometries=[];
  const root=animal.model.getObjectByName('Animal_'+animal.f.type);
@@ -75,6 +75,11 @@ function batchRigidPanels(animal){
   batch.name='Rigid coat panels of '+animal.f.type;animal.batchGeometries.push(geometry);
   root.remove(...parts);root.add(batch);
  }
+}
+// A closed coat has no visible inside faces. In software/compact mode also drop
+// double-sided rasterization and trilinear mip sampling on factory coats.
+function batchRigidPanels(animal){
+ mergeRigidPanels(animal);
  animal.model.traverse(part=>{
   if(!part.isMesh)return;
   const material=part.material;
@@ -224,6 +229,7 @@ export function createChristmasScene(host,{preview,habitatPortrait=false,onReady
  }
  const observer=observeSceneSize(host,resize);
  function greet(a){
+  for(const e of effects)if(e.animal===a){e.effect.dispose();effects.delete(e);}
   a.happy=time;state.petCount++;
   effects.add({effect:createPetting(scene,a,Math.random),animal:a,start:time,duration:PET_DURATION});
  }
@@ -280,7 +286,8 @@ export function createChristmasScene(host,{preview,habitatPortrait=false,onReady
       }
       if(!a.group.parent)scene.add(a.group);
      });
-     if(quality.tier===2){if(!preview)next.forEach(batchRigidPanels);useWinterVertexLight(scene);}
+     if(!preview)next.forEach(quality.tier===2?batchRigidPanels:mergeRigidPanels);
+     if(quality.tier===2)useWinterVertexLight(scene);
      // When the sleigh has already arrived with the residents, let the
      // compositor present its first moving views beneath the loading screen.
      // A slow optional download never holds up the village.

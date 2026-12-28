@@ -160,7 +160,9 @@ test('repeated trips through all habitats release sleigh, orbit and audio resour
   expect(orbit.renderers[0].textures).toBeGreaterThan(0);
   expect(closed).toMatchObject({renderers:[],canvas:0,raf:0,audio:0,audioNodes:0});
   const disposed=[...during.released,...orbit.released,...closed.released];
-  expect(disposed).toHaveLength(4);
+  // Five renderers per cycle: Aquarium, Zoo, Christmas scene, Christmas preview,
+  // and Aquarium again when returning to Aquarium before opening Colouring sheets.
+  expect(disposed).toHaveLength(5);
   for(const renderer of disposed)expect(renderer).toMatchObject({geometries:0,textures:0});
  }
 });

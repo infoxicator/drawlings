@@ -5,6 +5,14 @@ const TAU=2*Math.PI;
 // Fine marginal tentacles bend further from the bell, with a delayed travelling wave.
 export function medusa(phase=0){
   const group=new THREE.Group(),clock={value:phase},parts=[];
+  function applyDrift(material){
+    material.onBeforeCompile=s=>{
+      s.uniforms.jellyTime=clock;s.vertexShader='uniform float jellyTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+       float trail=max(0.,-position.y);transformed.x+=trail*trail*.11*sin(jellyTime*1.6+position.y*4.2);
+       transformed.z+=trail*.09*cos(jellyTime*1.25+position.y*3.4+position.x*2.);`);
+    };
+    material.customProgramCacheKey=()=>'medusa-drift';
+  }
   function surface(name,nu,nv,sample,material,drift=false){
     const p=[],c=[],idx=[];
     for(let j=0;j<=nv;j++)for(let i=0;i<=nu;i++){
@@ -12,11 +20,7 @@ export function medusa(phase=0){
       if(i&&j){const k=j*(nu+1)+i;idx.push(k-nu-2,k-1,k,k-nu-2,k,k-nu-1);}
     }
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));g.setIndex(idx);g.computeVertexNormals();
-    if(drift)material.onBeforeCompile=s=>{
-      s.uniforms.jellyTime=clock;s.vertexShader='uniform float jellyTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-       float trail=max(0.,-position.y);transformed.x+=trail*trail*.11*sin(jellyTime*1.6+position.y*4.2);
-       transformed.z+=trail*.09*cos(jellyTime*1.25+position.y*3.4+position.x*2.);`);
-    };
+    if(drift)applyDrift(material);
     const o=new THREE.Mesh(g,material);o.name=name;group.add(o);parts.push(o);return o;
   }
   const tissue=(opacity)=>new THREE.MeshPhysicalMaterial({vertexColors:true,transparent:true,opacity,depthWrite:false,side:THREE.DoubleSide,roughness:.25,clearcoat:.45});
@@ -27,15 +31,26 @@ export function medusa(phase=0){
     const band=Math.pow(Math.max(0,Math.cos(a*16+.48*Math.sin(v*9))),8)*Math.sin(v*Math.PI)**.7;
     return [r*Math.cos(a),y,r*Math.sin(a),milk.clone().lerp(amber,band*.96).lerp(rim,v**8*.5)];
   },tissue(.58));bell.renderOrder=3;
+  // Combine all four oral arms into one indexed geometry sharing a single material.
+  const armPos=[],armCol=[],armIdx=[],nu=8,nv=42;
   for(let arm=0;arm<4;arm++){
-    const a=arm*Math.PI/2+.3;
-    surface('Frilled oral arm',8,42,(u,v)=>{
-      const curl=Math.sin(v*37+arm),width=(.065+.085*Math.sin(v*Math.PI))*(1-.67*v);
+    const a=arm*Math.PI/2+.3,base=armPos.length/3;
+    for(let j=0;j<=nv;j++)for(let i=0;i<=nu;i++){
+      const u=i/nu,v=j/nv,curl=Math.sin(v*37+arm),width=(.065+.085*Math.sin(v*Math.PI))*(1-.67*v);
       const rad=.045+.11*v+Math.sin(v*6+arm)*.045+(u-.5)*width*2;
       const fold=(u-.5)*curl*.13+.027*Math.sin(v*62+arm);
-      return [Math.cos(a)*rad-Math.sin(a)*fold,-.015-v*(.84+.07*(arm%2)),Math.sin(a)*rad+Math.cos(a)*fold,milk.clone().lerp(amber,.25+.35*Math.abs(u-.5))];
-    },tissue(.72),true);
+      const col=milk.clone().lerp(amber,.25+.35*Math.abs(u-.5));
+      armPos.push(Math.cos(a)*rad-Math.sin(a)*fold,-.015-v*(.84+.07*(arm%2)),Math.sin(a)*rad+Math.cos(a)*fold);
+      armCol.push(col.r,col.g,col.b);
+      if(i&&j){const k=base+j*(nu+1)+i;armIdx.push(k-nu-2,k-1,k,k-nu-2,k,k-nu-1);}
+    }
   }
+  const armGeo=new THREE.BufferGeometry();
+  armGeo.setAttribute('position',new THREE.Float32BufferAttribute(armPos,3));
+  armGeo.setAttribute('color',new THREE.Float32BufferAttribute(armCol,3));
+  armGeo.setIndex(armIdx);armGeo.computeVertexNormals();
+  const armMat=tissue(.72);applyDrift(armMat);
+  const arms=new THREE.Mesh(armGeo,armMat);arms.name='Frilled oral arm';group.add(arms);parts.push(arms);
   // Multiple tubes in a single indexed mesh, with degenerate bridges between strands.
   const strands=24,points=[],triangles=[];
   for(let s=0;s<strands;s++){
@@ -49,7 +64,7 @@ export function medusa(phase=0){
     }
   }
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(points,3));g.setIndex(triangles);g.computeVertexNormals();
-  const m=new THREE.MeshStandardMaterial({color:'#e9bb91',transparent:true,opacity:.68,depthWrite:false,side:THREE.DoubleSide});m.onBeforeCompile=parts[1].material.onBeforeCompile;
+  const m=new THREE.MeshStandardMaterial({color:'#e9bb91',transparent:true,opacity:.68,depthWrite:false,side:THREE.DoubleSide});applyDrift(m);
   const tentacles=new THREE.Mesh(g,m);group.add(tentacles);parts.push(tentacles);
   return {group,update(t){clock.value=t+phase;const squeeze=Math.pow(.5+.5*Math.sin(clock.value*2.4),3);group.scale.set(1-.15*squeeze,1+.12*squeeze,1-.15*squeeze);},dispose(){group.removeFromParent();for(const o of parts){o.geometry.dispose();o.material.dispose();}}};
 }

@@ -1,7 +1,8 @@
 import * as T from 'three';
 import {ALL_TYPES} from '../artCatalogue.js';
-import {loadOceanDrawing, poseOceanDrawing} from '../oceanDrawingModel.js';
+import {disposeOceanDrawing, loadOceanDrawing, poseOceanDrawing} from '../oceanDrawingModel.js';
 import {disposeZooDrawing, loadZooDrawing, poseZooWings} from '../zooDrawingModel.js';
+import {resizeMeadowCoats} from '../zooMeshes.js';
 import {disposeChristmasDrawing, loadChristmasDrawing} from '../christmasDrawingModel.js';
 import {christmasWalkProfiles, initChristmasMotion, poseChristmasBiped, poseChristmasOwl} from '../christmasMotion.js';
 import {angleDelta, flightPose, stepFeet, walkBodyPose} from '../zooMotion.js';
@@ -10,17 +11,16 @@ import {airPoint, nearestNode, routeBetween, shadowSurface} from './navigation.j
 
 const FLYERS = new Set(['butterfly', 'eagle', 'snowyowl']);
 const SIZE = {butterfly:.33, eagle:.66, snowyowl:.62, jellyfish:.54, dolphin:.91, penguin:.63, elephant:.87, pangolin:.54};
+const _candidate = new T.Vector3(), _safe = new T.Vector3();
 
 export async function loadVisitor(f, retain, anisotropy, isCurrent) {
  const habitat = ALL_TYPES[f.type]?.habitat || 'aquarium';
  let drawing, release;
  if (habitat === 'aquarium') {
   drawing = await loadOceanDrawing(f, retain, anisotropy, isCurrent);
-  release = () => {
-   drawing.texture.dispose();drawing.materials.forEach(material => material.dispose());drawing.modelAsset.release();
-  };
+  release = () => disposeOceanDrawing(drawing);
  } else if (habitat === 'zoo') {
-  drawing = await loadZooDrawing(f, retain, isCurrent);
+  drawing = await loadZooDrawing(f, retain, isCurrent, {prepare:resizeMeadowCoats});
   release = () => disposeZooDrawing(drawing);
  } else {
   drawing = await loadChristmasDrawing(f, retain, anisotropy, isCurrent);
@@ -153,7 +153,7 @@ function walk(visitor, room, nav, visitors, dt, time, speed, interested) {
  if (!leg) return 0;
  const body = visitorBody(visitor);
  const nextProgress = Math.min(1, leg.progress + dt / leg.duration);
- const candidate = new T.Vector3().lerpVectors(leg.start, leg.node, nextProgress);
+ const candidate = _candidate.lerpVectors(leg.start, leg.node, nextProgress);
  if (leg.hop) candidate.y += Math.sin(nextProgress * Math.PI) * .22;
  const stepHeading = Math.atan2(leg.start.z - leg.node.z, leg.node.x - leg.start.x);
 
@@ -201,7 +201,7 @@ function fly(visitor, room, visitors, dt, time, speed) {
  const body = visitorBody(visitor);
  if (isPointBlockedByRoom(room, root, body)) {
   const safe = clampAirPoint(room, root, body);
-  root.lerp(new T.Vector3(safe.x, safe.y, safe.z), Math.min(1, dt * 6));
+  root.lerp(_safe.set(safe.x, safe.y, safe.z), Math.min(1, dt * 6));
  }
  if (!visitor.target) {
   visitor.holder.position.y = Math.sin(time * 1.9 + visitor.phase) * .045;
@@ -212,7 +212,7 @@ function fly(visitor, room, visitors, dt, time, speed) {
  const distance = Math.hypot(dx, dy, dz);
  if (distance > .05) {
   const amount = Math.min(1, dt * speed * Math.min(1, distance * 4) / distance);
-  const candidate = root.clone().lerp(target, amount);
+  const candidate = _candidate.copy(root).lerp(target, amount);
   const hit = findBlockingVisitor(visitor, candidate, visitors);
   const roomHit = !isPointBlockedByRoom(room, root, body) && !isSegmentClear(room, root, candidate, body);
   if (hit || roomHit) {

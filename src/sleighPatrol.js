@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {crossedPatrolGate} from './patrolGate.js';
 import {loadLog,saveLog,SLEIGH_LOG,SLEIGH_EQUIPMENT} from './diveProgress.js';
 import {starGeometry,WORKSHOP,SLEIGH_TRACK,disposeObjects} from './winterLandscape.js';
@@ -50,44 +51,63 @@ export function createSleighPatrol({scene,vehicle,aspect,compact=false,reducedMo
  const gold=new T.MeshStandardMaterial({color:'#ffcd5b',emissive:'#b96e12',emissiveIntensity:.42,metalness:.38,roughness:.34});
  const frost=new T.MeshBasicMaterial({color:'#b8fff4'}),star=starGeometry(.28,compact);
  const berry=new T.MeshStandardMaterial({color:'#c93c55',metalness:.36,roughness:.31});
- const bauble=new T.SphereGeometry(.24,compact?8:16,compact?6:12),cap=new T.CylinderGeometry(.083,.1,.09,compact?6:12);
+ const bauble=new T.SphereGeometry(.24,compact?8:16,compact?6:12);
+ const cap=new T.CylinderGeometry(.083,.1,.09,compact?6:12);cap.translate(0,.24,0);
+ const belt=new T.TorusGeometry(.237,.018,5,compact?12:24);belt.rotateX(Math.PI/2);
+ const baubleTrim=mergeGeometries([cap,belt]);cap.dispose();belt.dispose();
  const peppermint=new T.CatmullRomCurve3([[-.13,.15],[-.12,.26],[-.03,.31],[.07,.25],[.08,.13],[.08,-.26]].map(([x,y])=>new T.Vector3(x,y,0)));
  const cane=new T.TubeGeometry(peppermint,compact?14:32,.055,compact?5:8,false);
+ const stripeProto=new T.CylinderGeometry(.057,.057,.065,compact?6:10),upAxis=new T.Vector3(0,1,0),bandQuat=new T.Quaternion(),bandMat=new T.Matrix4(),unitScale=new T.Vector3(1,1,1);
+ const stripePieces=[.12,.36,.59,.82].map(t=>{
+  const g=stripeProto.clone();
+  bandQuat.setFromUnitVectors(upAxis,peppermint.getTangentAt(t));
+  bandMat.compose(peppermint.getPointAt(t),bandQuat,unitScale);
+  return g.applyMatrix4(bandMat);
+ });
+ const caneStripesGeo=mergeGeometries(stripePieces);stripeProto.dispose();stripePieces.forEach(g=>g.dispose());
  const candyCane=new T.Group();
- candyCane.add(new T.Mesh(cane,frost));
- const stripe=new T.CylinderGeometry(.057,.057,.065,compact?6:10);
- for(const t of [.12,.36,.59,.82]){
-  const band=new T.Mesh(stripe,berry);
-  band.position.copy(peppermint.getPointAt(t));
-  band.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),peppermint.getTangentAt(t));
-  candyCane.add(band);
- }
- function pickup(i){
-  if(i%3===0)return new T.Mesh(star,gold);
-  if(i%3===2)return candyCane.clone();
-  const piece=new T.Group();
-  piece.add(new T.Mesh(bauble,berry));const top=new T.Mesh(cap,gold);top.position.y=.24;piece.add(top);
-  const belt=new T.Mesh(new T.TorusGeometry(.237,.018,5,compact?12:24),gold);belt.rotation.x=Math.PI/2;piece.add(belt);
-  return piece;
- }
+ candyCane.add(new T.Mesh(cane,frost),new T.Mesh(caneStripesGeo,berry));
  const gates=[],pickups=[],keys=new Set(),stick=new T.Vector2();
  const destination=new T.Vector3(),ahead=new T.Vector3(),mount=new T.Vector3(),aim=new T.Vector3(),projected=new T.Vector3(),launch=new T.Vector3();
- const ringGeometry=new T.TorusGeometry(1.52,.055,compact?5:8,compact?36:64),charm=new T.Object3D();
- const pickupHomes=[];
- const trackCount=80;
+ const ringGeometry=new T.TorusGeometry(1.52,.055,compact?5:8,compact?36:64),charm=new T.Object3D(),gatePose=new T.Object3D(),pickupPose=new T.Object3D();
+ const zeroMatrix=new T.Matrix4().makeScale(0,0,0);
+ const ringMatrices=[],charmMatrices=[];
+ const trackCount=80,pickupCounts=[0,0,0];
  for(let i=0;i<trackCount;i++){
   const u=i/trackCount,p=course(u);
   if(i%4===0){
-   const gate=new T.Group(),ring=new T.Mesh(ringGeometry,frost);
-   const charms=new T.InstancedMesh(star,gold,8);gate.add(ring,charms);
+   const trackIndex=gates.length;
+   gatePose.position.copy(p);gatePose.lookAt(course(u+.006));gatePose.updateMatrix();
+   ringMatrices.push(gatePose.matrix.clone());
    for(let j=0;j<8;j++){
-    const angle=j*Math.PI/4;charm.scale.setScalar(j%2?.42:.69);
-    charm.position.set(1.52*Math.cos(angle),1.52*Math.sin(angle),0);charm.updateMatrix();charms.setMatrixAt(j,charm.matrix);
+    const angle=j*Math.PI/4;charm.scale.setScalar(j%2?.42:.69);charm.rotation.set(0,0,0);
+    charm.position.set(1.52*Math.cos(angle),1.52*Math.sin(angle),0);charm.updateMatrix();
+    charmMatrices.push(new T.Matrix4().multiplyMatrices(gatePose.matrix,charm.matrix));
    }
-   gate.position.copy(p);gate.lookAt(course(u+.006));gates.push(gate);root.add(gate);
+   gates.push({position:p.clone(),quaternion:gatePose.quaternion.clone(),visible:true,trackIndex});
   }else{
-   const token=pickup(i);token.position.copy(p);pickups.push(token);pickupHomes.push(p.clone());root.add(token);
+   const kind=i%3,slot=pickupCounts[kind]++;
+   pickups.push({position:p.clone(),home:p.clone(),visible:true,kind,slot});
   }
+ }
+ const trackRings=new T.InstancedMesh(ringGeometry,frost,gates.length);trackRings.frustumCulled=false;
+ const trackCharms=new T.InstancedMesh(star,gold,gates.length*8);trackCharms.frustumCulled=false;
+ root.add(trackRings,trackCharms);
+ const starPickups=new T.InstancedMesh(star,gold,pickupCounts[0]);
+ const baubleBodies=new T.InstancedMesh(bauble,berry,pickupCounts[1]);
+ const baubleTrims=new T.InstancedMesh(baubleTrim,gold,pickupCounts[1]);
+ const caneBodies=new T.InstancedMesh(cane,frost,pickupCounts[2]);
+ const caneStripes=new T.InstancedMesh(caneStripesGeo,berry,pickupCounts[2]);
+ const pickupMeshes=[starPickups,baubleBodies,baubleTrims,caneBodies,caneStripes];
+ for(const mesh of pickupMeshes){mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);root.add(mesh);}
+ function syncTrackGate(gate){
+  const idx=gate.trackIndex;
+  trackRings.setMatrixAt(idx,gate.visible?ringMatrices[idx]:zeroMatrix);
+  for(let j=0;j<8;j++)trackCharms.setMatrixAt(idx*8+j,gate.visible?charmMatrices[idx*8+j]:zeroMatrix);
+ }
+ function syncTrackGates(){
+  for(const gate of gates)syncTrackGate(gate);
+  trackRings.instanceMatrix.needsUpdate=true;trackCharms.instanceMatrix.needsUpdate=true;
  }
  // Delivery rings follow the active recipient; the outer loop remains open
  // for free flight. All four markers share the original ring geometry.
@@ -99,10 +119,15 @@ export function createSleighPatrol({scene,vehicle,aspect,compact=false,reducedMo
  wake.frustumCulled=false;
  const spark=new T.Object3D();
  function posePickups(){
+  pickupPose.rotation.set(0,clock*1.8,Math.sin(clock)*.13);pickupPose.scale.setScalar(1);
   for(const token of pickups){
-   if(!token.visible)continue;
-   token.rotation.y=clock*1.8;token.rotation.z=Math.sin(clock)*.13;
+   let m=zeroMatrix;
+   if(token.visible){pickupPose.position.copy(token.position);pickupPose.updateMatrix();m=pickupPose.matrix;}
+   if(token.kind===0)starPickups.setMatrixAt(token.slot,m);
+   else if(token.kind===1){baubleBodies.setMatrixAt(token.slot,m);baubleTrims.setMatrixAt(token.slot,m);}
+   else{caneBodies.setMatrixAt(token.slot,m);caneStripes.setMatrixAt(token.slot,m);}
   }
+  for(const mesh of pickupMeshes)mesh.instanceMatrix.needsUpdate=true;
  }
  function runnerTrail(){
   const pace=Math.min(1,Math.abs(speed)/9);
@@ -141,7 +166,8 @@ export function createSleighPatrol({scene,vehicle,aspect,compact=false,reducedMo
  }
  function resetCoursePickups(){
   for(const g of gates)g.visible=true;
-  pickups.forEach((token,i)=>{token.position.copy(pickupHomes[i]);token.visible=true;});
+  syncTrackGates();
+  for(const token of pickups){token.position.copy(token.home);token.visible=true;}
  }
  function say(text){message=text;elapsedMessage=3;}
  function selectFriend(){
@@ -340,7 +366,6 @@ export function createSleighPatrol({scene,vehicle,aspect,compact=false,reducedMo
   }
   if(clock<boostDriveUntil)throttle=Math.max(throttle,.8);
   fly(dt,throttle,turn);
-  posePickups();
   const pullRange=pickupPullRange({baseMeters:PATROL_FEEL.sleighBasePullMeters,magnetMeters:5.6,hasMagnet:log.magnet,speed});
   const pullRate=log.magnet?12:PATROL_FEEL.basePickupPullRate;
   for(const token of pickups){
@@ -354,11 +379,14 @@ export function createSleighPatrol({scene,vehicle,aspect,compact=false,reducedMo
     reward(1,token.position);cue?.('shell',coinStreak-1);
    }
   }
+  let gatesChanged=false;
   for(const gate of allGates)if(Math.abs(speed)>.25&&gate.visible&&crossedPatrolGate(previous,vehiclePosition,gate,1.55)){
-   gate.visible=false;rings++;const points=Math.min(log.turbo?8:6,(burst?4:2)+gateStreak++);reward(points,gate.position,true);
+   gate.visible=false;if(gate.trackIndex!==undefined){syncTrackGate(gate);gatesChanged=true;}
+   rings++;const points=Math.min(log.turbo?8:6,(burst?4:2)+gateStreak++);reward(points,gate.position,true);
    burst=Math.max(burst,log.turbo?1.65:1.2);cue?.('gate',gateStreak-1);say('Star ring boost · +'+points);
   }
-  runnerTrail();moveSprite(dt,true);
+  if(gatesChanged){trackRings.instanceMatrix.needsUpdate=true;trackCharms.instanceMatrix.needsUpdate=true;}
+  runnerTrail();moveSprite(dt,true);posePickups();
   let distance=measureTarget();
   if(pilot&&range&&distance<3.8){pilot=false;speed=0;say('Your friend is ready for a candy cane');}
   if(held||keys.has(' '))shoot(true);
@@ -374,6 +402,7 @@ export function createSleighPatrol({scene,vehicle,aspect,compact=false,reducedMo
   }
   if(phase==='return'&&locate().distanceTo(vehiclePosition)<2.5){
    for(const item of [...gates,...deliveryGates,...pickups])item.visible=false;
+   syncTrackGates();posePickups();
    phase='dock';pilot=false;helmActive=false;boostBuffer.clear();snackBuffer.clear();rangeGrace.clear();clearKeyAxes();
    log.trips++;reward(3,vehiclePosition);cue?.('dock');keys.clear();stick.set(0,0);
   }
