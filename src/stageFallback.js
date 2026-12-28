@@ -1,4 +1,4 @@
-import {graphicsWorkedBefore,onConsole,rememberGraphicsTrouble,rememberGraphicsWorked} from './device.js';
+import {graphicsWorkedBefore,lastLoss,onConsole,rememberGraphicsTrouble,rememberGraphicsWorked,rememberLoss} from './device.js';
 
 const RESTORE_TIME=4000;
 // Three r180 throws these before initializing any WebGL resources. Keep scene
@@ -10,12 +10,15 @@ export function webGL2Unavailable(error) {
 
 // Browsers restore a lost context by themselves unless they have switched 3D off.
 // The scene is replaced when that wait runs out, instead of staying frozen.
-export function watchGraphics(canvas, onLost) {
+export function watchGraphics(renderer, onLost, where) {
  let timer;
+ const canvas = renderer.domElement, gl = renderer.getContext(), names = gl.getExtension('WEBGL_debug_renderer_info');
+ const card = names ? gl.getParameter(names.UNMASKED_RENDERER_WEBGL) : '';
  rememberGraphicsWorked();
  canvas.addEventListener('webglcontextlost', () => {
   // A disposed scene gives up its own context after leaving the page.
   if (!canvas.isConnected) return;
+  rememberLoss({...where(), card});
   rememberGraphicsTrouble();
   clearTimeout(timer);
   timer = setTimeout(() => {if (canvas.isConnected) onLost?.();}, RESTORE_TIME);
@@ -33,13 +36,19 @@ export function graphicsRefusal() {
  probe.addEventListener('webglcontextcreationerror', event => {reason = event.statusMessage;});
  probe.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
  // Chromium lists the graphics card first and the actual error last.
- return {reason: reason.length > 400 ? '…' + reason.slice(-400) : reason};
+ return {reason: reason.length > 400 ? '…' + reason.slice(-400) : reason, loss: lastLoss()};
 }
 
 export function startStage(createScene, host, options, world) {
  try {
   const scene = createScene(host, options);
-  watchGraphics(scene.state.renderer.domElement, options.onGraphicsLost);
+  const {startPatrol, endPatrol} = scene;
+  let ride = false, since = performance.now();
+  if (startPatrol) {
+   scene.startPatrol = (...args) => {ride = true;since = performance.now();return startPatrol(...args);};
+   scene.endPatrol = () => {ride = false;since = performance.now();endPatrol();};
+  }
+  watchGraphics(scene.state.renderer, options.onGraphicsLost, () => ({world, ride, since}));
   return scene;
  } catch (error) {
   if (!webGL2Unavailable(error)) throw error;
