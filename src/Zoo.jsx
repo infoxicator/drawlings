@@ -12,7 +12,7 @@ import {createArrival,EFFECT_TIME,REVEAL_TIME} from './arrival.js';
 import {makeWalker,advanceWalker,stepFeet,walkBodyPose,groundHeight,resolveWalkerContacts,WALK,flightPose} from './zooMotion.js';
 import {batchHabitat,resizeMeadowCoats,startSafariHabitat} from './zooMeshes.js';
 import {disposeZooDrawing,loadZooDrawing,poseZooWings,zooModelUrl} from './zooDrawingModel.js';
-import {createModelCache,reconcileResidents,sizeRenderer,observeSceneSize} from './sceneResources.js';
+import {createModelCache,prepareShaders,reconcileResidents,sizeRenderer,observeSceneSize} from './sceneResources.js';
 import {createPatrol} from './patrol.js';
 import {createSafariWorld,SAFARI_ANIMAL_BOUNDS} from './safariScenery.js';
 import {courseHeight} from './safariCourse.js';
@@ -49,14 +49,14 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
   sun.shadow.camera.updateProjectionMatrix();sun.shadow.mapSize.setScalar(lightGraphics()?1024:2048);sun.shadow.normalBias=.018;sun.shadow.bias=-.00025;
  }
  let disposed=false,version=0,animals=[],time=0,last=null,frame,paused=false,suspended=false,dirty=true,bounds=10,feeding=0,target=null;const effects=new Map(),pets=new Map(),seen=new Set();
- let safari=null,safariWorld=null,safariHabitat=null,carAsset=null,patrolRequest=0;
+ let safari=null,safariWorld=null,safariHabitat=null,carAsset=null,patrolRequest=0,preparing=false;
  const state={scene,camera,renderer,animals,ready:false,paused:false,petCount:0,feedCount:0,patrol:null};if(import.meta.env.DEV&&!preview)window.__littleZoo=state;
  const retainModel=createModelCache(),habitat=showHabitat?retainModel(zooModelUrl('zoo-habitat'),batchHabitat):null;
  habitat?.model.then(model=>{
   if(disposed)return;
   scene.add(model);renderer.shadowMap.needsUpdate=true;state.habitatLoaded=true;dirty=true;
  }).catch(e=>{if(!disposed)onError?.(e);});
- function resize(){const {width,height}=host.getBoundingClientRect();if(!width||!height)return;sizeRenderer(renderer,width,height);dirty=true;camera.aspect=width/height;camera.updateProjectionMatrix();bounds=Math.max(2,camera.aspect*6.8);safari?.resize(camera.aspect);}
+ function resize(){if(preparing)return;const {width,height}=host.getBoundingClientRect();if(!width||!height)return;sizeRenderer(renderer,width,height);dirty=true;camera.aspect=width/height;camera.updateProjectionMatrix();bounds=Math.max(2,camera.aspect*6.8);safari?.resize(camera.aspect);}
  let controls,portraitType;
  const portraitCenter=new THREE.Vector3(),cameraTravel=new THREE.Vector3();
  if(preview){
@@ -160,8 +160,10 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
   pets.set(animal.f.id,{effect:createPetting(scene,animal,Math.random),start:time});
  }
  const input=preview?null:bindPatrolInput(renderer.domElement,()=>safari);
+ // The last zoo picture stays up while the ride's shaders build.
+ function stopPreparing(){if(!preparing)return;preparing=false;resize();}
  function endPatrol(){
-  patrolRequest++;input?.deactivate();safari?.dispose();safari=null;state.patrol=null;
+  patrolRequest++;stopPreparing();input?.deactivate();safari?.dispose();safari=null;state.patrol=null;
   if(safariWorld){
    // The normal zoo resumes with its own positions and fresh foot placements.
    for(const animal of animals)animal.motion.lastFootPose=null;
@@ -184,7 +186,11 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
    safariHabitat=startSafariHabitat(habitatModel,scene.fog,sun);
    safari=createPatrol({scene,renderer,aspect:camera.aspect,safari:safariWorld,residents:()=>animals,
     onChange,onTrack,cue,onReward,celebrate});
-   renderer.shadowMap.needsUpdate=true;state.patrol=safari;input.activate();return true;
+   renderer.shadowMap.needsUpdate=true;
+   const isCurrent=()=>!disposed&&request===patrolRequest;
+   preparing=true;await prepareShaders(renderer,scene,safari.camera,isCurrent);
+   if(!isCurrent())return false;
+   stopPreparing();state.patrol=safari;input.activate();return true;
   }catch(error){
    if(disposed||request!==patrolRequest)return false;
    endPatrol();throw error;
@@ -194,6 +200,7 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
  if(!preview)renderer.domElement.addEventListener('click',tap);
  function animate(now){
   frame=requestAnimationFrame(animate);
+  if(preparing){last=null;return;}
   const idle=paused||suspended,orbiting=controls?.update();
   if(idle&&!dirty&&!orbiting){last=null;return;}
   const dt=idle?0:last===null?1/60:Math.max(0,Math.min((now-last)/1000,.05));

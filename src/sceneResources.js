@@ -54,6 +54,19 @@ export function sizeRenderer(renderer,width,height,pixelBudget=1500000){
  renderer.setDrawingBufferSize(width,height,ratio);
 }
 
+// Drawing a new material waits for its shaders to build, and a ride needs over a
+// dozen at once. Build them a few at a time in the background before it is drawn.
+export async function prepareShaders(renderer,scene,camera,isCurrent,limit=10000){
+ const {programs}=renderer.info,deadline=performance.now()+limit,objects=[];
+ scene.traverse(object=>{if(object.material)objects.push(object);});
+ for(const object of objects){
+  if(!isCurrent())return;
+  renderer.compile(object,camera,scene);
+  while(isCurrent()&&performance.now()<deadline&&programs.some(program=>!program.isReady()))
+   await new Promise(resolve=>setTimeout(resolve,8));
+ }
+}
+
 // A failed or superseded batch leaves the current residents intact and
 // releases everything built for that batch, including late completions.
 export async function reconcileResidents(list,current,{record,matches,build,dispose,isCurrent,commit}){

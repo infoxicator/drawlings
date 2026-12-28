@@ -30,6 +30,22 @@ test.describe('on a 1080p screen',()=>{
    expect(view.pixels).toBeGreaterThan(1280*720);
    await expect(page.locator('html')).toHaveAttribute('data-plain-panels','');
   });
+  test('3D that was already off explains itself on the first visit',async({page})=>{
+   const reason='Could not create a WebGL context, '+'GL_VENDOR = Disabled, '.repeat(20)+'ErrorMessage = BindToCurrentSequence failed: .';
+   await page.addInitScript(reason=>{
+    const getContext=HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext=function(type,...options){
+     if(type!=='webgl2')return getContext.call(this,type,...options);
+     this.dispatchEvent(Object.assign(new Event('webglcontextcreationerror'),{statusMessage:reason}));
+     return null;
+    };
+   },reason);
+   await page.goto('/');
+   const notice=page.locator('.stage-notice');
+   await expect(notice).toContainText('Restart console');
+   await expect(notice).toContainText('BindToCurrentSequence failed');
+   await expect(page.locator('canvas[data-renderer="canvas2d"]')).toBeVisible();
+  });
  });
 });
 
@@ -49,6 +65,8 @@ test('losing 3D during a ride explains why, and trying again brings back light 3
  await page.evaluate(()=>{window.blocked3D=true;window.__littleOcean.renderer.getContext().getExtension('WEBGL_lose_context').loseContext();});
  const notice=page.locator('.stage-notice');
  await expect(notice).toContainText('Web page caused context loss and was blocked');
+ await expect(notice).toContainText(/Stopped: aquarium ride, \d+ seconds in, full 3D/);
+ await expect(notice).toContainText('Restart console');
  await expect(page.locator('.patrol')).toHaveCount(0);
  await expect(page.locator('canvas[data-renderer="canvas2d"]')).toBeVisible();
  await page.evaluate(()=>{window.blocked3D=false;});
@@ -56,4 +74,31 @@ test('losing 3D during a ride explains why, and trying again brings back light 3
  await page.waitForFunction(()=>window.__littleOcean?.fishObjects.length);
  await expect(notice).toHaveCount(0);
  expect((await drawing(page,'__littleOcean')).pixels).toBeLessThanOrEqual(1280*720);
+});
+
+test('the safari builds its shaders before it is drawn, and each animal has one skeleton',async({page})=>{
+ await page.goto('/');
+ await worlds(page).locator('button,a').filter({hasText:'Zoo'}).click();
+ await page.waitForFunction(()=>window.__littleZoo?.ready&&window.__littleZoo.habitatLoaded&&window.__littleZoo.animals.length);
+ const skeletons=await page.evaluate(()=>window.__littleZoo.animals.map(a=>{
+  const all=new Set();a.model.traverse(o=>{if(o.isSkinnedMesh&&!o.name.startsWith('Paint_Far'))all.add(o.skeleton);});return all.size;
+ }));
+ expect(Math.max(...skeletons)).toBe(1);
+ await page.evaluate(()=>{
+  const {renderer}=window.__littleZoo,render=renderer.render;window.unready=0;window.drawn=0;
+  renderer.render=function(...args){
+   if(args[1]!==window.__littleZoo.camera){window.drawn++;window.unready+=renderer.info.programs.filter(p=>!p.isReady()).length;}
+   return render.apply(this,args);
+  };
+ });
+ await page.getByRole('button',{name:'Safari drive'}).click();
+ await page.waitForFunction(()=>window.__littleZoo.patrol&&window.drawn>5);
+ expect(await page.evaluate(()=>window.unready)).toBe(0);
+ // Leaving while it is still boarding brings the zoo back.
+ await page.getByRole('button',{name:'Leave safari'}).click();
+ await page.getByRole('button',{name:'Safari drive'}).click();
+ await page.getByRole('button',{name:/Boarding|Leave safari/}).click();
+ await expect(page.getByRole('button',{name:'Safari drive'})).toBeEnabled();
+ const time=await page.evaluate(()=>window.__littleZoo.time);
+ await page.waitForFunction(time=>window.__littleZoo.time>time+.3,time);
 });

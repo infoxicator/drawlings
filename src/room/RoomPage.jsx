@@ -291,7 +291,8 @@ function RoomStage({entry, records, notify, onFailed}) {
    };
    try {
     scene = createRoomScene(host.current, room, options);
-    watchGraphics(scene.state.renderer.domElement, () => setAttempt(count => count + 1));
+    const since = performance.now();
+    watchGraphics(scene.state.renderer, () => setAttempt(count => count + 1), () => ({world: 'room', since}));
    } catch (error) {
     if (!webGL2Unavailable(error)) throw error;
     setRefusal(graphicsRefusal());

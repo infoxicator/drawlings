@@ -10,6 +10,20 @@ export const zooModelUrl=name=>{
 };
 const colours={zebra:'#eee9db',lion:'#e4ae54',pangolin:'#a37a50',elephant:'#a7b5b1',buffalo:'#716553',rhino:'#a7a89a',butterfly:'#e69ac7',eagle:'#668dca'};
 
+// The loader gives every mesh its own copy of the animal's skeleton, and Three
+// uploads each copy's bones every frame. One shared copy poses them the same way.
+export function shareSkeletons(model){
+ const shared=[];
+ model.traverse(mesh=>{
+  if(!mesh.isSkinnedMesh)return;
+  const {bones,boneInverses}=mesh.skeleton;
+  const match=shared.find(s=>s.bones.length===bones.length&&s.bones.every((bone,i)=>bone===bones[i])&&
+   s.boneInverses.every((inverse,i)=>inverse.equals(boneInverses[i])));
+  if(match)mesh.skeleton=match;else shared.push(mesh.skeleton);
+ });
+ return model;
+}
+
 export function disposeZooDrawing(a){
  a.group?.removeFromParent();
  a.materials.forEach(material=>material.dispose());a.texture?.dispose();
@@ -35,7 +49,7 @@ export async function loadZooDrawing(f,retainModel,isCurrent,{prepare,receiveSha
    a.texture=new THREE.CanvasTexture(sheet);const texture=a.texture;texture.channel=layout?2:legacy?0:1;
    texture.flipY=false;texture.colorSpace=THREE.SRGBColorSpace;
   }
-  const model=a.model=legacy?source.clone(true):cloneRig(source),legs=[],wings=[],wrists=[];let head,tail,trunk;
+  const model=a.model=legacy?source.clone(true):shareSkeletons(cloneRig(source)),legs=[],wings=[],wrists=[];let head,tail,trunk;
   model.traverse(o=>{
    if(o.name.startsWith('LookHead'))head=o;
    if(o.name.startsWith('TrunkTip'))trunk=o;
