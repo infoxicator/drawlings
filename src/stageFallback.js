@@ -20,7 +20,7 @@ export function watchGraphics(renderer, onLost, where) {
  canvas.addEventListener('webglcontextlost', () => {
   // A disposed scene gives up its own context after leaving the page.
   if (!canvas.isConnected) return;
-  rememberLoss({...where(), size: `${canvas.width}×${canvas.height}`, card});
+  rememberLoss({...where(), size: `${canvas.width}×${canvas.height}`, card, frame: renderer.info.render.frame, shadows: renderer.shadowMap.enabled});
   rememberGraphicsTrouble();
   clearTimeout(timer);
   timer = setTimeout(() => {if (canvas.isConnected) onLost?.();}, RESTORE_TIME);

@@ -15,12 +15,19 @@ export function recogniseConsole(card){
 }
 
 // Browsers turn 3D off after repeated graphics crashes. A device that has just
-// lost 3D gets lighter scenes for a week: fewer pixels and smaller shadows, with
-// smooth edges kept. ?quality=light or ?quality=full overrides that.
+// lost 3D gets lighter scenes for a week: fewer pixels and no real-time shadow
+// pass, with smooth edges and contact shadows kept. ?quality=light or ?quality=full
+// overrides that.
 export function prefersLight({search='',trouble=0,now=Date.now()}){
  const chosen=new URLSearchParams(search).get('quality');
  if(chosen==='light'||chosen==='full')return chosen==='light';
  return trouble>0&&now-trouble<WEEK;
+}
+export function useShadows({search=location.search,console:isConsole=onConsole(),light=lightGraphics()}={}){
+ const chosen=new URLSearchParams(search).get('quality');
+ if(chosen==='full')return true;
+ if(chosen==='light')return false;
+ return !light&&!isConsole;
 }
 let light;
 export function lightGraphics(){
@@ -33,10 +40,11 @@ export function rememberGraphicsTrouble(){
  write(TROUBLE,String(Date.now()));light=undefined;applyLightGraphics();
 }
 // Kept on this device only, and shown with the browser's message.
-export function rememberLoss({world,ride,since,readyAt,size,scenes,card}){
+export function rememberLoss({world,ride,since,readyAt,size,scenes,card,frame,shadows}){
  const after=time=>Math.round((time-since)/1000),seconds=after(performance.now());
  const progress=ride?'':readyAt?`picture ready at ${after(readyAt)}, `:'picture still loading, ';
- write(LOSS,`${ride?`${world} ride`:world}, ${seconds} seconds in, ${progress}scene ${scenes}, ${size}, ${lightGraphics()?'lighter':'full'} 3D${card?`, ${card}`:''}`);
+ const details=[frame!=null&&`frame ${frame}`,shadows!=null&&(shadows?'shadows':'no shadows')].filter(Boolean).join(', ');
+ write(LOSS,`${ride?`${world} ride`:world}, ${seconds} seconds in, ${progress}scene ${scenes}, ${size}, ${lightGraphics()?'lighter':'full'} 3D${details?`, ${details}`:''}${card?`, ${card}`:''}`);
 }
 export const lastLoss=()=>read(LOSS)||'';
 export const rememberGraphicsWorked=()=>write(WORKED,'1');

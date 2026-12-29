@@ -43,19 +43,96 @@ export function batchHabitat(scene){
 
 // These baked coats are used on small animals in the meadow. Full-size coats
 // in portraits and every player drawing keep their original resolution.
+// Near-uniform parts (nostrils, tails, beaks, horns, antennae) shrink further
+// without visible change.
 export function resizeMeadowCoats(scene){
  const images=new Map();
  scene.traverse(o=>{
   const map=o.material?.map,image=map?.image;
   if(map?.name!=='coat'||!image||image.width<=500)return;
   if(!images.has(image)){
-   const canvas=document.createElement('canvas');canvas.width=500;canvas.height=image.height/2;
-   const ctx=canvas.getContext('2d');ctx.imageSmoothingQuality='high';
-   ctx.drawImage(image,0,0,canvas.width,canvas.height);images.set(image,canvas);
+   const canvas=document.createElement('canvas');canvas.width=500;canvas.height=Math.round(image.height*500/image.width);
+   const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.imageSmoothingQuality='high';
+   ctx.drawImage(image,0,0,canvas.width,canvas.height);
+   const data=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+   let minR=255,maxR=0,minG=255,maxG=0,minB=255,maxB=0;
+   for(let i=0;i<data.length;i+=16){
+    const r=data[i],g=data[i+1],b=data[i+2];
+    if(r<minR)minR=r;if(r>maxR)maxR=r;
+    if(g<minG)minG=g;if(g>maxG)maxG=g;
+    if(b<minB)minB=b;if(b>maxB)maxB=b;
+   }
+   let result=canvas;
+   if(Math.max(maxR-minR,maxG-minG,maxB-minB)<=30){
+    result=document.createElement('canvas');result.width=64;result.height=Math.round(image.height*64/image.width);
+    const small=result.getContext('2d');small.imageSmoothingQuality='high';
+    small.drawImage(canvas,0,0,result.width,result.height);
+   }
+   images.set(image,result);
   }
   map.image=images.get(image);map.needsUpdate=true;
  });
  for(const image of images.keys())image.close?.();
+}
+
+const UV_NAMES=['uv','uv1','uv2'];
+
+// Prepare cached animal models for the meadow: downscale baked coats, replace
+// the physical specular shader on matte coats with MeshStandardMaterial, drop
+// unused UV attributes, and (in compact/console mode) bake the static
+// WalkingStance morph target into the mesh to avoid RGBA32F array textures.
+export function prepareMeadowAnimal(scene,{compact=false}={}){
+ resizeMeadowCoats(scene);
+ let hasLayout=false;
+ scene.traverse(o=>{if(o.userData?.drawingPanels)hasLayout=true;});
+ const neededUvs=new Map(),replacedMaterials=new Map(),normal=new THREE.Vector3();
+ scene.traverse(o=>{
+  if(!o.isMesh)return;
+  const geometry=o.geometry;
+  if(compact&&o.morphTargetDictionary?.WalkingStance!==undefined){
+   const index=o.morphTargetDictionary.WalkingStance;
+   const position=geometry.attributes.position,morphPosition=geometry.morphAttributes.position?.[index];
+   if(morphPosition){
+    for(let i=0;i<position.count;i++)
+     position.setXYZ(i,position.getX(i)+morphPosition.getX(i),position.getY(i)+morphPosition.getY(i),position.getZ(i)+morphPosition.getZ(i));
+    position.needsUpdate=true;
+   }
+   const normals=geometry.attributes.normal,morphNormal=geometry.morphAttributes.normal?.[index];
+   if(normals&&morphNormal){
+    for(let i=0;i<normals.count;i++){
+     normal.set(normals.getX(i)+morphNormal.getX(i),normals.getY(i)+morphNormal.getY(i),normals.getZ(i)+morphNormal.getZ(i)).normalize();
+     normals.setXYZ(i,normal.x,normal.y,normal.z);
+    }
+    normals.needsUpdate=true;
+   }
+   geometry.morphAttributes={};
+   delete o.morphTargetDictionary;
+   delete o.morphTargetInfluences;
+  }
+  if(o.material?.isMeshPhysicalMaterial&&!o.material.transparent&&!o.material.clearcoat&&!o.material.transmission){
+   const original=o.material;
+   if(!replacedMaterials.has(original)){
+    replacedMaterials.set(original,new THREE.MeshStandardMaterial({
+     name:original.name,color:original.color,map:original.map,
+     roughness:Math.min(1,original.roughness+.04),metalness:original.metalness,
+     side:original.side,vertexColors:original.vertexColors,
+    }));
+   }
+   o.material=replacedMaterials.get(original);
+  }
+  let keep=neededUvs.get(geometry);
+  if(!keep){keep=new Set();neededUvs.set(geometry,keep);}
+  if(!compact)keep.add('uv');
+  const channel=o.material?.map?.channel;
+  if(channel!==undefined&&UV_NAMES[channel])keep.add(UV_NAMES[channel]);
+  if(/^(Paint|Mapped)_/.test(o.name)){
+   if(hasLayout)keep.add('uv2');else{keep.add('uv');keep.add('uv1');}
+  }
+ });
+ for(const [geometry,keep] of neededUvs){
+  for(const name of UV_NAMES)if(geometry.attributes[name]&&!keep.has(name))geometry.deleteAttribute(name);
+ }
+ for(const original of replacedMaterials.keys())original.dispose();
 }
 
 export function startSafariHabitat(model,fog,sun){

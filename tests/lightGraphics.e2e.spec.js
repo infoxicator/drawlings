@@ -17,7 +17,7 @@ test.describe('on a 1080p screen',()=>{
    const view=await drawing(page,name);
    if(world!=='Christmas')expect(view.smooth).toBe(true);
    expect(view.pixels).toBeLessThanOrEqual(1280*720);
-   if(world==='Zoo')expect(view.shadow).toBe(1024);
+   if(world==='Zoo')expect(view.shadow).toBe(0);
   }
  });
  test.describe('of an Xbox',()=>{
@@ -65,7 +65,7 @@ test('losing 3D during a ride explains why, and trying again brings back light 3
  await page.evaluate(()=>{window.blocked3D=true;window.__littleOcean.renderer.getContext().getExtension('WEBGL_lose_context').loseContext();});
  const notice=page.locator('.stage-notice');
  await expect(notice).toContainText('Web page caused context loss and was blocked');
- await expect(notice).toContainText(/Stopped: aquarium ride, \d+ seconds in, scene 1, \d+×\d+, full 3D/);
+ await expect(notice).toContainText(/Stopped: aquarium ride, \d+ seconds in, scene 1, \d+×\d+, full 3D, frame \d+, no shadows/);
  await expect(notice).toContainText('Restart console');
  await expect(page.locator('.patrol')).toHaveCount(0);
  await expect(page.locator('canvas[data-renderer="canvas2d"]')).toBeVisible();
@@ -134,8 +134,8 @@ test('the zoo reaches the graphics chip in stages, with its shaders already buil
   return {sent:window.sent,unready:window.unready,hidden};
  });
  expect(hidden).toBe(0);
- expect(sent.reduce((a,b)=>a+b)).toBeGreaterThan(40e6);
- expect(Math.max(...sent)).toBeLessThan(16e6);
+ expect(sent.reduce((a,b)=>a+b)).toBeGreaterThan(30e6);
+ expect(Math.max(...sent)).toBeLessThan(10e6);
  // Only the shadow pass, which has its own small shaders, may add to them later.
  expect(unready).toBeLessThanOrEqual(2);
 });
@@ -153,4 +153,12 @@ test('an Xbox that introduces itself as a PC is recognised once 3D starts',async
  expect((await drawing(page,'__littleOcean')).smooth).toBe(true);
  await page.getByRole('button',{name:'Submarine dive'}).click();
  await expect(page.locator('.controller-notice')).toContainText('Use game controls');
+ await page.getByRole('button',{name:'Surface'}).click();
+ await worlds(page).locator('button,a').filter({hasText:'Zoo'}).click();
+ await page.waitForFunction(()=>window.__littleZoo?.ready&&window.__littleZoo.habitatLoaded,{timeout:30000});
+ expect((await drawing(page,'__littleZoo')).shadow).toBe(0);
+ const baked=await page.evaluate(()=>{
+  let morphs=0;window.__littleZoo.scene.traverse(o=>{if(o.morphTargetDictionary)morphs++;});return morphs;
+ });
+ expect(baked).toBe(0);
 });

@@ -72,16 +72,16 @@ export async function prepareShaders(renderer,root,camera,isCurrent,{scene=root,
 // give up on 3D, so new meshes join the picture a few megabytes per frame.
 export function createReveal(budget=4e6){
  const queue=[],sent=new WeakSet();
- function cost(mesh){
+ function cost(mesh,commit=true){
   let bytes=0;
   const {attributes,morphAttributes,index}=mesh.geometry;
   for(const part of [...Object.values(attributes),...Object.values(morphAttributes).flat(),index]){
    const array=part?.array??part?.data?.array;
-   if(array&&!sent.has(array)){sent.add(array);bytes+=array.byteLength;}
+   if(array&&!sent.has(array)){if(commit)sent.add(array);bytes+=array.byteLength;}
   }
   for(const material of [mesh.material].flat())for(const value of Object.values(material)){
    const image=value?.isTexture&&value.image;
-   if(image?.width&&!sent.has(image)){sent.add(image);bytes+=image.width*image.height*16/3;}
+   if(image?.width&&!sent.has(image)){if(commit)sent.add(image);bytes+=image.width*image.height*16/3;}
   }
   return bytes;
  }
@@ -96,9 +96,11 @@ export function createReveal(budget=4e6){
   // Returns true on the frame that completes the picture.
   step(){
    if(!queue.length)return false;
-   for(let bytes=0;queue.length&&bytes<budget;){
+   for(let bytes=0;queue.length;){
+    const next=cost(queue[0].mesh,false);
+    if(bytes>0&&bytes+next>budget)break;
     const {mesh,mask}=queue.shift();
-    mesh.layers.mask=mask;bytes+=cost(mesh);
+    mesh.layers.mask=mask;bytes+=cost(mesh,true);
    }
    return !queue.length;
   }
@@ -107,17 +109,25 @@ export function createReveal(budget=4e6){
 
 // A failed or superseded batch leaves the current residents intact and
 // releases everything built for that batch, including late completions.
-export async function reconcileResidents(list,current,{record,matches,build,dispose,isCurrent,commit}){
+export async function reconcileResidents(list,current,{record,matches,build,dispose,isCurrent,commit,concurrency=Infinity}){
  const previous=new Map(current.map(resident=>[record(resident).id,resident]));
- const created=[];
- const results=await Promise.allSettled(list.map(async (item,index)=>{
-  const prior=previous.get(item.id);
-  if(prior&&matches(record(prior),item))return prior;
-  const resident=await build(item,index,prior);
-  if(resident)created.push(resident);
-  return resident;
- }));
- const failure=results.find(result=>result.status==='rejected');
+ const created=[],results=new Array(list.length);
+ let cursor=0;
+ async function worker(){
+  while(cursor<list.length){
+   const index=cursor++;
+   if(!isCurrent())return;
+   const item=list[index],prior=previous.get(item.id);
+   if(prior&&matches(record(prior),item)){results[index]={status:'fulfilled',value:prior};continue;}
+   try{
+    const resident=await build(item,index,prior);
+    if(resident)created.push(resident);
+    results[index]={status:'fulfilled',value:resident};
+   }catch(reason){results[index]={status:'rejected',reason};}
+  }
+ }
+ await Promise.all(Array.from({length:Math.min(list.length,concurrency)},worker));
+ const failure=results.find(result=>result?.status==='rejected');
  if(!isCurrent()||failure){
   created.forEach(dispose);
   if(failure&&isCurrent())throw failure.reason;

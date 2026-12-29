@@ -5,12 +5,12 @@ import LEGACY_ZOO from './zoo-legacy-definitions.json' with {type:'json'};
 import React from 'react';
 import HabitatCanvas from './HabitatCanvas.jsx';
 import * as THREE from 'three';
-import {lightGraphics} from './device.js';
+import {lightGraphics,useShadows} from './device.js';
 import {PortraitControls} from './portraitControls.js';
 import {createPetting,PET_DURATION} from './petting.js';
 import {createArrival,EFFECT_TIME,REVEAL_TIME} from './arrival.js';
 import {makeWalker,advanceWalker,stepFeet,walkBodyPose,groundHeight,resolveWalkerContacts,WALK,flightPose} from './zooMotion.js';
-import {batchHabitat,resizeMeadowCoats,startSafariHabitat} from './zooMeshes.js';
+import {batchHabitat,prepareMeadowAnimal,startSafariHabitat} from './zooMeshes.js';
 import {disposeZooDrawing,loadZooDrawing,poseZooWings,zooModelUrl} from './zooDrawingModel.js';
 import {createModelCache,createReveal,prepareShaders,reconcileResidents,sizeRenderer,observeSceneSize} from './sceneResources.js';
 import {createPatrol} from './patrol.js';
@@ -42,11 +42,14 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
    fill.position.set(1,2,3);camera.add(fill);camera.add(fill.target);
    fill.target.position.set(0,0,-2);scene.add(camera);
   }
-  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-  renderer.shadowMap.autoUpdate=false;
-  sun.position.set(-9,15,7);sun.castShadow=true;
-  Object.assign(sun.shadow.camera,{left:-18,right:18,top:13,bottom:-13,near:.5,far:49});
-  sun.shadow.camera.updateProjectionMatrix();sun.shadow.mapSize.setScalar(lightGraphics()?1024:2048);sun.shadow.normalBias=.018;sun.shadow.bias=-.00025;
+  sun.position.set(-9,15,7);
+  if(useShadows()){
+   renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+   renderer.shadowMap.autoUpdate=false;
+   sun.castShadow=true;
+   Object.assign(sun.shadow.camera,{left:-18,right:18,top:13,bottom:-13,near:.5,far:49});
+   sun.shadow.camera.updateProjectionMatrix();sun.shadow.mapSize.setScalar(lightGraphics()?1024:2048);sun.shadow.normalBias=.018;sun.shadow.bias=-.00025;
+  }
  }
  let disposed=false,version=0,animals=[],time=0,last=null,frame,paused=false,suspended=false,dirty=true,bounds=10,feeding=0,target=null;const effects=new Map(),pets=new Map(),seen=new Set();
  let safari=null,safariWorld=null,safariHabitat=null,carAsset=null,patrolRequest=0,preparing=false;
@@ -61,11 +64,11 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
   return building=building.catch(()=>{}).then(()=>prepareShaders(renderer,model,camera,isCurrent,{scene}));
  }
  function place(object){
-  if(!preview)reveal.add(object);
+  if(!preview&&!state.ready)reveal.add(object);
   scene.add(object);dirty=true;
  }
  function finishReveal(){
-  if(habitatPlaced){habitatPlaced=false;state.habitatLoaded=true;renderer.shadowMap.needsUpdate=true;dirty=true;}
+  if(habitatPlaced){habitatPlaced=false;state.habitatLoaded=true;if(renderer.shadowMap.enabled)renderer.shadowMap.needsUpdate=true;dirty=true;}
   if(residentsPlaced){residentsPlaced=false;state.ready=true;onReady?.();}
  }
  const habitatReady=habitat?.model.then(async model=>{
@@ -115,10 +118,10 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
    if(list.some(f=>f.artwork))await loadDrawings('zoo');
    if(!isCurrent())return;
    await reconcileResidents(list,animals,{
-    record:a=>a.f,matches:sameCoat,dispose:disposeAnimal,isCurrent,
+    record:a=>a.f,matches:sameCoat,dispose:disposeAnimal,isCurrent,concurrency:preview?Infinity:2,
     async build(f,i,previous){
      const prior=previous?.f.type===f.type?previous:null;
-     const a=await loadZooDrawing(f,retainModel,isCurrent,{prepare:preview?undefined:resizeMeadowCoats,receiveShadow:showHabitat});
+     const a=await loadZooDrawing(f,retainModel,isCurrent,{prepare:preview?undefined:model=>prepareMeadowAnimal(model,{compact:!renderer.shadowMap.enabled}),receiveShadow:showHabitat&&renderer.shadowMap.enabled});
      if(!a)return;
      const {model,fly,rig}=a;
      try{
@@ -191,7 +194,7 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
    safariWorld=null;
   }
   if(safariHabitat){
-   safariHabitat.dispose();safariHabitat=null;renderer.shadowMap.needsUpdate=true;
+   safariHabitat.dispose();safariHabitat=null;if(renderer.shadowMap.enabled)renderer.shadowMap.needsUpdate=true;
   }
   carAsset?.release();carAsset=null;dirty=true;
  }
@@ -207,7 +210,7 @@ export function createZoo(host,{preview=false,habitatPortrait=false,onReady,onEr
    safariHabitat=startSafariHabitat(habitatModel,scene.fog,sun);
    safari=createPatrol({scene,renderer,aspect:camera.aspect,safari:safariWorld,residents:()=>animals,
     onChange,onTrack,cue,onReward,celebrate});
-   renderer.shadowMap.needsUpdate=true;
+   if(renderer.shadowMap.enabled)renderer.shadowMap.needsUpdate=true;
    const isCurrent=()=>!disposed&&request===patrolRequest;
    preparing=true;await prepareShaders(renderer,scene,safari.camera,isCurrent);
    if(!isCurrent())return false;
