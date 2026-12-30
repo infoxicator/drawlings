@@ -1,15 +1,15 @@
 import {useEffect,useRef,useState} from 'react';
-import {cloudConfigured,cloudProject,createSharedAquarium,applyOperation,isDrawingError,sharedCatalogue,downloadSharedFish} from './cloud.js';
+import {cloudConfigured,cloudProject,createSharedAquarium,claimShareCode,applyOperation,isDrawingError,sharedCatalogue,downloadSharedFish} from './cloud.js';
 import {TYPES} from './artCatalogue.js';
 import {importFish,loadFish,loadQueue,queueFish,queueRemovals,acknowledgeOperation,loadSharedFish,saveSharedFish} from './storage.js';
-import {makeShareLink,newShareToken,parseShareLink} from './shareLinks.js';
+import {makeShareLink,newShareToken,parseShareLink,sameShare} from './shareLinks.js';
 
 const ACTIVE='little-ocean-sharing',OWNER='little-ocean-share-owner';
 function read(key){try{const value=JSON.parse(localStorage.getItem(key));return value&&parseShareLink(makeShareLink(value,location.href))&&['owner','viewer'].includes(value.mode)?value:null;}catch{return null;}}
 // Opening your own link resumes editing, including drawings saved while sharing was off.
 function connectionFor(link){
  const owner=read(OWNER);
- if(owner?.id!==link.id||owner.token!==link.token)return link;
+ if(!sameShare(owner,link))return link;
  const active=read(ACTIVE);
  return active?.id===owner.id&&active.mode==='owner'?active:{...owner,upload:true};
 }
@@ -44,7 +44,15 @@ export default function useSharing(localLoaded){
    if(active.mode==='owner'){
     // A new or replaced project has none of this device's drawings yet.
     if(active.project!==cloudProject){active.provisioned=false;active.upload=true;}
-    if(!active.provisioned){await createSharedAquarium(active);active.provisioned=true;active.project=cloudProject;if(stillActive())updateOwner({...active});}
+    // Owners who shared before short codes existed get one on their next sync.
+    if(!active.provisioned||!active.code){
+     if(!active.provisioned)await createSharedAquarium(active);
+     // Without a code (for example before the short-code migration is applied)
+     // the long link still works, and the code is requested again next sync.
+     try{active.code=await claimShareCode(active);}catch{active.code=undefined;}
+     active.provisioned=true;active.project=cloudProject;
+     if(stillActive())updateOwner({...active});
+    }
     if(!stillActive())return;
     if(active.upload){
      await queueFish(active.id,await drawingsToShare(active));
@@ -116,14 +124,20 @@ export default function useSharing(localLoaded){
   localStorage.setItem(OWNER,JSON.stringify(next));
   await queueFish(next.id,await drawingsToShare(next));connect(next);void refresh();
  }
- function join(value){const next=parseShareLink(value);if(!next)throw new Error('Please enter a complete viewing link.');connect(connectionFor(next));void refresh();}
+ // A mistyped code is reported here instead of becoming a connection that never loads.
+ async function join(value){
+  const link=parseShareLink(value);if(!link)throw new Error('Please enter the 5-letter code or the viewing link.');
+  const next=connectionFor(link);
+  if(next.mode==='viewer')await sharedCatalogue(next);
+  connect(next);void refresh();
+ }
  function leave(){connect(null);cache.current=[];setSharedFish([]);if(parseShareLink(location.href)){const url=new URL(location.href);url.hash='';history.replaceState(null,'',url);}}
  // Copies become this device's own drawings; the shared originals stay as they are.
  async function importShared(){const added=await importFish(cache.current);leave();return added.length;}
  async function importLink(value){
   const link=parseShareLink(value);
-  if(!link)throw new Error('Please enter a complete viewing link.');
-  if(read(OWNER)?.id===link.id)throw new Error('This is the link to your own drawings. Paste the link from your other device or address.');
+  if(!link)throw new Error('Please enter the 5-letter code or the viewing link.');
+  if(sameShare(read(OWNER),link))throw new Error('This is the link to your own drawings. Paste the link from your other device or address.');
   const remote=await sharedCatalogue(link),fish=[];
   for(const row of remote.fish)fish.push(await downloadSharedFish(row));
   const added=await importFish(fish),active=current.current;
@@ -136,5 +150,6 @@ export default function useSharing(localLoaded){
   ownerWorlds:connection?.mode==='owner'&&connection.allWorlds?connection.id:undefined,
   isViewer:connection?.mode==='viewer',
   link:connection&&makeShareLink(connection,location.href),
+  code:connection?.code,
  };
 }

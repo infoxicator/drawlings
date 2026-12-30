@@ -20,7 +20,7 @@ export default function Sharing({sharing,onClose,notify,loaded,onImported}){
  const sharingOwn=!!sharing.ownerAquarium;
  const linkForm=<form className="join-aquarium" onSubmit={e=>{e.preventDefault();void act(()=>sharingOwn?importDrawings(()=>sharing.importLink(link)):sharing.join(link));}}>
   <label htmlFor="join-aquarium-link">{sharingOwn?'Import drawings from another device or address':'Open drawings shared with you'}</label>
-  <input id="join-aquarium-link" type="url" placeholder="Paste the viewing link" value={link} onChange={e=>setLink(e.target.value)} required/>
+  <input id="join-aquarium-link" type="text" autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder="5-letter code or viewing link" value={link} onChange={e=>setLink(e.target.value)} required/>
   <div className="share-link-actions">
    {!sharingOwn&&<button className="outline-button" disabled={busy||!sharing.configured}><Link size={16}/> Open shared drawings</button>}
    <button type={sharingOwn?'submit':'button'} className="outline-button" disabled={busy||!loaded||!sharing.configured} onClick={sharingOwn?undefined:e=>{if(e.currentTarget.form.reportValidity())void act(()=>importDrawings(()=>sharing.importLink(link)));}}><Download size={16}/> Import to this device</button>
@@ -36,9 +36,10 @@ export default function Sharing({sharing,onClose,notify,loaded,onImported}){
     <button className="primary dark" disabled={busy||!loaded||!sharing.configured} onClick={()=>act(sharing.start)}><Share2 size={17}/> Share my drawings</button>
     {linkForm}
    </>:<>
-    <p>{sharing.isViewer?'These drawings come from another device. You can return to your own below.':'Copy the viewing link or scan the code to open these drawings on another device.'}</p>
+    <p>{sharing.isViewer?'These drawings come from another device. You can return to your own below.':'Type the code, copy the link or scan the QR code to open these drawings on another device.'}</p>
     <div className="share-state" role="status"><Check size={16}/>{sharingStatus(sharing)}{sharing.pending>0&&<span> · {sharing.pending} pending</span>}</div>
     {(sharing.isViewer||sharing.connection.provisioned)&&<>
+     {sharing.code&&<p className="share-code" aria-label={`Viewing code ${sharing.code.split('').join(' ')}`}>{sharing.code}</p>}
      <label htmlFor="aquarium-share-link">Viewing link</label>
      <input id="aquarium-share-link" value={sharing.link} readOnly onFocus={e=>e.target.select()}/>
      <div className="share-link-actions"><button className="primary dark" onClick={copy}><Copy size={16}/> Copy link</button><button className="outline-button" disabled={sharing.status==='syncing'} onClick={()=>void sharing.refresh()}><RefreshCw size={16}/> Sync now</button></div>

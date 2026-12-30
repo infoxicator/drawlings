@@ -18,7 +18,7 @@ Sharing lets you view the same saved drawings on a TV or another browser while k
 
 1. Create a **Free** Supabase project.
 2. Enable **Authentication → Sign In / Providers → Allow anonymous sign-ins**.
-3. Run each file in [`supabase/migrations`](../supabase/migrations) once, in filename order, in the Supabase SQL Editor. Projects set up before Zoo and Christmas sharing only need `202612260001_share_zoo_and_christmas.sql`; apply it before deploying the matching frontend.
+3. Run each file in [`supabase/migrations`](../supabase/migrations) once, in filename order, in the Supabase SQL Editor. Existing projects only need the migrations added since they were set up (for example `202612300001_short_share_codes.sql` for 5-letter viewing codes); apply them before deploying the matching frontend.
 
 The migrations create the aquarium and fish tables, a hashed viewing key, device viewing memberships and a **private** `ocean-artwork` storage bucket. Explicit row-level access policies allow only the source browser's authenticated session to write, while other authenticated device sessions can read after presenting the secret viewing link. No service-role key, Edge Function or separate backend server is needed.
 
@@ -40,9 +40,10 @@ VITE_SUPABASE_PUBLISHABLE_KEY=YOUR-PUBLIC-PUBLISHABLE-KEY
 ### How sharing works
 
 1. On the editor device (for example an iPad), open **Share drawings → Share my drawings**.
-2. Copy the viewing link or scan its QR code on another device.
-3. The link's secret stays in the URL fragment (`#`), away from normal server request logs. Anyone given that link can connect a viewing device, so treat it as an invitation.
-4. Both editors and viewers use anonymous app sessions — no email account or login screen is needed. Drawings cannot be downloaded without an authorised device session.
+2. On the other device, type the 5-letter viewing code (for example `KQZRM`) into **Share drawings**, or open the short link (`https://your-site/#KQZRM`) or scan its QR code.
+3. The code stays in the URL fragment (`#`), away from normal server request logs. Anyone given the code can connect a viewing device, so treat it as an invitation.
+4. Five letters can be guessed, so each device session may try at most 20 codes that do not match per hour. Together with Supabase's limit on anonymous sign-ins per IP address, this keeps guessing very slow. Links made before short codes (`#aquarium=…&key=…`) carry a long secret and keep working, and owners who already shared get a code on their next sync.
+5. Both editors and viewers use anonymous app sessions — no email account or login screen is needed. Drawings cannot be downloaded without an authorised device session.
 
 ### Sync, caching and cloud payloads
 

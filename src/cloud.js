@@ -1,3 +1,4 @@
+import {newShareCode} from './shareLinks.js';
 const url=import.meta.env.VITE_SUPABASE_URL;
 const key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY||import.meta.env.VITE_SUPABASE_ANON_KEY;
 export const cloudConfigured=!!(url&&key);
@@ -74,9 +75,23 @@ export async function applyOperation(connection,op){
   created_at:f.createdAt||Date.now(),artwork_path:path,revision:op.version,
  },{onConflict:'aquarium_id,id'}));
 }
+// Keeps the owner's code when it is free, for example in a replaced project.
+export async function claimShareCode(connection){
+ const api=await supabase();
+ for(let attempt=0;attempt<8;attempt++){
+  const code=unwrap(await api.rpc('claim_ocean_share_code',{p_id:connection.id,p_code:attempt===0&&connection.code||newShareCode()}));
+  if(code)return code;
+ }
+ throw new Error('Could not make a viewing code. Please try again.');
+}
 export async function sharedCatalogue(connection){
  await connectDevice();
- const api=await supabase();return unwrap(await api.rpc('read_ocean_aquarium',{p_id:connection.id,p_share_token:connection.token}));
+ const api=await supabase();
+ if(connection.token)return unwrap(await api.rpc('read_ocean_aquarium',{p_id:connection.id,p_share_token:connection.token}));
+ const result=unwrap(await api.rpc('read_ocean_share',{p_code:connection.code}));
+ if(result?.error==='limit')throw new Error('Too many codes that did not match. Please wait a while, then try again.');
+ if(result?.error)throw new Error(`No drawings are shared with the code ${connection.code}. Check the 5 letters and try again.`);
+ return result;
 }
 function blobDataURL(blob){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('Could not save a shared drawing.'));reader.readAsDataURL(blob);});}
 export async function downloadSharedFish(row){

@@ -75,6 +75,33 @@ test('Supabase policies isolate aquariums, authorize linked viewers, and keep vi
    await db.query(`insert into public.ocean_fish(aquarium_id,id,name,type,created_at,artwork_path,revision) values ($1,'fish-2','Private','puffer',1,$2,gen_random_uuid())`,[other,`${stranger}/${other}/fish-2.webp`]);
   });
   await as(viewer,async()=>assert.equal((await db.query('select * from ocean_fish')).rows.length,1));
+  // Short codes: one per aquarium, owner-only, and wrong guesses are limited.
+  await as(stranger,async()=>assert.rejects(db.query('select public.claim_ocean_share_code($1,$2)',[aquarium,'KQZRM']),/cannot be edited/));
+  await as(owner,async()=>{
+   assert.equal((await db.query('select public.claim_ocean_share_code($1,$2) as c',[aquarium,'KQZRM'])).rows[0].c,'KQZRM');
+   // Already coded: the existing code is kept.
+   assert.equal((await db.query('select public.claim_ocean_share_code($1,$2) as c',[aquarium,'ABCDE'])).rows[0].c,'KQZRM');
+  });
+  await as(stranger,async()=>{
+   const other='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+   // A taken code is refused with null, so the client picks another.
+   assert.equal((await db.query('select public.claim_ocean_share_code($1,$2) as c',[other,'KQZRM'])).rows[0].c,null);
+   await assert.rejects(db.query('select public.claim_ocean_share_code($1,$2)',[other,'kq1']),/Invalid viewing code/);
+  });
+  const viewerTwo='44444444-4444-4444-8444-444444444444';
+  await db.exec(`insert into auth.users values ('${viewerTwo}')`);
+  await as(viewerTwo,async()=>{
+   const open=async code=>(await db.query('select public.read_ocean_share($1) as a',[code])).rows[0].a;
+   assert.equal((await open('kqzrm')).fish[0].name,'Bubbles');
+   assert.equal((await db.query('select * from ocean_fish')).rows.length,1);
+   await assert.rejects(db.query('select * from ocean_private.share_codes'),/permission denied/);
+   for(let i=0;i<20;i++)assert.equal((await open('ZZZZZ')).error,'invalid');
+   // After 20 misses in an hour even the right code waits.
+   assert.equal((await open('KQZRM')).error,'limit');
+  });
+  await db.exec('set role anon;');
+  await assert.rejects(db.query('select public.read_ocean_share($1)',['KQZRM']),/permission denied/);
+  await db.exec('reset role;');
   await db.exec('set role anon;');
   await assert.rejects(db.query('select public.read_ocean_aquarium($1,$2)',[aquarium,token]),/permission denied/);
   await assert.rejects(db.query('select * from ocean_fish'),/permission denied/);

@@ -16,6 +16,7 @@
 .sharing-modal input{display:block;width:100%;padding:12px;border:1px solid #76958a45;border-radius:8px;background:white;color:var(--ink);font-size:12px}
 .share-state{display:flex;align-items:center;gap:8px;font-size:12px;padding:12px;background:#e4efdf;border-radius:8px;flex-wrap:wrap}
 .share-link-actions{display:flex;gap:10px;margin:14px 0}
+.share-code{margin:18px 0 6px;text-align:center;font:700 40px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.28em;padding-left:.28em;color:#163238;user-select:all}
 .share-qr{width:164px;max-width:100%;margin:20px auto;background:white;border-radius:10px;overflow:hidden}
 .share-qr svg{display:block;width:100%;height:auto}
 .sharing-modal .share-footnote{font-size:11px;margin-top:10px}
